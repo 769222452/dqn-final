@@ -100,6 +100,9 @@ print('ok')
 
 
 def test_v3b_held_out_acceptance_and_guard():
+    if not (ROOT/'runs'/'v3'/'F8D2000B'/'region.json').exists():
+        import pytest
+        pytest.skip('target region of v3 not in this checkout')
     env = dict(os.environ, TARGET_RL_CONFIG='configs/v3b.yaml', TARGET_RL_LIBRARY='F8D2000B', PYTHONPATH=str(ROOT/'src'))
     code = '''
 from target_rl import config, flight as F, guided as G, region as RG
