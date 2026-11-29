@@ -184,6 +184,7 @@ class AeroDatabase:
     # v4c: requested morph (drag) level w in [0, 1]; None (default) = the original minimum-drag generator.
     level = None
     LEVEL_KEEP = .02          # keep the current shape while its drag level is within 0.02 of the best match
+    fixed = None              # v4d: index of a locked geometry (fixed-geometry flights); None = the generator chooses
 
     def generate(self, mach, CL_des, current=None):
         """Geometry generator: the minimum-CD candidate that reaches CL_des at this Mach.
@@ -192,9 +193,23 @@ class AeroDatabase:
         v4c (self.level = w > 0): the candidate whose equal-lift drag level (CD - CDmin)/(CDmax - CDmin) over the
         feasible candidates is nearest to w; the current target is kept while its level is within LEVEL_KEEP of the best.
         """
+        if self.fixed is not None:
+            # v4d fixed geometry: never select another shape. If the locked shape cannot reach CL_des the generator commands
+            # nothing (no switch); the caller keeps CL_des inside the locked shape's range (fixed_cl_range).
+            k = int(self.fixed)
+            self.check(mach)
+            y = self.curves(mach, [k])[0][:, 0]
+            if not y[0] <= CL_des <= y[-1]:
+                return {'status': 'CL_UNREACHABLE_FIXED', 'geometry_index': None, 'feasible_count': 0,
+                        'CL_des': float(CL_des)}
+            alpha, cd, ok = self.equal_lift(mach, CL_des)
+            cl_check, cd_check = self.coefficients_k(k, mach, alpha[k])
+            return {'status': 'MATCHED', 'geometry_index': k, 'geometry_id': self.ids[k], 'CL_des': float(CL_des),
+                    'alpha_rad': float(alpha[k]), 'CL': cl_check, 'CD': cd_check, 'CL_abs_error': abs(cl_check-CL_des),
+                    'feasible_count': 1, 'selection': 'FIXED_GEOMETRY'}
         alpha, cd, ok = self.equal_lift(mach, CL_des)
         if not ok.any():
-            return {'status': 'CL_UNREACHABLE', 'geometry_index': None, 'feasible_count': 0}
+            return {'status': 'CL_UNREACHABLE', 'geometry_index': None, 'feasible_count': 0, 'CL_des': float(CL_des)}
         level = self.level
         if level is None or level <= 0:
             score, tol, selection = cd, 1e-12, 'MIN_CD_AT_CL'
@@ -211,6 +226,12 @@ class AeroDatabase:
                 'CL': cl_check, 'CD': cd_check, 'CL_abs_error': abs(cl_check-CL_des),
                 'feasible_count': int(ok.sum()), 'selection': selection,
                 **({} if selection == 'MIN_CD_AT_CL' else {'morph_level': float(level)})}
+
+    def fixed_cl_range(self, mach, alpha_lo, alpha_hi):
+        """(CL_min, CL_max) of the locked geometry at this Mach over [alpha_lo, alpha_hi] (lift increases with alpha)."""
+        k = int(self.fixed)
+        return (self.coefficients_k(k, mach, max(alpha_lo, self.A[0]))[0],
+                self.coefficients_k(k, mach, min(alpha_hi, self.A[-1]))[0])
 
     def _symbolic(self):
         """CasADi PCHIP evaluation with the coefficients of one geometry as a parameter vector."""

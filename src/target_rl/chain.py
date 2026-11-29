@@ -202,11 +202,24 @@ class ChainFlight:
             setattr(env, k, copy.deepcopy(v))
         env.truth.set_scenario(self.field, self.sc, self.plant_cfg)
         env.db.level = level
+        # v4d: fixed geometry = the start geometry locked for the whole flight (before: morph=False let the generator pick the
+        # minimum-drag shape at every decision, i.e. it still morphed)
+        env.db.fixed = None if self.morph else int(env.start)
         cert.tag['morph_level'] = level
+        cert.tag['fixed_geometry'] = None if self.morph else env.db.ids[env.start]
         cert.records.clear()
         cert.pool_records.clear()
         env.physics_events.clear()
         cl_des, protected = self.desired_cl()
+        if not self.morph:          # keep the desired CL inside what the locked shape can produce at this Mach
+            from certified_flight.aero import DomainExit as _DE
+            try:
+                lim = env.m.data['limits']['alpha_rad']
+                mach = self.x[1]/float(env.ocp.plant.atmosphere.speed_of_sound(self.x[0]))
+                lo, hi = env.db.fixed_cl_range(mach, lim[0], lim[1])
+                cl_des = float(np.clip(cl_des, lo+.002, hi-.002))
+            except (_DE, ValueError):
+                pass
         acts = np.asarray(env.cl_actions)
         pref = -np.abs(acts-cl_des)-1e-6*np.arange(len(acts))
         from certified_flight.aero import DomainExit

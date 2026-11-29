@@ -3,6 +3,7 @@
 # mismatch; pure reinforcement learning, no comparison methods.
 #
 #   JOBS=4 bash scripts/run_v4c.sh                    # all stages in order (each stage skips what is already done)
+#   TARGET_RL_CONFIG=configs/v4d.yaml STAGES="region train eval report" JOBS=4 bash scripts/run_v4c.sh   # v4d
 #   STAGES="train eval" JOBS=4 bash scripts/run_v4c.sh
 #
 # Stages: snapshot contexts labels fit qualify install region train eval report
@@ -16,8 +17,9 @@ STAGES=${STAGES:-"snapshot contexts labels fit qualify install region train eval
 SEEDS=${SEEDS:-17}
 export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONIOENCODING=utf-8
 export TARGET_RL_CONFIG=${TARGET_RL_CONFIG:-configs/v4c.yaml} TARGET_RL_LIBRARY=F8D2000B CF_RUNTIME=configs/runtime_v4c.json
-OUT=runs/v4c/F8D2000B
-SUR=$OUT/surrogate
+TAG=$($PY -c "from target_rl import config; print(config.load()['experiment']['tag'])")
+OUT=runs/$TAG/F8D2000B                 # v4d: results of the selected configuration (v4c: hard-coded runs/v4c)
+SUR=runs/v4c/F8D2000B/surrogate        # the surrogate refit of v4c is shared by v4d
 MODEL=data/surrogate_v4c/controller.npz
 mkdir -p "$SUR" "$OUT/logs"
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -54,4 +56,4 @@ PY
     *)        echo "unknown stage $s"; exit 2 ;;
   esac
 done
-echo "=== $(stamp) v4c done: $OUT/V4C_REPORT_validation.md"
+echo "=== $(stamp) $TAG done: $OUT/${TAG^^}_REPORT_validation.md"

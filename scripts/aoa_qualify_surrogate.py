@@ -38,6 +38,8 @@ from certified_flight.distill import Teacher, read_jsonl, sha256  # noqa: E402
 from certified_flight.lookahead import QUALIFIED_KEYS  # noqa: E402
 from certified_flight.objectives import OBJECTIVES, objective_safety  # noqa: E402
 from certified_flight.serialization import clean  # noqa: E402
+
+MIN_USABLE_FRACTION = 0.9     # v4d: the corrected surrogate must return a plan for at least 90 % of validation/test labels
 from certified_flight.surrogate import OracleRequired, SurrogateController  # noqa: E402
 
 
@@ -162,6 +164,14 @@ def main(argv=None):
         test_samples=splits['test']['actual_samples'] >= gate['min_test_samples'],
         validation_corrected_dense_failures_zero=corrected['validation']['independent_dense_failures'] == 0,
         test_corrected_dense_failures_zero=corrected['test']['independent_dense_failures'] == 0)
+    # v4d: zero dense failures is vacuous if the surrogate refuses everything (refusals are not dense failures), so the
+    # share of labels for which the corrected surrogate returns a plan is reported and required separately.
+    usable = {}
+    for s_ in ('validation', 'test'):
+        m_ = corrected[s_]
+        n_ = splits[s_]['actual_samples']
+        usable[s_] = (n_-m_['prediction_or_correction_failures'])/n_ if n_ else 0.
+        checks[f'{s_}_corrected_usable_fraction_ok'] = usable[s_] >= MIN_USABLE_FRACTION
     teacher_wall = splits['test']['methods']['teacher']['wall_s'].get('mean')
     fast_wall = corrected['test']['wall_s'].get('mean')
     accuracy = dict(
@@ -180,6 +190,7 @@ def main(argv=None):
     report = dict(status='COMPLETE', objective=a.objective, model=str(model_path),
                   model_sha256=model.metadata['model_sha256'], control_contract=model.control_contract,
                   splits=splits, checks=checks, P1_physical_gate_passed=passed,
+                  corrected_usable_fraction=usable, min_usable_fraction=MIN_USABLE_FRACTION,
                   P1_physical_gate_status='PASSED' if passed else 'FAILED', accuracy_gates_reported=accuracy,
                   evaluation_role='AOA_FIX_REFIT_QUALIFICATION', wall_s=time.perf_counter()-started)
     out.mkdir(parents=True, exist_ok=True)

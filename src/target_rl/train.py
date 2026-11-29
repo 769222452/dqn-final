@@ -50,6 +50,16 @@ VARIANTS = dict(full=dict(inputs=BASE, morph=True, score='lcb', kg=None, start='
                 relfixed=dict(inputs=BASE+GUIDE, morph=False, score='lcb', kg=None, start='rule'))
 
 
+def training_identity(cfg):
+    """Identity of a training setting (run_identity without the stopping-rule settings, which may be raised mid-run)."""
+    import copy as _copy
+    from .util import run_identity
+    c = _copy.deepcopy(cfg)
+    for k in ('iterations', 'no_acceptance_iterations'):
+        c.get('training', {}).pop(k, None)
+    return run_identity(c)
+
+
 def variant_kg(v):
     """Execution feedback gain of a variant (None = the configured gain)."""
     return float(config.load()['execution']['kg'] if v['kg'] is None else v['kg'])
@@ -66,19 +76,40 @@ def case_from_json(d):
 
 
 # ------------------------------------------------------------------------------------------- flights
+def pulse_mode():
+    """v4d (training.counterfactual: pulse): a branch changes the action of ONE decision (12 s); afterwards the recorded
+    ABSOLUTE CL target is restored before each replayed action, so a changed CL increment acts for 12 s only (a pulse).
+    Default ('increment', rounds 1-3 and v4c): the recorded increments are replayed, so a changed increment persists."""
+    return config.load()['training'].get('counterfactual', 'increment') == 'pulse'
+
+
 def fly(env, chain, override=None, schedule=None, until=None, log=None):
+    """schedule: {decision time (s): action} or, recorded with the CL target, {time: (action, CL target before it)}."""
+    pulse = pulse_mode()
     while not env.done and (until is None or env.t < until-1e-9):
         t = int(round(env.t))
         if override is not None and abs(env.t-override[0]) < 1e-6:
             a = int(override[1])
         elif schedule is not None and t in schedule:
-            a = int(schedule[t])                     # open-loop continuation: replay the recorded actions
+            entry = schedule[t]                      # open-loop continuation: replay the recorded actions
+            if isinstance(entry, tuple):
+                a, cl_before = int(entry[0]), entry[1]
+                if pulse and cl_before is not None and override is not None and env.t > override[0]+1e-6:
+                    env.cl_t = float(cl_before)      # restore the recorded absolute CL target (12 s pulse)
+            else:
+                a = int(entry)
         else:            # closed loop; with a schedule only past the end of a recorded flight that ended in a violation
             a = chain_action(chain, env.features(extra=True), env.morph)
         if log is not None:
-            log.append((float(env.t), int(a)))
+            cl = getattr(env, 'cl_t', None)
+            log.append((float(env.t), int(a)) if cl is None else (float(env.t), int(a), float(cl)))
         env.step(a)
     return env
+
+
+def schedule_dict(rows):
+    """{decision time: action} or {time: (action, CL target before the action)} from a recorded decision log."""
+    return {int(round(r[0])): (int(r[1]), float(r[2])) if len(r) > 2 else int(r[1]) for r in rows}
 
 
 def make_env(sc, tg, morph=True, kg=None):
@@ -96,7 +127,7 @@ def candidate_job(kw):
 def branch_job(kw):
     sc, tg = kw['case']
     morph = kw['morph']
-    sched = {int(round(t)): int(a) for t, a in kw['schedule']}
+    sched = schedule_dict(kw['schedule'])
     env = make_env(sc, tg, morph, kg=kw.get('kg'))
     rows, prefix = [], []
     for t_b in kw['times']:
@@ -104,7 +135,8 @@ def branch_job(kw):
         if env.done:
             break
         f = env.features(extra=True)
-        a0 = sched[int(round(t_b))]
+        e0 = sched[int(round(t_b))]
+        a0 = int(e0[0]) if isinstance(e0, tuple) else int(e0)
         prefix.append((t_b, a0, f))
         for a in alternatives(a0, t_b, kw['sweep'], morph):
             b = fly(env.fork(), kw['chain'], override=(t_b, a), schedule=sched)
@@ -192,9 +224,13 @@ def train(variant, seed, workers=4, out=None, iterations=None, cases=None, pi0=N
     iterations = tr['iterations'] if iterations is None else iterations
     patience = int(tr['stride_s']//cfg['mission']['decision_s'])
     n_actions = F.n_actions(morph)
+    ident = training_identity(cfg)
     if path.exists():
         st = load_json(path)
         cases = [case_from_json(c) for c in st['cases']]
+        if 'run_identity' in st and st['run_identity'] != ident and not os.environ.get('TARGET_RL_ALLOW_RESUME'):
+            raise RuntimeError(f'{path}: the configuration, chain runtime or code changed since this training state was '
+                               'written; delete it to start again (or set TARGET_RL_ALLOW_RESUME=1 to continue anyway)')
     else:
         cases = cases or training_cases()
         if v['start'] == 'rule':
@@ -211,7 +247,7 @@ def train(variant, seed, workers=4, out=None, iterations=None, cases=None, pi0=N
             first = initial_stage(morph, kg, v['start'], workers, cases)
         else:
             first = pi0 if isinstance(pi0, dict) else dict(kind='constant', action=int(pi0))
-        st = dict(variant=variant, seed=seed, iteration=0, policy_version=0, chain=[first],
+        st = dict(variant=variant, seed=seed, iteration=0, policy_version=0, chain=[first], run_identity=ident,
                   cases=[case_to_json(c) for c in cases], label_archive=[], history=[],
                   settings=dict(inputs=list(v['inputs']), morph=morph, score=v['score'], kg=kg, start=v['start'],
                                 training=tr))
@@ -244,10 +280,19 @@ def train(variant, seed, workers=4, out=None, iterations=None, cases=None, pi0=N
         t0 = time.perf_counter()
         k = tr['scenarios_per_iteration']
         pick = [int(order[(i*k+j) % len(order)]) for j in range(k)]
-        times = state_times(i, tr['states'], tr['stride_s'], cfg['mission']['decision_s'], cfg['mission']['duration_s'])
+        dec, hor = cfg['mission']['decision_s'], cfg['mission']['duration_s']
+        if tr.get('per_case_offsets'):
+            # v4d: each case advances its own time offset on every visit (v4c: the offset followed the iteration and the
+            # case order repeated with the same period, so a case always got the same decision times)
+            visits = st.setdefault('visits', {})
+            times_of = {c: state_times(visits.get(str(c), 0), tr['states'], tr['stride_s'], dec, hor) for c in pick}
+            for c in pick:
+                visits[str(c)] = visits.get(str(c), 0)+1
+        else:
+            times_of = {c: state_times(i, tr['states'], tr['stride_s'], dec, hor) for c in pick}
         sweep = i//patience
         jobs = [('branch', dict(case=cases[c], case_id=c, chain=st['chain'], times=[t], sweep=sweep,
-                                schedule=st['schedules'][c], morph=morph, kg=kg)) for c in pick for t in times]
+                                schedule=st['schedules'][c], morph=morph, kg=kg)) for c in pick for t in times_of[c]]
         res = pool_map(jobs, workers)
         new = []
         for w in res:

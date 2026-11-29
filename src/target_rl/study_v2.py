@@ -110,18 +110,65 @@ def fly_job(kw):
     return out
 
 
+def case_key(sc, tg):
+    """Identity of a case inside a result set: scenario seed and target name, range, speed."""
+    return f'{sc.seed}|{tg.name}|{tg.range_km:.3f}|{tg.speed_mps:.3f}'
+
+
+def row_key(r):
+    return f"{r['seed']}|{r['target']}|{r['target_range_km']:.3f}|{r['target_speed_mps']:.3f}"
+
+
 def evaluate(method, which, workers):
+    """Rows of a method on a case set. A stored result is reused only if its identity matches: the resolved configuration,
+    the chain runtime and candidate set, the code fingerprint, the full method spec (policy content) and the case list
+    (before: only the policy chain length was compared, so a changed rule, target, plant or same-length policy reused
+    old rows; see the certified-v4 audit)."""
+    from .util import run_identity, identity_hash
     sp = spec(method)
     path = config.runs_dir()/'study_v2'/which/f"{method.replace(':', '_')}.json"
     n_chain = None if sp['chain'] is None else len(sp['chain'])
+    cases = RG.v2_cases(which)
+    cjson = [case_to_json(c) for c in cases]
+    ident = identity_hash(run_identity(config.load()), sp, cjson)
     if path.exists():
         old = load_json(path)
-        if old.get('chain_len') == n_chain:
+        if old.get('identity') == ident:
             return old['rows']
-    cases = RG.v2_cases(which)
-    rows = pool_map([('study_v2', dict(case=case_to_json(c), spec=sp)) for c in cases], workers)
-    save_json(path, dict(method=method, set=which, chain_len=n_chain, rows=rows))
+        print(f'{path.name}: stored result has another identity; evaluating again', flush=True)
+    rows = pool_map([('study_v2', dict(case=c, spec=sp)) for c in cjson], workers)
+    save_json(path, dict(method=method, set=which, chain_len=n_chain, identity=ident,
+                         cases=[case_key(*c) for c in cases], rows=rows))
     return rows
+
+
+def stored(method, which):
+    """Stored rows of a method if their identity matches the current setting, else None (with a note)."""
+    from .util import run_identity, identity_hash
+    path = config.runs_dir()/'study_v2'/which/f"{method.replace(':', '_')}.json"
+    if not path.exists():
+        return None
+    old = load_json(path)
+    ident = identity_hash(run_identity(config.load()), spec(method), [case_to_json(c) for c in RG.v2_cases(which)])
+    if old.get('identity') != ident:
+        print(f'report: {which}/{path.name} does not match the current setting; left out', flush=True)
+        return None
+    return old['rows']
+
+
+def aligned(rows, cases):
+    """Rows in the order of the case list, matched by case identity (raises if a case is missing or duplicated)."""
+    by = {}
+    for r in rows:
+        k = row_key(r)
+        if k in by:
+            raise ValueError(f'duplicate result for case {k}')
+        by[k] = r
+    keys = [case_key(*c) for c in cases]
+    missing = [k for k in keys if k not in by]
+    if missing:
+        raise ValueError(f'{len(missing)} cases without a result, e.g. {missing[0]}')
+    return [by[k] for k in keys]
 
 
 # ------------------------------------------------------------------------------------------- statistics
@@ -222,10 +269,10 @@ def report(seeds, which, with_domain=True):
     nb = int(cfg['experiment']['bootstrap'])
     rl = rl_methods(seeds)
     methods = base_methods()+rl
-    path = lambda m: config.runs_dir()/'study_v2'/which/f"{m.replace(':', '_')}.json"
-    res = {m: load_json(path(m))['rows'] for m in methods if path(m).exists()}
+    res = {m: r for m in methods if (r := stored(m, which)) is not None}
     methods = [m for m in methods if m in res]
     cases = RG.v2_cases(which)
+    res = {m: aligned(r, cases) for m, r in res.items()}     # v4d: paired by case identity, not by list position
     scen = np.array([sc.seed for sc, _ in cases])
     n_sc = len(np.unique(scen))
     L = [f'# {tag()} 结果报告（{which} 场景）', '',
@@ -299,9 +346,9 @@ def report(seeds, which, with_domain=True):
     # 5 domain
     dom_note = ''
     if with_domain:
-        dm = [m for m in domain_methods()+rl if (config.runs_dir()/'study_v2'/'domain'/f"{m.replace(':', '_')}.json").exists()]
+        dres = {m: r for m in domain_methods()+rl if (r := stored(m, 'domain')) is not None}
+        dm = [m for m in domain_methods()+rl if m in dres]
         if dm:
-            dres = {m: load_json(config.runs_dir()/'study_v2'/'domain'/f"{m.replace(':', '_')}.json")['rows'] for m in dm}
             out, lines, grid = domain_stats(dres, dm, cfg['experiment']['domain_levels'])
             figm = [m for m in dm if m in domain_methods() or m.endswith(f':{seeds[0]}' if seeds else ':none')]
             fig = config.runs_dir()/f'{tag().upper()}_domain_map.png'

@@ -6,10 +6,12 @@ Same compiled point-mass model and RK4 grid as CompiledPlant (plant.py); only th
     CD_true = k_rho k_D (1 + extra_drag + drag_mach_slope (Mach - 6)) (CD_ref + morph_effect (CD - CD_ref))
 
 CL, CD: the blended table coefficients of the active geometry pair; CD_ref: the reference (minimum-drag, fixed) geometry
-at the same Mach and alpha, so morph_effect scales the drag a shape adds over the reference shape. k_rho: density ratio of
-the scenario's density field at the downrange position at the start of the 3 s step (correlation length 200 km, the
-position moves about 6 km per step); k_L, k_D: the scenario's lift and drag biases. Scaling CL and CD by k_rho equals
-scaling the density in L and D; the reported dynamic pressure and heat flux are scaled by k_rho and sqrt(k_rho).
+at the same Mach and alpha, so morph_effect scales the drag a shape adds over the reference shape. k_L, k_D: the scenario's
+lift and drag biases. k_rho: density ratio of the scenario's density field (correlation length 200 km). v4d: k_rho follows the
+downrange position inside every RK stage: in each 0.5 s plant step it is the linear interpolation of the field between the
+step's start position and its predicted end position (v4c froze it at the start of the 3 s decision, which can change a
+local dynamic-pressure violation, see the certified-v4 audit). Scaling CL and CD by k_rho equals scaling the density in L
+and D; the reported dynamic pressure and heat flux of every RK stage use the field at that stage's position exactly.
 Disturbance generator and mismatch values: target_rl.scenario and the configuration's plant section (same as the fast
 model of target_rl), so a scenario seed means the same draws in both.
 """
@@ -22,12 +24,15 @@ import numpy as np
 
 from . import codegen
 
-N_PARAMS = 5        # total lift factor, total drag factor, morph_effect, extra_drag, drag_mach_slope
+N_PARAMS = 8        # k_rho0, dk_rho/ds, s0, total lift factor, total drag factor, morph_effect, extra_drag, drag_mach_slope
 
 
 class TruthPair:
-    def __init__(self, db, c0, c1, cref, p):
-        self.db, self.c0, self.c1, self.cref, self.p = db, c0, c1, cref, p
+    """p = [k_rho0, dk_rho/ds, s0, total lift factor, total drag factor, morph_effect, extra_drag, drag_mach_slope];
+    k_rho(s) = k_rho0 + dk_rho/ds (s - s0) with s the downrange position of the RK stage (x[3])."""
+
+    def __init__(self, db, c0, c1, cref, p, x):
+        self.db, self.c0, self.c1, self.cref, self.p, self.x = db, c0, c1, cref, p, x
 
     def coefficients(self, mach, alpha, eta):
         a = self.db.symbolic(mach, alpha, self.c0)
@@ -35,8 +40,9 @@ class TruthPair:
         r = self.db.symbolic(mach, alpha, self.cref)
         q = (1-eta[0])*a+eta[0]*b
         p = self.p
-        cd = (r[1]+p[2]*(q[1]-r[1]))*(1+p[3]+p[4]*(mach-6.))
-        return p[0]*q[0], p[1]*cd, None
+        kr = p[0]+p[1]*(self.x[3]-p[2])
+        cd = (r[1]+p[5]*(q[1]-r[1]))*(1+p[6]+p[7]*(mach-6.))
+        return kr*p[3]*q[0], kr*p[4]*cd, None
 
 
 class TruthPlant:
@@ -50,7 +56,7 @@ class TruthPlant:
         w = ca.MX.sym('fraction')
         c0, c1, cr = (ca.MX.sym(n, db.ncoef) for n in ('source', 'target', 'reference'))
         p = ca.MX.sym('p', N_PARAMS)
-        model = self.mission.model(TruthPair(db, c0, c1, cr, p))
+        model = self.mission.model(TruthPair(db, c0, c1, cr, p, x))
         rhs, q = model.rhs_with_quantities(x, [u], [w])
         qv = ca.vertcat(*[q[k] for k in ('q_dyn', 'heat_flux', 'n_load', 'mach', 'CL', 'CD', 'D', 'L')])
         fn = ca.Function('truth', [x, u, w, c0, c1, cr, p], [rhs, qv])
@@ -93,19 +99,31 @@ class TruthPlant:
         tt = np.arange(n)*dt
         ii = np.clip(np.searchsorted(times, tt+1e-9, side='right')-1, 0, len(controls)-1)
         uu = np.asarray(controls)[ii]
-        if n not in self._maps:
-            self._maps[n] = codegen.compile_function(self.rk.mapaccum(f'truth_rollout_{n}', n))
-        kr = self.k_rho(x[3])
+        if 'step' not in self._maps:
+            self._maps['step'] = codegen.compile_function(self.rk)
+        step = self._maps['step']
         le, eff, extra, slope = self.mm
-        p = ca.DM([kr*self.k_lift*(1+le), kr*self.k_drag, eff, extra, slope])
         nom = self.nominal
-        xx, samples = self._maps[n](x, uu[None], w0, rate, nom._dm(source), nom._dm(target), nom._dm(self.ref), p, dt,
-                                    tt[None])
-        xx, samples = np.asarray(xx), np.asarray(samples).copy()
+        c0, c1, cr = nom._dm(source), nom._dm(target), nom._dm(self.ref)
+        xk = np.asarray(x, float)
+        xs, ss = [], []
+        for i in range(n):                # one RK step per call: the density field is re-evaluated at every step
+            s0 = float(xk[3])
+            ds = max(float(xk[1])*dt, 1.)
+            k0 = self.k_rho(s0)
+            dk = (self.k_rho(s0+ds)-k0)/ds
+            p = ca.DM([k0, dk, s0, self.k_lift*(1+le), self.k_drag, eff, extra, slope])
+            nxt, smp = step(xk, float(uu[i]), w0, rate, c0, c1, cr, p, dt, float(tt[i]))
+            xk = np.asarray(nxt).ravel()
+            xs.append(xk)
+            ss.append(np.asarray(smp))
+        xx = np.asarray(xs).T
+        samples = np.hstack(ss)
+        kr = np.array([self.k_rho(v) for v in samples[3]])      # exact field at every RK stage position
         samples[4] *= kr                  # dynamic pressure with the true density
-        samples[5] *= math.sqrt(kr)       # heat-flux proxy ~ sqrt(rho)
+        samples[5] *= np.sqrt(kr)         # heat-flux proxy ~ sqrt(rho)
         margins = nom.normalized_margins(samples)
         finite = bool(np.isfinite(xx).all() and np.isfinite(samples).all())
         return {'x': xx.T, 'samples': samples, 'min_margin': float(np.min(margins)) if finite else -np.inf,
                 'valid': finite, 'dt': dt, 'times': tt, 'alpha': uu, 'margins': np.min(margins, axis=1).tolist(),
-                'k_rho': kr, 'truth': True}
+                'k_rho': float(kr[0]), 'truth': True}

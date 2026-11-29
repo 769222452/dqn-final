@@ -44,6 +44,13 @@ def fly(i):
     return dict(flight=i, summary=env.summary(), contexts=rec)
 
 
+def brake_share(rows):
+    """Share of the sampled contexts whose target geometry (index into the snapshot) is a brake-ladder shape. (v4c wrote a
+    'brake_shape_share' that tested str(index).startswith('x') on the first context of each flight: always 1.0.)"""
+    ids = json.loads((ROOT/'data'/'geometry_f8d2000b'/'manifest.json').read_text(encoding='utf-8'))['geometry_ids']
+    return float(np.mean([not ids[int(r['pre_context']['target'])].startswith('F8D') for r in rows])) if rows else None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--flights', type=int, default=64)
@@ -72,8 +79,7 @@ def main():
                 flight_outcomes={r['flight']: dict(reason=r['summary']['reason'], dD_km=r['summary']['dD_km'],
                                                    dV_mps=r['summary']['dV_mps'], switches=r['summary']['n_switches'])
                                  for r in res},
-                brake_shape_share=float(np.mean([not str(r['contexts'][0]['pre_context'].get('target', '')).startswith('x')
-                                                 for r in res])) if res else None)
+                sampled_target_brake_share=brake_share([rows[k] for k in pick]))
     out.with_suffix('.summary.json').write_text(json.dumps(summ, indent=1)+'\n', encoding='utf-8')
     print(json.dumps({k: summ[k] for k in ('flights', 'decisions', 'sampled', 'splits')}))
     print('reasons', {k: sum(v['reason'] == k for v in summ['flight_outcomes'].values())

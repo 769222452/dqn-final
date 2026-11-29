@@ -89,6 +89,8 @@ class CLReachability:
         active = z.active(t)
         cand = getattr(self.db, 'candidates', None)       # v4c: only generator candidates can become the next target
         everyone = list(range(len(self.db.ids))) if cand is None else sorted(set(cand.tolist())|{int(z.source)})
+        if getattr(self.db, 'fixed', None) is not None:   # v4d: a locked geometry is the only possible next target
+            everyone = sorted({int(self.db.fixed), int(z.source)})
         ids = [z.source, z.target] if active else everyone
         bounds = []
         for i in range(n):

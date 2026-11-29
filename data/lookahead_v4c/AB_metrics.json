@@ -163,11 +163,11 @@
      },
      "wall_s": {
       "count": 109,
-      "mean": 0.003223322467912371,
-      "mae": 0.003223322467912371,
-      "rmse": 0.003740150078016294,
-      "abs_p95": 0.004615685399767243,
-      "max_abs": 0.019016157000351086
+      "mean": 0.0024584543853211367,
+      "mae": 0.0024584543853211367,
+      "rmse": 0.0025407377869344386,
+      "abs_p95": 0.0038044348000084932,
+      "max_abs": 0.006468479999995225
      }
     },
     "corrected_network": {
@@ -262,11 +262,11 @@
      },
      "wall_s": {
       "count": 109,
-      "mean": 0.008586904403694737,
-      "mae": 0.008586904403694737,
-      "rmse": 0.009234856367943042,
-      "abs_p95": 0.011384337799881905,
-      "max_abs": 0.027572507999593654
+      "mean": 0.0068220766605521605,
+      "mae": 0.0068220766605521605,
+      "rmse": 0.006886488937411566,
+      "abs_p95": 0.008369481200003292,
+      "max_abs": 0.012046238000039011
      }
     }
    }
@@ -429,11 +429,11 @@
      },
      "wall_s": {
       "count": 291,
-      "mean": 0.0025609357697427074,
-      "mae": 0.0025609357697427074,
-      "rmse": 0.002630575518073849,
-      "abs_p95": 0.0037722679999205866,
-      "max_abs": 0.006404111999927409
+      "mean": 0.0022996992164943503,
+      "mae": 0.0022996992164943503,
+      "rmse": 0.002311383881675563,
+      "abs_p95": 0.0026682884999900125,
+      "max_abs": 0.003420949000002338
      }
     },
     "corrected_network": {
@@ -528,11 +528,11 @@
      },
      "wall_s": {
       "count": 291,
-      "mean": 0.007071978512001968,
-      "mae": 0.007071978512001968,
-      "rmse": 0.007182247060001415,
-      "abs_p95": 0.010007008000002315,
-      "max_abs": 0.010924402000000555
+      "mean": 0.006631703216495347,
+      "mae": 0.006631703216495347,
+      "rmse": 0.006653146853019678,
+      "abs_p95": 0.0072220264999884876,
+      "max_abs": 0.009320698999999877
      }
     }
    }
@@ -542,9 +542,16 @@
   "validation_samples": true,
   "test_samples": true,
   "validation_corrected_dense_failures_zero": true,
-  "test_corrected_dense_failures_zero": true
+  "test_corrected_dense_failures_zero": true,
+  "validation_corrected_usable_fraction_ok": true,
+  "test_corrected_usable_fraction_ok": true
  },
  "P1_physical_gate_passed": true,
+ "corrected_usable_fraction": {
+  "validation": 0.990909090909091,
+  "test": 0.9965753424657534
+ },
+ "min_usable_fraction": 0.9,
  "P1_physical_gate_status": "PASSED",
  "accuracy_gates_reported": {
   "test_raw_planned_mach_mae": {
@@ -566,12 +573,12 @@
    "passed": true
   },
   "speedup": {
-   "value": 866.6209472931888,
+   "value": 924.1554570873975,
    "threshold": 5.0,
    "kind": "min",
    "passed": true
   }
  },
  "evaluation_role": "AOA_FIX_REFIT_QUALIFICATION",
- "wall_s": 9.418297057000018
+ "wall_s": 8.911460817000005
 }
