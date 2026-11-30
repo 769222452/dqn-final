@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import spearmanr
 
 from . import config, flight as F
 from .util import load_json, save_json
@@ -315,9 +316,8 @@ def cv(X, A, M, groups, base_actions, inputs, scale, workers, folds=4, seed=0, m
     for i in range(len(A)):
         idx = np.where(M[i])[0]
         if len(idx) >= 3 and A[i, idx].std() > 1e-9:
-            ra = np.argsort(np.argsort(A[i, idx]))
-            rp = np.argsort(np.argsort(mu[i, idx]))
-            rhos.append(np.corrcoef(ra, rp)[0, 1])
+            if np.ptp(mu[i, idx]) > 1e-12:             # average ranks for ties (many labels are exactly 0)
+                rhos.append(spearmanr(A[i, idx], mu[i, idx]).statistic)
     out['spearman_within_state'] = float(np.mean(rhos)) if rhos else None
     out['oracle_best_mean'] = float(np.mean([max(0., A[i][M[i]].max()) for i in range(len(A))]))
     dec = {}
