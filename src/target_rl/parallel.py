@@ -30,6 +30,12 @@ def _run(job):
         if kind == 'offline_compare':
             from .offline import compare_job
             return compare_job(kw)
+        if kind == 'offline_plan_label':
+            from .offline_plan import label_job
+            return label_job(kw)
+        if kind == 'offline_plan_deploy':
+            from .offline_plan import deploy_job
+            return deploy_job(kw)
         if kind == 'candidate':
             from .train import candidate_job
             return candidate_job(kw)

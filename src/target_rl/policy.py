@@ -96,7 +96,8 @@ def initial_action(stage, f):
     if stage.get('kind', 'constant') in ('constant', 'plan'):    # 'plan': study A, offset 0 = follow the plan
         return int(stage['action'])
     if stage['kind'] == 'pfb':     # study R start rule: step the CL target on the predicted range error; brake late
-        eD = float(f[NAMES.index('pred_range_error')])*100.
+        # offline_plan: aim_D_km biases the range aim point (plan parameter; default 0 = unchanged)
+        eD = float(f[NAMES.index('pred_range_error')])*100.-float(stage.get('aim_D_km', 0.))
         eV = float(f[NAMES.index('pred_speed_error')])*100.
         t = float(f[3])*horizon()
         i_cl = 4 if eD > stage['d2'] else 3 if eD > stage['d1'] else 0 if eD < -stage['d2'] else 1 if eD < -stage['d1'] else 2
