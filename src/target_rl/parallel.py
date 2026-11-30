@@ -27,6 +27,9 @@ def _run(job):
         if kind == 'branch':
             from .train import branch_job
             return branch_job(kw)
+        if kind == 'offline_compare':
+            from .offline import compare_job
+            return compare_job(kw)
         if kind == 'candidate':
             from .train import candidate_job
             return candidate_job(kw)

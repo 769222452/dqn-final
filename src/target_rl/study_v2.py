@@ -290,7 +290,7 @@ def report(seeds, which, with_domain=True):
         L += [f'模型失配（真实对象 ≠ 策略的预测、初始升力表和在线估计所用的名义模型）：刹车构型阻力效果 ×{pm.get("morph_effect", 1):g}，'
               f'阻力 +{100*pm.get("extra_drag", 0):.0f}%，阻力随马赫数斜率 {100*pm.get("drag_mach_slope", 0):+.0f}%/Ma（以 Ma 6 为零点），升力 {100*pm.get("lift_error", 0):+.0f}%。', '']
     # 1 main table
-    L += ['## 1. 主结果', '', '| 方法 | 成功率 1× | 2× | 4× | 可到目标* | 只有变构能到* | 超限 | 平均回报 | 构型切换次数/次飞行 | 预测次数 | 单次飞行 s |',
+    L += ['## 1. 主结果', '', '| 方法 | 成功率 1× | 2× | 4× | F 层* | M 层* | 超限 | 平均回报 | 构型切换次数/次飞行 | 预测次数 | 单次飞行 s |',
           '|---|---|---|---|---|---|---|---|---|---|---|']
     for m in methods:
         s_ = summary(res[m])
@@ -299,7 +299,8 @@ def report(seeds, which, with_domain=True):
         m_ = f"{100*np.mean([hit(r) for r in M_]):.1f}%" if M_ else '—'
         L.append(f"| {name(m)} | {100*s_['succ'][1]:.1f}% | {100*s_['succ'][2]:.1f}% | {100*s_['succ'][4]:.1f}% | {f_} | {m_} | {s_['viol']} | "
                  f"{s_['G']:+.3f} | {s_['sw']:.0f} | {s_['preds']:.0f} | {s_['wall']:.2f} |")
-    L += ['', '*"可到目标"：名义上固定外形也能到的目标；"只有变构能到"：只有变构的名义可达区域包含的目标（随机目标按此分层，T1–T3 / T4–T6 另列）。', '']
+    L += ['', '*F 层：目标中心在固定外形计划终点凸包内；M 层：目标中心在变构计划凸包内、固定外形计划凸包外（凸包由有限个常值计划的名义终点构成，'
+          '不等于物理可达域；M 层目标离固定凸包可能只有几 m/s，不能称为"只有变构能到"）。T1–T3 / T4–T6 另列。', '']
     # 2 conditional
     if 'pc_oracle' in res:
         reach = np.array([hit(r) for r in res['pc_oracle']])

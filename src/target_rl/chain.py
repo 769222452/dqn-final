@@ -145,8 +145,11 @@ class ChainFlight:
     _finish = F.TargetFlight._finish
 
     def guide_features(self):
+        """policy.GUIDE + policy.PRED: predicted errors, current w, CL target x 10; v4e: age of the prediction (units of
+        guidance.predict_every_s) and whether it reached the end of the mission (1) or ended early (0)."""
         e = self.pred-np.array([self.target.range_km, self.target.speed_mps])
-        return [float(e[0])/100., float(e[1])/100., self.w_cur, self.cl_t*10.]
+        age = (self.t-self.last_pred_t)/float(config.load()['guidance'].get('predict_every_s', self.w['decision']))
+        return [float(e[0])/100., float(e[1])/100., self.w_cur, self.cl_t*10., float(age), float(self.pred_valid)]
 
     # ------------------------------------------------------------------ the policy's nominal prediction
     def _nominal_copy(self):
@@ -172,7 +175,16 @@ class ChainFlight:
         self.last_pred_t = self.t
         p = self._nominal_copy()
         F.TargetFlight.advance(p, self.w['T']-p.t, G._hold(self.cl_t, 0.))
-        self.pred = np.array([p.range_km(), p.x[1]])
+        # v4e: v4d used the end point of a prediction that stopped early (e.g. below the Mach support of the tables at 1140 s)
+        # as if it were the state at 1200 s. Now such a prediction is flagged (pred_valid = 0, an input of the policy) and its
+        # range is extrapolated at the last predicted speed to the end of the mission (speed held): a crude fallback.
+        self.pred_valid = bool(p.t >= self.w['T']-1e-6 and not p.failed)
+        self.pred_t_end = float(p.t)
+        rng_km = p.range_km()
+        if not self.pred_valid:
+            rng_km += max(self.w['T']-p.t, 0.)*p.x[1]/1e3
+            self.n_invalid_pred = getattr(self, 'n_invalid_pred', 0)+1
+        self.pred = np.array([rng_km, p.x[1]])
 
     # ------------------------------------------------------------------ protection loop (desired CL)
     def desired_cl(self):
@@ -300,8 +312,21 @@ class ChainFlight:
         if not self.done and self.t >= self.last_pred_t+every-1e-6:
             self._predict()
         if self.done:
-            self.info.update(n_predictions=self.npred)
+            self.info.update(n_predictions=self.npred, n_invalid_predictions=getattr(self, 'n_invalid_pred', 0))
         return self
+
+    def preferred_chain_cl(self, cl_t=None):
+        """The chain CL action the certifier would try first for the CL target cl_t (default: the current one) at the current
+        state: the action closest to the desired CL (protection loop included). Proxy for the executed CL of the next 3 s."""
+        saved = self.cl_t
+        if cl_t is not None:
+            self.cl_t = float(np.clip(cl_t, *self.w['cl_clip']))
+        try:
+            cl_des, _ = self.desired_cl()
+        finally:
+            self.cl_t = saved
+        acts = np.asarray(core(self.phys)['env'].cl_actions)
+        return float(acts[int(np.argmin(np.abs(acts-cl_des)))])
 
     def fork(self):
         c = copy.copy(self)

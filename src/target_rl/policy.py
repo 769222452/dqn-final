@@ -18,7 +18,9 @@ EXTRA = ('rho', 'q', 'kL', 'kD', 'rho_prev')
 TARGET = ('target_range', 'target_speed')      # read by the lookup stage only; never a network input
 GUIDE = ('pred_range_error', 'pred_speed_error', 'w_plan', 'r_plan')   # guided flights only (guided.py); study R:
 #        predicted range / speed errors, current w, current CL target x 10
-NAMES = BASE+EXTRA+TARGET+GUIDE
+PRED = ('pred_age', 'pred_valid')    # v4e, certified chain only (chain.ChainFlight): age of the prediction (units of
+#        guidance.predict_every_s) and 1 if it reached 1200 s, 0 if it stopped early
+NAMES = BASE+EXTRA+TARGET+GUIDE+PRED
 RADIUS_BLOCK_S = 96.
 _CACHE = {}
 
@@ -42,10 +44,37 @@ def alternatives(a0, t, sweep, morph=True):
     n_cl = len(F.world(morph)['cl_levels'])
     n_w = len(F.world(morph)['w_levels'])
     i, j = F.decode(a0, morph)
+    if config.load()['training'].get('alternatives') == 'full':
+        # v4e: every other CL increment at the same w (train.branch_job keeps only those whose first executed chain CL
+        # differs from the base and from each other) and every other w level at the same CL increment
+        return [F.encode(ii, j, morph) for ii in range(n_cl) if ii != i] + \
+            [F.encode(i, jj, morph) for jj in range(n_w) if jj != j]
     k = 1 if (int((t+1e-9)//RADIUS_BLOCK_S)+sweep) % 2 == 0 else 2
     out = [F.encode(ii, j, morph) for ii in (i-k, i+k) if 0 <= ii < n_cl]
     out += [F.encode(i, jj, morph) for jj in (j-1, j+1) if 0 <= jj < n_w]
     return out
+
+
+def distinct_cl(env, a0, cands, morph=True):
+    """v4e: drop the CL-increment alternatives whose first executed chain CL (the action the certifier tries first,
+    chain.ChainFlight.preferred_chain_cl) equals the base action's or that of a smaller increment already kept.
+    w alternatives (same CL increment as a0) are kept. Envs without the method (fast model) keep everything."""
+    if not hasattr(env, 'preferred_chain_cl'):
+        return list(cands)
+    w = F.world(morph)
+    i0, j0 = F.decode(a0, morph)
+    seen = {env.preferred_chain_cl(env.cl_t+w['cl_levels'][i0])}
+    out = []
+    for a in sorted(cands, key=lambda a: abs(w['cl_levels'][F.decode(a, morph)[0]]-w['cl_levels'][i0])):
+        i, j = F.decode(a, morph)
+        if i == i0:
+            out.append(a)
+            continue
+        cl = env.preferred_chain_cl(env.cl_t+w['cl_levels'][i])
+        if cl not in seen:
+            seen.add(cl)
+            out.append(a)
+    return sorted(out)
 
 
 def _members(stage):

@@ -35,7 +35,7 @@ import numpy as np
 from . import config, flight as F
 from .ensemble import LABEL_DECAY, LABEL_KEEP, fit_ensemble, retained_labels
 from .parallel import pool_map
-from .policy import BASE, EXTRA, GUIDE, alternatives, chain_action, input_index
+from .policy import BASE, EXTRA, GUIDE, PRED, alternatives, chain_action, input_index
 from .scenario import Scenario, Target
 from .util import load_json, save_json
 
@@ -47,7 +47,10 @@ VARIANTS = dict(full=dict(inputs=BASE, morph=True, score='lcb', kg=None, start='
                 mean=dict(inputs=BASE, morph=True, score='mean', kg=None, start='lookup'),
                 pcguided=dict(inputs=BASE+GUIDE, morph=True, score='lcb', kg=None, start='plan'),
                 rel=dict(inputs=BASE+GUIDE, morph=True, score='lcb', kg=None, start='rule'),
-                relfixed=dict(inputs=BASE+GUIDE, morph=False, score='lcb', kg=None, start='rule'))
+                relfixed=dict(inputs=BASE+GUIDE, morph=False, score='lcb', kg=None, start='rule'),
+                # v4e (certified chain): + age and validity of the prediction
+                rel2=dict(inputs=BASE+GUIDE+PRED, morph=True, score='lcb', kg=None, start='rule'),
+                rel2fixed=dict(inputs=BASE+GUIDE+PRED, morph=False, score='lcb', kg=None, start='rule'))
 
 
 def training_identity(cfg):
@@ -76,20 +79,44 @@ def case_from_json(d):
 
 
 # ------------------------------------------------------------------------------------------- flights
+COUNTERFACTUALS = ('increment', 'pulse', 'closed')
+
+
+def cf_mode():
+    """How a branch continues after its changed decision (training.counterfactual):
+      increment  (A; rounds 1-3, v4c) the recorded actions are replayed, so a changed CL increment persists;
+      pulse      (B; v4d) the recorded actions are replayed and the recorded ABSOLUTE CL target is restored before each, so
+                 a changed CL increment acts for 12 s only;
+      closed     (C; v4e) the current policy flies on in closed loop from the new state (standard advantage of the policy).
+    The baseline is the recorded flight of the current policy in every mode (a replay of a deterministic flight)."""
+    m = config.load()['training'].get('counterfactual', 'increment')
+    if m not in COUNTERFACTUALS:
+        raise ValueError(f'training.counterfactual: {m}')
+    return m
+
+
 def pulse_mode():
-    """v4d (training.counterfactual: pulse): a branch changes the action of ONE decision (12 s); afterwards the recorded
-    ABSOLUTE CL target is restored before each replayed action, so a changed CL increment acts for 12 s only (a pulse).
-    Default ('increment', rounds 1-3 and v4c): the recorded increments are replayed, so a changed increment persists."""
-    return config.load()['training'].get('counterfactual', 'increment') == 'pulse'
+    return cf_mode() == 'pulse'
 
 
-def fly(env, chain, override=None, schedule=None, until=None, log=None):
-    """schedule: {decision time (s): action} or, recorded with the CL target, {time: (action, CL target before it)}."""
-    pulse = pulse_mode()
+def fly(env, chain, override=None, schedule=None, until=None, log=None, mode=None):
+    """schedule: {decision time (s): action} or, recorded with the CL target, {time: (action, CL target before it)}.
+    override: (t, action) or (t, action, hold): the action at decision time t. With mode 'closed' (no replay after t) and
+    hold = k > 1, the w level of the action also replaces the policy's w level for the next k-1 decisions (a sustained
+    morph change; the CL increment is applied once, so the CL target offset persists until the policy corrects it)."""
+    mode = mode or cf_mode()
+    pulse = mode == 'pulse'
+    hold = int(override[2]) if override is not None and len(override) > 2 else 1
+    dec = float(config.load()['mission']['decision_s'])
     while not env.done and (until is None or env.t < until-1e-9):
         t = int(round(env.t))
+        after = override is not None and env.t > override[0]+1e-6
         if override is not None and abs(env.t-override[0]) < 1e-6:
             a = int(override[1])
+        elif after and mode == 'closed':
+            a = chain_action(chain, env.features(extra=True), env.morph)
+            if env.t < override[0]+hold*dec-1e-6:
+                a = F.encode(F.decode(a, env.morph)[0], F.decode(int(override[1]), env.morph)[1], env.morph)
         elif schedule is not None and t in schedule:
             entry = schedule[t]                      # open-loop continuation: replay the recorded actions
             if isinstance(entry, tuple):
@@ -124,11 +151,27 @@ def candidate_job(kw):
     return dict(env.summary(), schedule=dec)
 
 
+def end_info(env):
+    """Raw end quantities of a flight (v4e: stored with every label, so any reward can be computed afterwards)."""
+    dD, dV = env.errors()
+    return dict(G_end=env.G, dD=float(dD), dV=float(dV), failed=bool(env.failed), reason=env.reason,
+                min_margin=float(env.min_margin))
+
+
+def first_cl(env, a, morph):
+    """First executed chain CL of action a at env's state (the certifier's first choice), None off the chain."""
+    if not hasattr(env, 'preferred_chain_cl'):
+        return None
+    return env.preferred_chain_cl(env.cl_t+F.world(morph)['cl_levels'][F.decode(a, morph)[0]])
+
+
 def branch_job(kw):
+    from .policy import distinct_cl
     sc, tg = kw['case']
     morph = kw['morph']
     sched = schedule_dict(kw['schedule'])
     env = make_env(sc, tg, morph, kg=kw.get('kg'))
+    mode = kw.get('mode')
     rows, prefix = [], []
     for t_b in kw['times']:
         fly(env, kw['chain'], schedule=sched, until=t_b)
@@ -138,10 +181,13 @@ def branch_job(kw):
         e0 = sched[int(round(t_b))]
         a0 = int(e0[0]) if isinstance(e0, tuple) else int(e0)
         prefix.append((t_b, a0, f))
-        for a in alternatives(a0, t_b, kw['sweep'], morph):
-            b = fly(env.fork(), kw['chain'], override=(t_b, a), schedule=sched)
-            rows.append(dict(case=kw['case_id'], t=t_b, action=int(a), base_action=a0, features=f, G_end=b.G,
-                             failed=bool(b.failed)))
+        cands = alternatives(a0, t_b, kw['sweep'], morph)
+        if config.load()['training'].get('alternatives') == 'full' and not kw.get('all_cl'):
+            cands = distinct_cl(env, a0, cands, morph)
+        for a in cands:
+            b = fly(env.fork(), kw['chain'], override=(t_b, a, kw.get('hold', 1)), schedule=sched, mode=mode)
+            rows.append(dict(case=kw['case_id'], t=t_b, action=int(a), base_action=a0, features=f,
+                             cl_first=first_cl(env, a, morph), cl_first_base=first_cl(env, a0, morph), **end_info(b)))
     return dict(rows=rows, prefix=prefix)
 
 
@@ -155,9 +201,23 @@ def set_stats(res):
 
 
 # ------------------------------------------------------------------------------------------- schedule
-def state_times(iteration, states, stride, decision=12., horizon=1200.):
-    offset = decision*(iteration % int(stride/decision))
-    return [offset+stride*j for j in range(states) if offset+stride*j <= horizon-decision+1e-9]
+def state_times(iteration, states, stride, decision=12., horizon=1200., mix=False, late=0, late_from=1008., key=0):
+    """Decision times labelled at one visit of a case (iteration = the case's visit number with per-case offsets).
+    Default: one offset for all slots (v4d: the first visit only saw times 0, 96, 192, ..., all right after a prediction).
+    mix (v4e): slot j gets the offset decision*((visit+j) mod stride/decision), so every visit contains all four ages of
+    the 48 s prediction and eight visits still cover every decision time. late: extra times from late_from on (end phase)."""
+    n = int(round(stride/decision))
+    if mix:
+        out = [decision*((iteration+j) % n)+stride*j for j in range(states)]
+    else:
+        out = [decision*(iteration % n)+stride*j for j in range(states)]
+    out = [t for t in out if t <= horizon-decision+1e-9]
+    m = int(round((horizon-late_from)/decision))
+    for k in range(int(late)):
+        t = late_from+decision*((iteration*7+key*3+k*5) % m)
+        if all(abs(t-u) > 1e-6 for u in out):
+            out.append(t)
+    return sorted(out)
 
 
 def improvable_fraction(new, min_advantage):
@@ -285,7 +345,9 @@ def train(variant, seed, workers=4, out=None, iterations=None, cases=None, pi0=N
             # v4d: each case advances its own time offset on every visit (v4c: the offset followed the iteration and the
             # case order repeated with the same period, so a case always got the same decision times)
             visits = st.setdefault('visits', {})
-            times_of = {c: state_times(visits.get(str(c), 0), tr['states'], tr['stride_s'], dec, hor) for c in pick}
+            times_of = {c: state_times(visits.get(str(c), 0), tr['states'], tr['stride_s'], dec, hor,
+                                       mix=bool(tr.get('phase_mix')), late=int(tr.get('late_states', 0)), key=c)
+                        for c in pick}
             for c in pick:
                 visits[str(c)] = visits.get(str(c), 0)+1
         else:
@@ -301,7 +363,8 @@ def train(variant, seed, workers=4, out=None, iterations=None, cases=None, pi0=N
         rows = [r for w in res for r in w['rows']]
         for r in rows:
             new.append(dict(case=r['case'], t=r['t'], features=r['features'], action=r['action'],
-                            base_action=r['base_action'], advantage=r['G_end']-st['case_G'][r['case']]))
+                            base_action=r['base_action'], advantage=r['G_end']-st['case_G'][r['case']],
+                            **{k: r[k] for k in ('dD', 'dV', 'failed', 'cl_first', 'cl_first_base') if k in r}))
         n_fail = sum(r['failed'] for r in rows)
         n_pos = sum(1 for x in new if x['action'] != x['base_action'] and x['advantage'] > tr['min_advantage'])
         version = st['policy_version']
@@ -328,8 +391,12 @@ def train(variant, seed, workers=4, out=None, iterations=None, cases=None, pi0=N
                 c['acc_G'], c['acc_violations'], c['acc_hits'] = set_stats(cres[j*na+n:(j+1)*na])
             cands.append(c)
         ok = [c for c in cands if c['violations'] <= st['violations']]
+        gate = tr.get('acceptance', {}) or {}
+        min_gain = float(gate.get('min_gain', 1e-9))
+        if gate.get('no_hit_loss'):  # v4e: no fewer hits on either set (v4d accepted +5e-6 mean return, hits unchanged)
+            ok = [c for c in ok if c['hits'] >= st['hits'] and (not held or c['acc_hits'] >= st['acc_hits'])]
         if held:     # better on the training cases AND on the held-out acceptance cases, no more violations on either; best on the held-out
-            ok = [c for c in ok if c['G'] > st['G']+1e-9 and c['acc_G'] > st['acc_G']+1e-9
+            ok = [c for c in ok if c['G'] > st['G']+1e-9 and c['acc_G'] > st['acc_G']+min_gain
                   and c['acc_violations'] <= st['acc_violations']]
             best = max(ok, key=lambda c: c['acc_G']) if ok else None
         else:
