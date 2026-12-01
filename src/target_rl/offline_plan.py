@@ -431,6 +431,11 @@ def stage_deploy(workers, seed=0):
 
 
 def main(argv=None):
+    import sys
+    actual = list(sys.argv[1:] if argv is None else argv)
+    if actual and actual[0] == 'formal':
+        from .plan_experiment import main as formal_main
+        return formal_main(actual[1:])
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('stage', choices=('labels', 'learn', 'deploy'))
     p.add_argument('--workers', type=int, default=os.cpu_count() or 1)
