@@ -1,0 +1,93 @@
+{
+  "schema": "v4r-local-blocker-repair/1",
+  "scope": "Windows local engineering and controlled pairing; not target Linux load, pilot, or final evaluation",
+  "source_commit": "5689d5f07150cf529d69d534553ec740dce738c3",
+  "published_equivalent_source_commit": "aa4145dbf63cf8f2c86d00600770c6c4216a83fb",
+  "source_clean_at_validation": true,
+  "source_tree": "85c8b52442b52dc31ab3b7ccfb65aa154f017b0a",
+  "documentation_only_commit_after_validation_changes_git_identity": true,
+  "local_experiment_id": "21f9eb53f3b1d4aac4828bd6dbebb5b6ee5cc8fcb75692804f95cf5b64fa8744",
+  "engineering": {
+    "result": "runs/v4r_blocker_fix_final_20261202/local_engineering_result.json",
+    "result_sha256": "6b48ee1e5d22b20da81e008e21ccd29819f8f745759bc1cabefd857a0d35bb16",
+    "identity_file_sha256": "68efaac1690a4f7053256f761bbad0f127841ecd64606268f13fdd65dabbd10a",
+    "tests": "175 passed, 1 skipped in 100.76 s",
+    "candidate_count": 2091,
+    "controlled_ocp": {
+      "injected": true,
+      "t_end_s": 12.0,
+      "oracle_attempts": 1,
+      "oracle_accepted": 1,
+      "pre_solver_calls": 1,
+      "post_solver_calls": 1,
+      "audit_rejections": 0
+    },
+    "check_files_sha256": {
+      "pytest": "8fb055125a7782d6c3b8fb057311fd6afc3ff50d07b57a61cc434722e6aeb165",
+      "controlled_ocp": "9ea1f220ef234f8c50d1eaef2df4e38795a478be386a1172ff507587803a3da8",
+      "flight_fixed": "0396967525143c570f76f54fdfbf6d3b89d382e172601704894a6aaebaef4cfe",
+      "flight_morph": "22cd6e6f1b36216b2f6984d815359a60b98ba00eee5c6cd1f0bd7efd2c01d570"
+    },
+    "flights": {
+      "fixed": {
+        "t_end_s": 1200.0,
+        "certified_steps": 400,
+        "G": 1.0,
+        "range_km": 2173.7195395134386,
+        "final_speed_mps": 1296.224414281322,
+        "switches": 0,
+        "terminal_reason": "END",
+        "failure_category": "COMPLETED_HIT",
+        "physical_violation": false,
+        "wall_s": 145.1378445000155,
+        "evidence_gzip_sha256": "a867da77767b6c7b86e9364baab23c197a8b6c45cb5a4239f20fc221d0566155",
+        "evidence_gzip_bytes": 11233156
+      },
+      "morph": {
+        "t_end_s": 1200.0,
+        "certified_steps": 400,
+        "G": -0.3685252063199502,
+        "range_km": 2168.482786376421,
+        "final_speed_mps": 1257.069323996985,
+        "switches": 53,
+        "terminal_reason": "END",
+        "failure_category": "COMPLETED_MISS",
+        "physical_violation": false,
+        "wall_s": 197.35276750000776,
+        "evidence_gzip_sha256": "be21e1223494cd8ea77e33ecd6eaf2f740c084069b55d727cfd163da7ffaf8e6",
+        "evidence_gzip_bytes": 11333516
+      }
+    }
+  },
+  "doctor": {
+    "result": "runs/v4r_blocker_doctor_20261202/doctor/8f7b815834a882e69190516a8e2d2b21f178b8c32ab75430c8ceef6a368a9977.json",
+    "sha256": "075c1784a070fb6e9b02cbd79657bdfd7219f2186fa7f9a0503be00b7b2ce590",
+    "integrity_files": 346,
+    "candidate_count": 2091,
+    "effective_cpu_windows": 12,
+    "compiled_enabled": true,
+    "casadi_version": "3.7.2",
+    "theoretical_suffix_upper_bound": 336000
+  },
+  "controlled_pairing": {
+    "result_file": "D:/v4r_blocker_validation_20261202/pairing/pairing_result.json",
+    "result_sha256": "e59a3aa6c9173505ffacabec1e5b70ce7b6460bfacde9bc349c33963d30e4ba1",
+    "status": "PASS",
+    "snapshot_t_s": 1152.0,
+    "parent_action_id": 30,
+    "alternative_action_ids": [0, 29],
+    "snapshot_sha256": "c3347af427e5edcc2b3e28f3d78a4908467a885365f700da666849f43d2219b4",
+    "a0_zero_advantage": true,
+    "order_independent_action_0_29": true,
+    "warm_cache_no_new_rollout": true,
+    "parallel_result_file_sha256": "ff855e3894742bc09d8542b6ca0cc69e0661a547e11b4b3c87e278bd3f43f985",
+    "parallel_workers": 2,
+    "parallel_matches_serial": true,
+    "windows_rss_gate_file_sha256": "4df35ceef8a86c378f351cdd87b21e0c77ac7aee5a81e1bade77763185bfb810",
+    "windows_rss_gate_safe": true,
+    "windows_peak_working_set_bytes": 257794048
+  },
+  "target_server_load_verified": false,
+  "pilot_learning_verified": false,
+  "final_evaluation_completed": false
+}
