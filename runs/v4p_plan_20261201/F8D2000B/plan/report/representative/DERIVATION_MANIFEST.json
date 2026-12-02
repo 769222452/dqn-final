@@ -1,0 +1,198 @@
+{
+  "schema": "plan-derived-trajectory/1",
+  "created_utc": "2026-12-02T02:38:56.366707+00:00",
+  "mode": "formal_acceptance_case0",
+  "experiment_identity": "ecaed686163f9f9883cb24e82c8d8de34ddd4a9b9e330df6fe83360ba71c0270",
+  "source_commit": "5f29824ec458a17c4ecae49c4206f0724a8a7ccf",
+  "acceptance_case": 0,
+  "selection_rule": "fixed a priori, not outcome-ranked",
+  "methods": {
+    "start_rule": {
+      "canonical_name": "start_rule",
+      "dependency_identity": "9bc3698ee98aa555c246a3ebb7760ee1f83e64fd956f29b662c39a4ef421b12c",
+      "kind": "base",
+      "name": "start_rule",
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\learning\\selectors\\base.json",
+      "policy_fingerprint": "3206f3d6ebc37298ef29a5b294b9a9a981ef4435bd34ecbb436a0d2a5092c479",
+      "seed": null,
+      "target": null
+    },
+    "fixed_G_s0": {
+      "canonical_name": "fixed_G_s0",
+      "dependency_identity": "c9d594ef9474faaf90eaeac1230f5a659f4519d1c9cce207a2b74e794fdfa713",
+      "kind": "fixed",
+      "name": "fixed_G_s0",
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\learning\\selectors\\fixed_G_s0.json",
+      "policy_fingerprint": "a05def4bf7d7fe601ddf110ed4d6b00042807e024c0e431f1fde88b2ae8641c6",
+      "seed": 0,
+      "target": "G"
+    },
+    "ridge_G_s0": {
+      "canonical_name": "ridge_G_s0",
+      "dependency_identity": "0eff4cbcf74cb45417707416aefeafe2c61a1f726dcd809d8659c30197cf4462",
+      "kind": "ridge",
+      "name": "ridge_G_s0",
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\learning\\selectors\\ridge_G_s0.json",
+      "policy_fingerprint": "53f557087372211cd8a8a21b694a76fdfde2875e127fcc89de6bf41ffad851c9",
+      "seed": 0,
+      "target": "G"
+    },
+    "mlp_G_s0": {
+      "canonical_name": "mlp_G_s0",
+      "dependency_identity": "b8778903eeec3a577eef22cf5dc1412a5b79d68a290380ad845b6a926f5ca2c7",
+      "kind": "mlp",
+      "name": "mlp_G_s0",
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\learning\\selectors\\mlp_G_s0.json",
+      "policy_fingerprint": "f3c1fd4a43c1c86920dfb5fbcb1ff6d158c22411263595c0889d7e1562575d4f",
+      "seed": 0,
+      "target": "G"
+    }
+  },
+  "extractor_path": "E:\\work\\plan_operations_20261201\\extract_trajectories.py",
+  "extractor_sha256": "846615424754bfc01e6ba8ed0a747903d8fd50e378223c1e810493af9cf64b69",
+  "python": "3.11.5 (tags/v3.11.5:cce6ba9, Aug 24 2023, 14:38:34) [MSC v.1936 64 bit (AMD64)]",
+  "numpy": "1.26.4",
+  "sample_rule": "initial k1 sample, then RK end columns 4,9,...,29 per 3-second execution; dt=0.5 s",
+  "boundary_rule": "A boundary row is the preceding interval endpoint (left-limit control). Separate decision CSV stores new right-limit command.",
+  "coefficient_definition": {
+    "CL_actual": "lift_N / (q_pa * S_ref_m2)",
+    "CD_actual": "drag_N / (q_pa * S_ref_m2)",
+    "S_ref_m2": 6.931920786884801,
+    "raw_CL_CD": "CL_force_nominal_density / CD_force_nominal_density retain original density-scaled values"
+  },
+  "geometry_definition": "Source/target IDs and lambda identify the linear coefficient blend. Geometry indices are categorical, never interpolated into a new index.",
+  "constraint_rule": "Original per-decision all-RK minimum margins are preserved. Half-second plotted endpoints alone are not the safety audit.",
+  "inputs": {
+    "start_rule": {
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\deployment\\start_rule\\c00_829d0b1aaca8.jsonl.gz",
+      "sha256": "958ea89fe77cb351caaa92717f33337c737ab70a8d851beec09c9adf905a74c3",
+      "scenario": {
+        "level": "L2",
+        "seed": 1400,
+        "dh": -1719.0,
+        "dv": -39.3,
+        "k_lift": 0.9,
+        "k_drag": 1.0560312610115838
+      },
+      "target": {
+        "name": "acc1400",
+        "range_km": 2088.989,
+        "speed_mps": 1134.724
+      },
+      "checks": {
+        "source_is_truth": true,
+        "half_second_endpoints": 2401,
+        "committed_decisions": 400,
+        "uncommitted_attempts": 0,
+        "transition_events": 11,
+        "final_state_matches_outcome": true,
+        "CL_definition": "lift_N / (actual_q_Pa * S_ref_m2)",
+        "CD_definition": "drag_N / (actual_q_Pa * S_ref_m2)",
+        "S_ref_m2": 6.931920786884801,
+        "raw_density_scaled_CL_CD_preserved": true,
+        "raw_interval_constraint_margins_preserved": true
+      }
+    },
+    "fixed_G_s0": {
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\deployment\\fixed_G_s0\\c00_d229ed5ae39f.jsonl.gz",
+      "sha256": "b06ff2a48ed35a11d463595ced1b90f514b6498c0368a46bb603033dbe23a250",
+      "scenario": {
+        "level": "L2",
+        "seed": 1400,
+        "dh": -1719.0,
+        "dv": -39.3,
+        "k_lift": 0.9,
+        "k_drag": 1.0560312610115838
+      },
+      "target": {
+        "name": "acc1400",
+        "range_km": 2088.989,
+        "speed_mps": 1134.724
+      },
+      "checks": {
+        "source_is_truth": true,
+        "half_second_endpoints": 2401,
+        "committed_decisions": 400,
+        "uncommitted_attempts": 0,
+        "transition_events": 11,
+        "final_state_matches_outcome": true,
+        "CL_definition": "lift_N / (actual_q_Pa * S_ref_m2)",
+        "CD_definition": "drag_N / (actual_q_Pa * S_ref_m2)",
+        "S_ref_m2": 6.931920786884801,
+        "raw_density_scaled_CL_CD_preserved": true,
+        "raw_interval_constraint_margins_preserved": true
+      }
+    },
+    "ridge_G_s0": {
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\deployment\\ridge_G_s0\\c00_2c4b3ac3562b.jsonl.gz",
+      "sha256": "15075a69fe451515c121f6f88ab3d95b6b6906c09ccc5ea0d35f189fb75ef7c3",
+      "scenario": {
+        "level": "L2",
+        "seed": 1400,
+        "dh": -1719.0,
+        "dv": -39.3,
+        "k_lift": 0.9,
+        "k_drag": 1.0560312610115838
+      },
+      "target": {
+        "name": "acc1400",
+        "range_km": 2088.989,
+        "speed_mps": 1134.724
+      },
+      "checks": {
+        "source_is_truth": true,
+        "half_second_endpoints": 2401,
+        "committed_decisions": 400,
+        "uncommitted_attempts": 0,
+        "transition_events": 11,
+        "final_state_matches_outcome": true,
+        "CL_definition": "lift_N / (actual_q_Pa * S_ref_m2)",
+        "CD_definition": "drag_N / (actual_q_Pa * S_ref_m2)",
+        "S_ref_m2": 6.931920786884801,
+        "raw_density_scaled_CL_CD_preserved": true,
+        "raw_interval_constraint_margins_preserved": true
+      }
+    },
+    "mlp_G_s0": {
+      "path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\deployment\\mlp_G_s0\\c00_477c561dc3c3.jsonl.gz",
+      "sha256": "970d93769a3c07ebcf59169cb05c3fd6556f6a4685526539a1a034e668ace419",
+      "scenario": {
+        "level": "L2",
+        "seed": 1400,
+        "dh": -1719.0,
+        "dv": -39.3,
+        "k_lift": 0.9,
+        "k_drag": 1.0560312610115838
+      },
+      "target": {
+        "name": "acc1400",
+        "range_km": 2088.989,
+        "speed_mps": 1134.724
+      },
+      "checks": {
+        "source_is_truth": true,
+        "half_second_endpoints": 2401,
+        "committed_decisions": 400,
+        "uncommitted_attempts": 0,
+        "transition_events": 11,
+        "final_state_matches_outcome": true,
+        "CL_definition": "lift_N / (actual_q_Pa * S_ref_m2)",
+        "CD_definition": "drag_N / (actual_q_Pa * S_ref_m2)",
+        "S_ref_m2": 6.931920786884801,
+        "raw_density_scaled_CL_CD_preserved": true,
+        "raw_interval_constraint_margins_preserved": true
+      }
+    }
+  },
+  "figures": {
+    "names": [
+      "trajectory_comparison",
+      "safety_comparison",
+      "controls_start_rule",
+      "controls_fixed_G_s0",
+      "controls_ridge_G_s0",
+      "controls_mlp_G_s0"
+    ],
+    "font": "Microsoft YaHei"
+  }
+}

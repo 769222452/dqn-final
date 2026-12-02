@@ -1,0 +1,173 @@
+{
+  "case": 21,
+  "identity": "ecaed686163f9f9883cb24e82c8d8de34ddd4a9b9e330df6fe83360ba71c0270",
+  "plan": 2,
+  "row": {
+    "G": -4.0,
+    "G_end": -4.0,
+    "V_end": 1089.5665476470183,
+    "aerodynamic_domain_exit": false,
+    "case": 21,
+    "channels": {
+      "FAST_APPROXIMATE": 382
+    },
+    "dD": -117.08303615746081,
+    "dD_km": -117.08303615746081,
+    "dV": -21.614452352981743,
+    "dV_mps": -21.614452352981743,
+    "evidence_path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\labels\\c21_t0000_p02_22d267714200.jsonl.gz",
+    "evidence_sha256": "58f8d8d15a2fae9d72b16803080a75b535969ba10104c301c5e11d2c96deadd7",
+    "evidence_stats": {
+      "actual_truth_violation_steps": 0,
+      "attempted_certificates": 446,
+      "attempted_steps": 383,
+      "certificate_passes": 382,
+      "certification_reasons": {
+        "ALL_CANDIDATES_EVALUATED_NO_WITNESS": 19,
+        "SEARCH_BUDGET_EXHAUSTED": 45
+      },
+      "channels": {
+        "FAST_APPROXIMATE": 382
+      },
+      "committed_steps": 382,
+      "minimum_margins": {
+        "altitude_lower": 0.13745550283749688,
+        "altitude_upper": 4.064172736228473,
+        "dynamic_pressure": 0.33696800872248245,
+        "gamma_lower": 3.141409109373442,
+        "gamma_upper": 3.4391034831935494,
+        "heat_flux": 0.4899808333982403,
+        "load_factor": 0.39470898363793583,
+        "mach_lower": 0.18091756413491655,
+        "mach_upper": 0.6099095209194347,
+        "velocity_lower": 0.2895665476470183,
+        "velocity_upper": 3.5826172426231446
+      },
+      "nominal_audit_rejections": 0,
+      "oracle_accepted": 0,
+      "oracle_attempts": 0,
+      "oracle_solver_calls": {
+        "post": 0,
+        "pre": 0
+      },
+      "physics_attempts": 0,
+      "quantity_extrema": {
+        "CD_force_nominal_density": [
+          0.0011767550700298854,
+          0.03258392977270581
+        ],
+        "CL_force_nominal_density": [
+          0.017232052751765148,
+          0.13416273304678092
+        ],
+        "Mach": [
+          3.6809175641349166,
+          7.640090479080565
+        ],
+        "V_mps": [
+          1089.5665476470183,
+          2417.3827573768554
+        ],
+        "drag_N": [
+          100.91144743518265,
+          4080.9840980249414
+        ],
+        "gamma_rad": [
+          -0.035859089062655725,
+          0.00608965168064503
+        ],
+        "h_m": [
+          21374.55502837497,
+          39358.27263771527
+        ],
+        "heat_wm2": [
+          254971.00344616547,
+          1020038.3332035193
+        ],
+        "lift_N": [
+          1477.7173515095892,
+          26401.14464091351
+        ],
+        "load_g": [
+          0.10069078304983015,
+          1.8158730490861925
+        ],
+        "q_pa": [
+          12358.320377558364,
+          53042.55930220141
+        ],
+        "range_m": [
+          0.0,
+          2027726.9638425391
+        ]
+      },
+      "recording_wall_s": 6.612671999959275,
+      "wall_s": 354.3336175000586
+    },
+    "exception": null,
+    "failed": true,
+    "failure_category": "CERTIFICATION_REJECTED",
+    "feasible": false,
+    "features": [
+      -0.06417273622847279,
+      0.02167807616161042,
+      -0.14729622960607522,
+      0.0,
+      2.14481,
+      2.6123229218585764,
+      -0.01015652645874665,
+      -7.4552099528052045,
+      0.0,
+      0.0,
+      -0.01015652645874665,
+      2.14481,
+      1.111181,
+      0.009311304246639339,
+      1.4480777053551241,
+      0.0,
+      0.7622405523723506,
+      0.0,
+      1.0
+    ],
+    "h_end": 21374.555650593233,
+    "hit": false,
+    "level": "L2",
+    "min_margin": 0.13745550283749688,
+    "n_invalid_predictions": 1,
+    "n_predictions": 24,
+    "n_switches": 19,
+    "not_certified": {
+      "V": 1089.5665476470183,
+      "cl_des": 0.07427714161064577,
+      "gamma": -0.00773574941188566,
+      "h": 21374.555650593233,
+      "level": 1.0,
+      "reasons": {
+        "ALL_CANDIDATES_EVALUATED_NO_WITNESS": 19
+      },
+      "source": "ladder_00007",
+      "t": 1146.0,
+      "target": "ladder_00007"
+    },
+    "numerical_failure": false,
+    "physical_violation": false,
+    "plan": 2,
+    "protect_fraction": 0.12041884816753927,
+    "range_km": 2027.7269638425391,
+    "reason": "NOT_CERTIFIED",
+    "seed": 1121,
+    "t": 0.0,
+    "t_end": 1146.0,
+    "target": "train1121",
+    "target_range_km": 2144.81,
+    "target_speed_mps": 1111.181,
+    "total_failure": true,
+    "violated_constraints": [],
+    "wall_s": 361.52090810000664
+  },
+  "row_sha256": "d9309ec816cbc6d611844b457d9a17883d70b23ce413ea04954343a98cf0cc39",
+  "schema": "plan-record/1",
+  "snapshot_hash": "720eb110fdfa9b07e8eec591241636a45949eb1c1d37e6711928ac889305b44d",
+  "status": "completed",
+  "t": 0.0
+}

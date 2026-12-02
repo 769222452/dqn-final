@@ -1,0 +1,175 @@
+{
+  "case": 21,
+  "identity": "ecaed686163f9f9883cb24e82c8d8de34ddd4a9b9e330df6fe83360ba71c0270",
+  "plan": 3,
+  "row": {
+    "G": -4.0,
+    "G_end": -4.0,
+    "V_end": 1036.0537947244065,
+    "aerodynamic_domain_exit": false,
+    "case": 21,
+    "channels": {
+      "FAST_APPROXIMATE": 384
+    },
+    "dD": -167.82742005357022,
+    "dD_km": -167.82742005357022,
+    "dV": -75.1272052755935,
+    "dV_mps": -75.1272052755935,
+    "evidence_path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\labels\\c21_t0300_p03_f101e5cbd248.jsonl.gz",
+    "evidence_sha256": "93a7d89805f373333429d207d04568b4ff6669d5814cd56f2f236b6ae00a4641",
+    "evidence_stats": {
+      "actual_truth_violation_steps": 0,
+      "attempted_certificates": 459,
+      "attempted_steps": 385,
+      "certificate_passes": 384,
+      "certification_reasons": {
+        "ALL_CANDIDATES_EVALUATED_NO_WITNESS": 12,
+        "SEARCH_BUDGET_EXHAUSTED": 18,
+        "TRUE_OCP_SOLVE_FAILED": 45
+      },
+      "channels": {
+        "FAST_APPROXIMATE": 384
+      },
+      "committed_steps": 384,
+      "minimum_margins": {
+        "altitude_lower": 0.11943486128780678,
+        "altitude_upper": 4.064172736228473,
+        "dynamic_pressure": 0.2649997847073364,
+        "gamma_lower": 3.1175925351136713,
+        "gamma_upper": 3.424029372595739,
+        "heat_flux": 0.4812148704093536,
+        "load_factor": 0.48880269812718424,
+        "mach_lower": 0.0002917303838749774,
+        "mach_upper": 0.6099095209194347,
+        "velocity_lower": 0.23582916645765067,
+        "velocity_upper": 3.5826172426231446
+      },
+      "nominal_audit_rejections": 0,
+      "oracle_accepted": 0,
+      "oracle_attempts": 38,
+      "oracle_solver_calls": {
+        "post": 0,
+        "pre": 38
+      },
+      "physics_attempts": 0,
+      "quantity_extrema": {
+        "CD_force_nominal_density": [
+          0.0007837937336919857,
+          0.028613806319879725
+        ],
+        "CL_force_nominal_density": [
+          0.017232052751765148,
+          0.12485374802674983
+        ],
+        "Mach": [
+          3.500291730383875,
+          7.640090479080565
+        ],
+        "V_mps": [
+          1035.8291664576507,
+          2417.3827573768554
+        ],
+        "drag_N": [
+          100.91144743518265,
+          3771.042904453119
+        ],
+        "gamma_rad": [
+          -0.03824074648863283,
+          0.007597062740426042
+        ],
+        "h_m": [
+          21194.348612878068,
+          39358.27263771527
+        ],
+        "heat_wm2": [
+          220466.99826949052,
+          1037570.2591812928
+        ],
+        "lift_N": [
+          1477.7173515095892,
+          22276.736047704566
+        ],
+        "load_g": [
+          0.10069078304983015,
+          1.5335919056184473
+        ],
+        "q_pa": [
+          12358.320377558364,
+          58800.01722341309
+        ],
+        "range_m": [
+          0.0,
+          1976982.5807151515
+        ]
+      },
+      "recording_wall_s": 6.281832499764278,
+      "wall_s": 1245.2993513998808
+    },
+    "exception": null,
+    "failed": true,
+    "failure_category": "CERTIFICATION_REJECTED",
+    "feasible": false,
+    "features": [
+      -1.0374320501968537,
+      -0.43559819869815614,
+      0.01081459822213099,
+      0.25,
+      1.4817571624019983,
+      1.8806808820829501,
+      0.07484414165708442,
+      -3.9409217439440924,
+      -0.9105102002468213,
+      6.245715736549857,
+      -0.12183913812343738,
+      2.14481,
+      1.111181,
+      -0.559260351610842,
+      0.7109378441470995,
+      0.0,
+      0.5122405523723504,
+      0.25,
+      1.0
+    ],
+    "h_end": 21194.348612878068,
+    "hit": false,
+    "level": "L2",
+    "min_margin": 0.0002917303838749774,
+    "n_invalid_predictions": 4,
+    "n_predictions": 25,
+    "n_switches": 19,
+    "not_certified": {
+      "V": 1036.0537947244065,
+      "cl_des": 0.11797829613093909,
+      "gamma": -0.031528296770319736,
+      "h": 21194.348612878068,
+      "level": null,
+      "reasons": {
+        "ALL_CANDIDATES_EVALUATED_NO_WITNESS": 12,
+        "TRUE_OCP_SOLVE_FAILED": 7
+      },
+      "source": "F8D_01351",
+      "t": 1152.0,
+      "target": "F8D_01351"
+    },
+    "numerical_failure": false,
+    "physical_violation": false,
+    "plan": 3,
+    "protect_fraction": 0.2942708333333333,
+    "range_km": 1976.9825799464297,
+    "reason": "NOT_CERTIFIED",
+    "seed": 1121,
+    "t": 300.0,
+    "t_end": 1152.0,
+    "target": "train1121",
+    "target_range_km": 2144.81,
+    "target_speed_mps": 1111.181,
+    "total_failure": true,
+    "violated_constraints": [],
+    "wall_s": 1231.7303520999994
+  },
+  "row_sha256": "bc347b95507177243669d7b43c2e74a8636459ed660ac8f22f247272984bdd62",
+  "schema": "plan-record/1",
+  "snapshot_hash": "f457851581c665c3a3b314b66a9286a8a7a9e55d131b43d83a0918cb5c99c531",
+  "status": "completed",
+  "t": 300.0
+}

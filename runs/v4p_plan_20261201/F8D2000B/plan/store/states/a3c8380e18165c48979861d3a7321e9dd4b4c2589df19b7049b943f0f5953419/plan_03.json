@@ -1,0 +1,159 @@
+{
+  "case": 18,
+  "identity": "ecaed686163f9f9883cb24e82c8d8de34ddd4a9b9e330df6fe83360ba71c0270",
+  "plan": 3,
+  "row": {
+    "G": -4.0,
+    "G_end": -4.0,
+    "V_end": 1036.2693777279042,
+    "aerodynamic_domain_exit": true,
+    "case": 18,
+    "channels": {
+      "FAST_APPROXIMATE": 394
+    },
+    "dD": -95.61368061620192,
+    "dD_km": -95.61368061620192,
+    "dV": -81.98962227209586,
+    "dV_mps": -81.98962227209586,
+    "evidence_path": "E:\\work\\target-rl-plan-20261201\\runs\\v4p_plan_20261201\\F8D2000B\\plan\\evidence\\labels\\c18_t0000_p03_e497d14d3851.jsonl.gz",
+    "evidence_sha256": "1592ba061a5bcf0ed60d29a20f10d895126bcffe50a13a10233a3b1d21f562e9",
+    "evidence_stats": {
+      "actual_truth_violation_steps": 0,
+      "attempted_certificates": 395,
+      "attempted_steps": 395,
+      "certificate_passes": 394,
+      "certification_reasons": {
+        "SEARCH_BUDGET_EXHAUSTED": 1
+      },
+      "channels": {
+        "FAST_APPROXIMATE": 394
+      },
+      "committed_steps": 394,
+      "minimum_margins": {
+        "altitude_lower": 0.10883249004376412,
+        "altitude_upper": 3.918072736228473,
+        "dynamic_pressure": 0.4052079831301004,
+        "gamma_lower": 2.9750508802641056,
+        "gamma_upper": 3.415277617627577,
+        "heat_flux": 0.5048105450946817,
+        "load_factor": 0.3558121179611542,
+        "mach_lower": 0.003162321611150265,
+        "mach_upper": 0.7223882995695181,
+        "velocity_lower": 0.236269376969547,
+        "velocity_upper": 3.6068121176242203
+      },
+      "nominal_audit_rejections": 0,
+      "oracle_accepted": 0,
+      "oracle_attempts": 0,
+      "oracle_solver_calls": {
+        "post": 0,
+        "pre": 0
+      },
+      "physics_attempts": 0,
+      "quantity_extrema": {
+        "CD_force_nominal_density": [
+          0.00048568896298138296,
+          0.03238248260179708
+        ],
+        "CL_force_nominal_density": [
+          0.005952735402122051,
+          0.12781241801591672
+        ],
+        "Mach": [
+          3.5031623216111503,
+          7.527611700430482
+        ],
+        "V_mps": [
+          1036.269376969547,
+          2393.1878823757797
+        ],
+        "drag_N": [
+          86.37028502458537,
+          4468.710217446611
+        ],
+        "gamma_rad": [
+          -0.0524949119735894,
+          0.008472238237242235
+        ],
+        "h_m": [
+          21088.32490043764,
+          40819.27263771527
+        ],
+        "heat_wm2": [
+          234432.15928231925,
+          990378.9098106365
+        ],
+        "lift_N": [
+          1242.6888332503127,
+          28077.424049437708
+        ],
+        "load_g": [
+          0.08468312849998978,
+          1.9325636461165374
+        ],
+        "q_pa": [
+          9779.965697467962,
+          47583.36134959196
+        ],
+        "range_m": [
+          0.0,
+          1962912.3195420117
+        ]
+      },
+      "recording_wall_s": 5.363227400011965,
+      "wall_s": 79.98906120016181
+    },
+    "exception": null,
+    "failed": true,
+    "failure_category": "AERODYNAMIC_MODEL_DOMAIN_EXIT",
+    "feasible": false,
+    "features": [
+      0.08192726377152722,
+      -0.008571923838389353,
+      -0.14729622960607522,
+      0.0,
+      2.0585259999999996,
+      2.549766921858577,
+      0.00014705863206954106,
+      -7.777504287816504,
+      0.0,
+      0.0,
+      0.00014705863206954106,
+      2.0585259999999996,
+      1.1182590000000001,
+      -0.1848393945835187,
+      0.017273053098329,
+      0.0,
+      0.9009106889651328,
+      0.0,
+      1.0
+    ],
+    "h_end": 21088.32494541011,
+    "hit": false,
+    "level": "L2",
+    "min_margin": 0.003162321611150265,
+    "n_invalid_predictions": 5,
+    "n_predictions": 25,
+    "n_switches": 26,
+    "numerical_failure": false,
+    "physical_violation": false,
+    "plan": 3,
+    "protect_fraction": 0.24873096446700507,
+    "range_km": 1962.912319383798,
+    "reason": "OUT_OF_DOMAIN:DomainExit",
+    "seed": 1118,
+    "t": 0.0,
+    "t_end": 1182.0,
+    "target": "train1118",
+    "target_range_km": 2058.526,
+    "target_speed_mps": 1118.259,
+    "total_failure": true,
+    "violated_constraints": [],
+    "wall_s": 85.91240000000107
+  },
+  "row_sha256": "fc809d9e3c590509cc04c46d66c587cd582c7bcf101cc80e151819192837e240",
+  "schema": "plan-record/1",
+  "snapshot_hash": "2da64933df0237eb77ab39d26d8dc3ec242f5ea207e22d0f300a5436dda22d7c",
+  "status": "completed",
+  "t": 0.0
+}
