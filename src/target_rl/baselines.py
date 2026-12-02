@@ -70,12 +70,12 @@ class PredictorCorrector:
     def __init__(self, kind, cfg=None):
         cfg = cfg or config.load()
         self.kind, self.pc = kind, cfg['predictor_corrector']
-        if kind not in ('pc_fair', 'pc_strong', 'pc_fixed', 'pc_oracle', 'pc_strong_w0'):
+        if kind not in ('pc_fair', 'pc_strong', 'pc_fixed', 'pc_oracle', 'pc_strong_w0', 'pc_strong_fixed'):
             raise ValueError(kind)
         self.w0 = kind == 'pc_strong_w0'     # v2 fixed-geometry-like baseline: strong PC (D and V) with the morph level 0
-        self.strong = kind in ('pc_strong', 'pc_oracle', 'pc_strong_w0')
+        self.strong = kind in ('pc_strong', 'pc_oracle', 'pc_strong_w0', 'pc_strong_fixed')
         self.oracle = kind == 'pc_oracle'
-        self.morph = kind != 'pc_fixed'
+        self.morph = kind not in ('pc_fixed', 'pc_strong_fixed')
         self.n_predictions = 0
         self.phases = self.pc['strong_phases_s'] if self.strong else [1e9, 1e9]
         self.u = np.array([.8, .8, .8, 0., 0., 0.])
@@ -108,7 +108,7 @@ class PredictorCorrector:
         if not self.strong:
             free = [0, 3] if self.morph else [0]
         tgt = np.array([env.target.range_km, env.target.speed_mps])
-        rows = [0, 1] if self.morph else [0]
+        rows = [0, 1] if self.strong or self.morph else [0]
         scale = np.array([1., 10.])[rows]
         u = self._tie(np.clip(self.u.copy(), lo, hi))
         for _ in range(iterations):

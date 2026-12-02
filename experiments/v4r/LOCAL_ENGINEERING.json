@@ -1,0 +1,66 @@
+{
+  "schema": "v4r-local-engineering/1",
+  "review_base_commit": "5af3a7cc212b067b5a0dd9267de049d85477051a",
+  "status": "PASS",
+  "tests": "90 passed in 69.56s (0:01:09)",
+  "certified_environment_class": "CertifiedFlightEnvironment",
+  "all_candidates": 2091,
+  "oracle_enabled": true,
+  "controlled_ocp": {
+    "audit_rejections": 0,
+    "oracle_accepted": 1,
+    "oracle_attempts": 1,
+    "solver_calls": {
+      "post": 1,
+      "pre": 1
+    },
+    "t_end": 12.0
+  },
+  "complete_flights": {
+    "fixed": {
+      "target": "dev_21000_sampled_fixed_hull_inside",
+      "target_range_km": 2170.927,
+      "target_speed_mps": 1296.906,
+      "G": 1.0,
+      "hit": true,
+      "feasible": true,
+      "reason": "END",
+      "t_end": 1200.0,
+      "range_km": 2173.7195395134386,
+      "V_end": 1296.224414281322,
+      "dD_km": 2.7925395134384416,
+      "dV_mps": -0.6815857186779795,
+      "n_switches": 0,
+      "failure_category": "COMPLETED_HIT",
+      "total_failure": false,
+      "physical_violation": false,
+      "wall_s": 166.40801149999606,
+      "evidence_sha256": "23ac81544c5580e7e0855c4aaceb2c528cf341c387ee823bb5df64e76bf3e037"
+    },
+    "morph": {
+      "target": "dev_21000_sampled_fixed_hull_inside",
+      "target_range_km": 2170.927,
+      "target_speed_mps": 1296.906,
+      "G": -0.3685252063199502,
+      "hit": false,
+      "feasible": true,
+      "reason": "END",
+      "t_end": 1200.0,
+      "range_km": 2168.482786376421,
+      "V_end": 1257.069323996985,
+      "dD_km": -2.444213623579344,
+      "dV_mps": -39.83667600301487,
+      "n_switches": 53,
+      "failure_category": "COMPLETED_MISS",
+      "total_failure": false,
+      "physical_violation": false,
+      "wall_s": 225.1086537000083,
+      "evidence_sha256": "9f79a71041ccecd92ce0f9867c7396266717ea487779777aac1b5fc617997aa1"
+    }
+  },
+  "scope": "Local engineering gate only; no V4R API policy was fitted or independently evaluated.",
+  "local_provisional_experiment_id": "87f1cf5184f9e9ee59e3830f777c2ba915c2799be15fec3dc39497af31c4e68d",
+  "source_clean_at_local_run": false,
+  "source_file_manifest_sha256_at_local_run": "696034a579a294531804cda1c22c7e7a242190adb47f8648e561c03188650106",
+  "note": "Engineering ran on a local working tree before the final reporting-figure change; the clean Linux engineering gate must rerun."
+}

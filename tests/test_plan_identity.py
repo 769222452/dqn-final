@@ -199,6 +199,28 @@ def test_declared_hash_corruption_and_missing_inputs_stop_identity(tmp_path):
         P.dependency_manifest(cfg, root)
 
 
+def test_lookahead_qualification_manifest_is_a_live_dependency(tmp_path):
+    root, cfg = _asset_repo(tmp_path)
+    qualification = root/'data/qualification'
+    qualification.mkdir()
+    (qualification/'AB_metrics.json').write_text('{"passed": true}')
+    manifest_file = qualification/'manifest.json'
+    manifest_file.write_text('{"qualification": "original"}')
+    runtime_file = root/'configs/runtime.json'
+    runtime = json.loads(runtime_file.read_text())
+    runtime['safety_options'] = {
+        'lookahead_qualification_report': 'data/qualification/AB_metrics.json'}
+    runtime_file.write_text(json.dumps(runtime))
+    first = P.dependency_manifest(cfg, root)
+    assert 'data/qualification/manifest.json' in first['files']
+    manifest_file.write_text('{"qualification": "changed"}')
+    second = P.dependency_manifest(cfg, root)
+    assert first['sha256'] != second['sha256']
+    manifest_file.unlink()
+    with pytest.raises(FileNotFoundError, match='qualification manifest'):
+        P.dependency_manifest(cfg, root)
+
+
 def test_keys_and_paths_cannot_escape_store(tmp_path):
     s = stored(tmp_path)
     with pytest.raises(ValueError):

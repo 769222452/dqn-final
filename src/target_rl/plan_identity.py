@@ -197,6 +197,13 @@ def dependency_manifest(cfg, root):
     refs.add(runtime)
     rt = _load_document(_root_path(root, runtime))
     refs.update(_document_references(rt))
+    qualification = rt.get('safety_options', {}).get('lookahead_qualification_report')
+    if qualification:
+        report = _root_path(root, qualification)
+        qualification_manifest = report.parent/'manifest.json'
+        if not qualification_manifest.is_file():
+            raise FileNotFoundError(f'Lookahead qualification manifest missing: {qualification_manifest}')
+        refs.add(qualification_manifest.relative_to(root).as_posix())
     snapshot = _root_path(root, rt['physical']['snapshot'])
     # The candidate file is not in the snapshot's original manifest, but changes
     # generator choices and therefore is mandatory here.
@@ -240,9 +247,18 @@ def dependency_manifest(cfg, root):
         record = files.get(p.relative_to(root).as_posix())
         if record is None or record['sha256'] != item['sha256']:
             raise IdentityMismatch(f'Snapshot input SHA256 does not match: {item["path"]}')
+    mode = rt['physical'].get('candidate_mode', 'file')
+    if mode == 'all':
+        effective_candidates = list(snap_manifest['geometry_ids'])
+        if len(effective_candidates) != 2091 or len(set(effective_candidates)) != 2091:
+            raise IdentityMismatch('Full candidate mode needs exactly 2091 unique geometry IDs')
+    elif mode == 'file':
+        effective_candidates = list(candidates['geometry_ids'])
+    else:
+        raise ValueError('Unknown candidate mode: '+str(mode))
     return {'files': files, 'sha256': content_hash(files), 'runtime': rt,
-            'candidate_count': len(candidates['geometry_ids']),
-            'candidate_geometry_ids': candidates['geometry_ids'],
+            'candidate_mode': mode, 'candidate_count': len(effective_candidates),
+            'candidate_geometry_ids': effective_candidates,
             'geometry_count': snap_manifest['geometry_count']}
 
 

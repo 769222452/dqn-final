@@ -66,7 +66,7 @@ def core(physics_controller=False):
     if physics_controller:
         physical = rt['physical']
         mission = Mission(ROOT, physical['mission'])
-        db = AeroDatabase(ROOT/physical['snapshot'])
+        db = AeroDatabase(ROOT/physical['snapshot'], candidate_mode=physical.get('candidate_mode', 'file'))
         plant = CompiledPlant(mission, db)
         traj = yaml.safe_load(mission.path(physical['trajectory']).read_text(encoding='utf-8'))
         oracle = TwoStageOCP(mission, db, traj, physical['ocp'], plant)
@@ -158,7 +158,7 @@ class ChainFlight:
         from .scenario import Scenario
         kl, kd = self.est.values
         sc = dataclasses.replace(self.sc, k_lift=float(np.clip(kl, .7, 1.3)), k_drag=float(np.clip(kd, .7, 1.3)))
-        p = F.TargetFlight(sc, self.target, True)
+        p = F.TargetFlight(sc, self.target, self.morph)
         p.plant = False
         p.realistic = False
         p.field = _Const(self.k_rho())

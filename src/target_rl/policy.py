@@ -78,7 +78,8 @@ def distinct_cl(env, a0, cands, morph=True):
 
 
 def _members(stage):
-    key = (stage.get('run'), stage.get('iteration'), stage.get('margin'))
+    from .plan_identity import content_hash
+    key = content_hash(stage)
     if key not in _CACHE:
         if len(_CACHE) > 256:
             _CACHE.clear()

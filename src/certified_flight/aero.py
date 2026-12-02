@@ -58,7 +58,7 @@ class DomainExit(ValueError):
 class AeroDatabase:
     """CL and pressure CD of every candidate geometry on a common Mach/alpha grid."""
 
-    def __init__(self, directory: Path, verify=True):
+    def __init__(self, directory: Path, verify=True, candidate_mode='file'):
         self.directory = Path(directory).resolve()
         manifest = json.loads((self.directory / 'manifest.json').read_text(encoding='utf-8'))
         if manifest['status'] != 'VERIFIED':
@@ -86,7 +86,13 @@ class AeroDatabase:
         # The generator chooses among these shapes only; None = every shape (the original behaviour).
         self.candidates = None
         cand = self.directory/'generator_candidates.json'
-        if cand.exists():
+        if candidate_mode not in ('file', 'all'):
+            raise ValueError(f'Unknown candidate mode: {candidate_mode}')
+        if candidate_mode == 'all':
+            if len(self.ids) != 2091 or len(self.index) != len(self.ids):
+                raise ValueError('Full F8D2000B candidate mode requires 2091 unique geometries')
+            self.candidates = np.arange(len(self.ids), dtype=int)
+        elif cand.exists():
             names = json.loads(cand.read_text(encoding='utf-8'))['geometry_ids']
             self.candidates = np.array(sorted(self.index[n] for n in names), dtype=int)
         # [geometry, polynomial_power, Mach_interval, alpha_node, coefficient]

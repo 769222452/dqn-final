@@ -51,7 +51,7 @@ def nearest_index(values, value):
 def action_to_target(env, cl_target, requested_w):
     ic = nearest_index(env.w['cl_levels'], float(cl_target)-env.cl_t)
     iw = nearest_index(env.w['w_levels'], requested_w)
-    return F.encode(ic, iw, True)
+    return F.encode(ic, iw, getattr(env, 'morph', True))
 
 
 def planned_target(env, u, phases, kind='cl'):
@@ -117,8 +117,9 @@ class JointController:
         self.legacy = None
         self.optimization_stop = None
         self.candidate_log = []
-        if self.kind == 'legacy_pc':
-            self.legacy = B.PredictorCorrector('pc_strong')
+        if self.kind in ('legacy_pc', 'legacy_pc_fixed'):
+            self.legacy = B.PredictorCorrector('pc_strong_fixed' if self.kind == 'legacy_pc_fixed'
+                                               else 'pc_strong')
             self.u = self.legacy.u.copy()
             # Only its prediction adapter changes: the old optimizer, bounds,
             # differences, cost scales and iteration counts are retained.
@@ -127,7 +128,7 @@ class JointController:
     def _predict(self, env, u, w0=None, horizon=None, tag='trial'):
         w0 = self.spec.get('predict_w0', False) if w0 is None else w0
         row = nominal_prediction(env, u, self.phases,
-                                 'r' if self.kind == 'legacy_pc' else 'cl', w0, horizon)
+                                 'r' if self.kind in ('legacy_pc', 'legacy_pc_fixed') else 'cl', w0, horizon)
         self.n_predictions += 1
         self.prediction_wall_s += row['wall_s']
         self.emit(dict(kind='nominal_prediction', method=self.spec['id'], t=float(env.t),
@@ -218,7 +219,7 @@ class JointController:
         if self.kind == 'pfb' or env.t < self.next_cycle-1e-9:
             return
         tick = time.perf_counter()
-        if self.kind == 'legacy_pc':
+        if self.kind in ('legacy_pc', 'legacy_pc_fixed'):
             self.legacy.correct(env, self.legacy.pc['newton_first'] if env.t == 0 else self.legacy.pc['newton'])
             self.u = self.legacy.u.copy()
             self.optimization_stop = 'legacy_iteration_budget'
@@ -237,9 +238,10 @@ class JointController:
         self.prepare(env)
         if self.kind == 'pfb':
             stage = dict(config.load()['start_rule'], **self.spec)
-            stage.update(kind='pfb', morph=True)
+            stage.update(kind='pfb', morph=env.morph)
             return policy.initial_action(stage, env.features(extra=True))
-        cl, wl = planned_target(env, self.u, self.phases, 'r' if self.kind == 'legacy_pc' else 'cl')
+        cl, wl = planned_target(env, self.u, self.phases,
+                                'r' if self.kind in ('legacy_pc', 'legacy_pc_fixed') else 'cl')
         return action_to_target(env, cl, wl)
 
     def short_predictions(self, env):

@@ -73,7 +73,7 @@ def build_flight(folder, label, initial_offset=None, config=None):
     physical = config['physical']
     safety = deepcopy(config['safety_options'])
     mission = Mission(ROOT, physical['mission'])
-    db = AeroDatabase(ROOT/physical['snapshot'])
+    db = AeroDatabase(ROOT/physical['snapshot'], candidate_mode=physical.get('candidate_mode', 'file'))
     plant = CompiledPlant(mission, db)
     trajectory_path = mission.path(physical['trajectory'])
     controller = SurrogateController.load(ROOT/config['surrogate'], db, mission, physical,

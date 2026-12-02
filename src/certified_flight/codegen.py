@@ -10,7 +10,9 @@ selects the C compiler. Compiled libraries are cached in <repository>/.cache/cod
 from __future__ import annotations
 
 import hashlib
+from functools import lru_cache
 import os
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -39,17 +41,35 @@ def compiler() -> str | None:
     return found
 
 
+def require_compiled() -> bool:
+    """Opt-in strict mode for scientific runs that preregister the C backend."""
+    return os.environ.get('CERTIFIED_FLIGHT_REQUIRE_COMPILED', '0') == '1'
+
+
+@lru_cache(maxsize=8)
+def toolchain_identity(cc: str) -> dict:
+    result = subprocess.run([cc, '--version'], capture_output=True, text=True,
+                            encoding='utf-8', errors='replace', timeout=30, check=True)
+    return dict(compiler=str(Path(cc).resolve()), version=result.stdout.splitlines()[0],
+                machine=platform.machine(), platform=platform.platform(),
+                casadi=ca.__version__, flags=list(FLAGS))
+
+
 def compile_function(fn: ca.Function) -> ca.Function:
     """Return a compiled equivalent of ``fn``, or ``fn`` itself when unavailable.
 
-    The cache key is the SHA-256 of the generated C source plus compiler flags,
-    so any change to the expression graph produces a new library.
+    The cache key binds generated C, compiler version/path, architecture,
+    CasADi version and flags. A different binary platform cannot reuse it.
     """
     if not enabled():
+        if require_compiled():
+            raise RuntimeError('Compiled CasADi backend required but codegen is disabled')
         return fn
     cc = compiler()
     if cc is None:
         _FAILURES.append(f'{fn.name()}: no C compiler')
+        if require_compiled():
+            raise RuntimeError(_FAILURES[-1])
         return fn
     name = fn.name()
     try:
@@ -60,7 +80,8 @@ def compile_function(fn: ca.Function) -> ca.Function:
             gen.add(fn)
             gen.generate(str(build)+os.sep)
             source = build/(name+'.c')
-            digest = hashlib.sha256(source.read_bytes()+' '.join(FLAGS).encode()).hexdigest()[:24]
+            identity = toolchain_identity(cc)
+            digest = hashlib.sha256(source.read_bytes()+repr(identity).encode('utf-8')).hexdigest()[:24]
             library = CACHE/(f'{name}_{digest}'+('.dll' if os.name == 'nt' else '.so'))
             with _LOCK:
                 if digest in _LOADED:
@@ -84,4 +105,6 @@ def compile_function(fn: ca.Function) -> ca.Function:
             shutil.rmtree(build, ignore_errors=True)
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         _FAILURES.append(f'{name}: {exc!r}')
+        if require_compiled():
+            raise RuntimeError('Required compiled CasADi backend failed: '+_FAILURES[-1]) from exc
         return fn
