@@ -6,6 +6,9 @@ from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
 import multiprocessing as mp
 import os
 import time
+from pathlib import Path
+
+from target_rl.plan_identity import file_sha256
 
 from .flights import prefix_snapshots
 from .rollout import parent_from_manifest, run_from_snapshot
@@ -48,26 +51,34 @@ def _job(item):
                     outcome=result['outcome']['result'])
     if kind == 'benchmark':
         outcome = run_from_snapshot(item['snapshot'], parent, cfg,
-                                    override_action_id=item['action_id'])['result']
+                                    override_action_id=item['action_id'],
+                                    evidence_path=item.get('evidence_path'))['result']
         try:
             import resource
             peak_rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         except ImportError:
             peak_rss_kib = None
-        return dict(kind=kind, stratum=item['stratum'], action_id=item['action_id'],
+        evidence = Path(item['evidence_path']) if item.get('evidence_path') else None
+        return dict(kind=kind, trial_id=item.get('trial_id'), stratum=item['stratum'],
+                    action_id=item['action_id'],
                     outcome={key: outcome[key] for key in ('G', 't_end', 'range_km',
                                                              'V_end', 'reason', 'hit',
                                                              'failure_category')},
                     timeout_count=sum(v for k, v in outcome['evidence_stats']
                                       ['certification_reasons'].items()
                                       if 'TIMEOUT' in k.upper()),
-                    wall_s=outcome['wall_s'], peak_rss_kib=peak_rss_kib)
+                    wall_s=outcome['wall_s'], peak_rss_kib=peak_rss_kib,
+                    evidence_sha256=file_sha256(evidence) if evidence else None,
+                    evidence_bytes=evidence.stat().st_size if evidence else None)
     raise ValueError('Unknown V4R worker job')
 
 
 def dispatch(out, manifest, cfg, parent_manifest, morph, jobs, workers, *,
-             stop=None, on_result=None, progress_every=60):
+             stop=None, on_result=None, on_error=None, progress_every=60):
     """Submit bounded work; a hard failure stops new submissions and preserves attempts."""
+    # Publish and verify the store before any spawn worker opens it. The store
+    # also has a process-level first-creator lock for independent callers.
+    V4RStore(out, manifest, cfg, morph)
     jobs = iter(jobs)
     count = 0
     started = time.perf_counter()
@@ -75,29 +86,48 @@ def dispatch(out, manifest, cfg, parent_manifest, morph, jobs, workers, *,
     with ProcessPoolExecutor(max_workers=int(workers), mp_context=mp.get_context('spawn'),
                              initializer=_init,
                              initargs=(str(out), manifest, cfg, parent_manifest, bool(morph))) as executor:
-        pending = set()
+        pending = {}
         exhausted = False
+        failure = None
         while pending or not exhausted:
-            if stop is not None and stop():
+            if failure is None and stop is not None and stop():
+                failure = InterruptedError('V4R stopped at a bounded job checkpoint')
+                exhausted = True
                 for future in pending:
                     future.cancel()
-                raise InterruptedError('V4R stopped at a bounded job checkpoint')
-            while len(pending) < max(1, int(workers) * 2) and not exhausted:
+            while failure is None and len(pending) < max(1, int(workers) * 2) and not exhausted:
                 try:
                     item = next(jobs)
                 except StopIteration:
                     exhausted = True
                     break
-                pending.add(executor.submit(_job, item))
-            ready, pending = wait(pending, timeout=1, return_when=FIRST_COMPLETED)
+                pending[executor.submit(_job, item)] = item
+            ready, _ = wait(pending, timeout=1, return_when=FIRST_COMPLETED)
             for future in ready:
-                result = future.result()
-                count += 1
-                if on_result is not None:
-                    on_result(result)
+                item = pending.pop(future)
+                if future.cancelled():
+                    continue
+                try:
+                    result = future.result()
+                    if on_result is not None:
+                        on_result(result)
+                    count += 1
+                except BaseException as exc:
+                    if on_error is not None:
+                        try:
+                            on_error(item, exc)
+                        except BaseException as evidence_exc:
+                            exc = evidence_exc
+                    if failure is None:
+                        failure = exc
+                        exhausted = True
+                        for queued in pending:
+                            queued.cancel()
             now = time.perf_counter()
             if now - last_progress >= progress_every:
                 print(f'V4R jobs complete={count}, active_or_queued={len(pending)}, '
                       f'wall_s={now-started:.1f}', flush=True)
                 last_progress = now
+        if failure is not None:
+            raise failure
     return dict(completed=count, wall_s=time.perf_counter()-started)

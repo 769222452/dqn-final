@@ -38,6 +38,14 @@ class SurrogateUnavailable(OracleRequired):
     """Only model inference/support errors qualify for a fallback takeover."""
 
 
+class SurrogateIntegrityError(RuntimeError):
+    """A predictor returned a malformed value rather than a support refusal."""
+
+
+class SurrogateNumericalError(FloatingPointError):
+    """A predictor returned nonfinite values; this is not an OCP fallback cue."""
+
+
 class Features:
     """Surrogate inputs and the exact physical baselines the surrogate corrects."""
 
@@ -205,7 +213,7 @@ class SurrogateController:
 
 
 class CheckedSurrogate:
-    """Normalizes controller failures to SurrogateUnavailable and validates the output shape."""
+    """Preserve explicit support refusals; expose malformed predictions as faults."""
 
     def __init__(self, controller):
         self.controller = controller
@@ -214,14 +222,14 @@ class CheckedSurrogate:
         try:
             value, diagnostics = self.controller.predict(context, head)
         except OracleRequired as exc:
+            if exc.reason in ('NONFINITE_CONTROLLER_OUTPUT', 'NONFINITE_BASELINE_OUTPUT'):
+                raise SurrogateNumericalError(exc.reason) from exc
             raise SurrogateUnavailable(exc.reason, context, head, deepcopy(exc.diagnostics)) from exc
-        except (FloatingPointError, OverflowError, RuntimeError) as exc:
-            raise SurrogateUnavailable('SURROGATE_PREDICTION_FAILED', context, head,
-                                       {'error': repr(exc)}) from exc
         value = np.asarray(value, float)
-        if value.shape != ((1,) if head == 'pre' else (6,)) or not np.isfinite(value).all():
-            raise SurrogateUnavailable('INVALID_SURROGATE_OUTPUT', context, head,
-                                       {'output': value.tolist()})
+        if value.shape != ((1,) if head == 'pre' else (6,)):
+            raise SurrogateIntegrityError('Invalid surrogate output shape')
+        if not np.isfinite(value).all():
+            raise SurrogateNumericalError('Nonfinite surrogate output')
         if not diagnostics.get('supported', True):
             raise SurrogateUnavailable('UNSUPPORTED_SURROGATE_OUTPUT', context, head, diagnostics)
         return value, diagnostics

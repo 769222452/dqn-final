@@ -6,6 +6,7 @@ from collections import Counter
 from io import BytesIO
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -13,6 +14,8 @@ import tempfile
 import numpy as np
 
 from target_rl.plan_identity import _write_once, content_hash
+
+from .validation import InvalidScientificOutcome, validate_outcome
 
 
 def _read(path):
@@ -39,6 +42,53 @@ def _write_text_once(path, value):
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
+
+
+def validate_evaluation_outcomes(outcomes, case_ids, *, method):
+    """Reject incomplete or invalid certified terminals before test aggregation.
+
+    Both a newly dispatched evaluation and an identity-matching cached result
+    pass through this boundary. A cache hash proves immutability, not that its
+    contents were valid scientific measurements.
+    """
+    expected = tuple(case_ids)
+    if len(expected) != len(set(expected)) or not isinstance(outcomes, dict) or set(outcomes) != set(expected):
+        raise InvalidScientificOutcome(f'{method}: missing, duplicate, or unexpected independent-test case')
+
+    def require_finite(value, context):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise InvalidScientificOutcome(f'{context}: nonfinite diagnostic value')
+        if isinstance(value, str) and value in ('NaN', '+Infinity', '-Infinity'):
+            raise InvalidScientificOutcome(f'{context}: nonfinite diagnostic value')
+        if isinstance(value, dict):
+            if '__nonfinite_float__' in value:
+                raise InvalidScientificOutcome(f'{context}: nonfinite diagnostic value')
+            for key, part in value.items():
+                require_finite(part, f'{context}/{key}')
+        elif isinstance(value, list):
+            for index, part in enumerate(value):
+                require_finite(part, f'{context}/{index}')
+
+    for case_id in expected:
+        context = f'{method}/{case_id}'
+        row = validate_outcome(outcomes[case_id], context=context)
+        require_finite(row, context)
+        for key in ('hit', 'physical_violation', 'total_failure'):
+            if type(row.get(key)) is not bool:
+                raise InvalidScientificOutcome(f'{context}: missing/invalid {key}')
+        switches = row.get('n_switches')
+        if type(switches) is not int or switches < 0:
+            raise InvalidScientificOutcome(f'{context}: missing/invalid n_switches')
+        wall = row.get('wall_s')
+        if isinstance(wall, bool) or not isinstance(wall, (int, float)) or not math.isfinite(wall) or wall < 0:
+            raise InvalidScientificOutcome(f'{context}: missing/nonfinite wall_s')
+        category = row['failure_category']
+        completed = category in ('COMPLETED_HIT', 'COMPLETED_MISS')
+        if (row['hit'] != (category == 'COMPLETED_HIT') or
+                row['total_failure'] == completed or
+                row['physical_violation'] != (category == 'PHYSICAL_CONSTRAINT_VIOLATION')):
+            raise InvalidScientificOutcome(f'{context}: inconsistent terminal flags')
+    return outcomes
 
 
 def _summarize(outcomes):
@@ -162,13 +212,15 @@ def _paired_effects(methods, cases, seeds, comparison, bootstraps):
     if len(scenarios) != 512 or any(len(by_scenario[s]) != 2 for s in scenarios):
         raise ValueError('Paired V4R bootstrap needs 512 whole two-target scenario clusters')
     values = np.empty((len(seeds), len(scenarios)), float)
+    case_differences = np.empty((len(seeds), len(scenarios), 2), float)
     reward = np.empty_like(values)
     for i, seed in enumerate(seeds):
         left = methods[left_pattern.format(seed=seed)]
         right = methods[right_pattern.format(seed=seed)]
         for j, name in enumerate(scenarios):
             pair = by_scenario[name]
-            values[i, j] = np.mean([float(left[c]['hit'])-float(right[c]['hit']) for c in pair])
+            case_differences[i, j, :] = [float(left[c]['hit'])-float(right[c]['hit']) for c in pair]
+            values[i, j] = case_differences[i, j, :].mean()
             reward[i, j] = np.mean([float(left[c]['G'])-float(right[c]['G']) for c in pair])
     rng = np.random.default_rng(20261202)
     bootstrap = np.empty(int(bootstraps), float)
@@ -182,6 +234,9 @@ def _paired_effects(methods, cases, seeds, comparison, bootstraps):
                 each_fit_seed_hit_difference={str(seed): float(values[i].mean()) for i, seed in enumerate(seeds)},
                 descriptive_95pct_two_sided=[float(x) for x in np.quantile(bootstrap, [.025, .975])],
                 bonferroni_97_5pct_two_sided=[float(x) for x in np.quantile(bootstrap, [.0125, .9875])],
+                paired_case_discordance_fraction=float(np.mean(case_differences != 0)),
+                paired_scenario_any_discordance_fraction=float(np.mean(np.any(case_differences != 0, axis=2))),
+                paired_scenario_net_discordance_fraction=float(np.mean(values != 0)),
                 paired_scenario_discordance_fraction=float(np.mean(values != 0)),
                 scenario_clusters=len(scenarios), independent_fit_seeds=len(seeds),
                 both_targets_preserved_within_cluster=True)
@@ -189,6 +244,9 @@ def _paired_effects(methods, cases, seeds, comparison, bootstraps):
 
 def build_report(out, manifest, cfg, cases):
     out = Path(out)
+    ids = [case['case_id'] for case in cases]
+    if len(ids) != 1024 or len(set(ids)) != 1024:
+        raise ValueError('Independent-test case manifest is incomplete or duplicated')
     names = ['legacy_fixed', 'strong_pc_fixed', 'legacy_morph', 'strong_pc_morph']
     for morph in (False, True):
         for seed in cfg['v4r']['training_seeds']:
@@ -199,12 +257,13 @@ def build_report(out, manifest, cfg, cases):
         raw = {key: value for key, value in row.items() if key != 'sha256'}
         if (row.get('schema') != 'v4r-independent-test/1' or
                 row.get('experiment_id') != manifest['id'] or
+                row.get('method') != name or
+                type(row.get('morph')) is not bool or
+                row['morph'] != ('_morph' in name) or
+                (row.get('policy_hash') is None) != name.startswith('strong_pc_') or
                 row.get('sha256') != content_hash(raw)):
             raise ValueError('Test result identity mismatch: '+name)
-        methods[name] = row['outcomes']
-    ids = {case['case_id'] for case in cases}
-    if any(set(rows) != ids for rows in methods.values()):
-        raise ValueError('An independent-test method lacks a preregistered case')
+        methods[name] = validate_evaluation_outcomes(row.get('outcomes'), ids, method=name)
     summary = {name: _summarize(rows) for name, rows in methods.items()}
     seeds = cfg['v4r']['training_seeds']
     comparisons = [

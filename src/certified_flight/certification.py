@@ -32,6 +32,22 @@ UNKNOWN = 'UNKNOWN_NOT_CERTIFIED'
 NO_SOLUTION = 'OCP_NO_SOLUTION_FOUND'
 
 
+class CertificateIntegrityError(RuntimeError):
+    """An accepted certificate no longer reproduces its exact physical state.
+
+    This is an implementation/data integrity fault, never an action-level
+    certification refusal or a scored flight failure.
+    """
+
+
+class CertificationRefusal(ValueError):
+    """An explicit execution deadline/refusal with unchanged real state."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
 def classification(reason):
     """Certificate status of a refusal reason."""
     if reason == 'TRUE_OCP_SOLVE_FAILED':
@@ -156,7 +172,8 @@ class Certifier:
                 failure = dict(reason=exc.reason, head=exc.head, context=deepcopy(exc.context),
                                diagnostics=deepcopy(exc.diagnostics))
                 status = classification(exc.reason)
-        assert capture_state(self.env) == before
+        if capture_state(self.env) != before:
+            raise CertificateIntegrityError('Certificate probe changed the real physical state')
         self.oracle_events.extend(sandbox.oracle_events)
         proof_id = f'p{index:06d}'
         wall = time.perf_counter()-start
@@ -206,7 +223,7 @@ class Certifier:
             finally:
                 guard.budget, guard.max_evaluations = original
             if pool['key'] != old_pool['key']:
-                raise RuntimeError('Retry changed the physical state or certificate context')
+                raise CertificateIntegrityError('Retry changed the physical state or certificate context')
             event.update(retry_pool_id=pool['pool_id'], recovered=bool(pool['mask'].any()),
                          wall_s=time.perf_counter()-tick, pass_actions=np.flatnonzero(pool['mask']).tolist())
             self.retry_records.append(event)
@@ -268,38 +285,43 @@ class Certifier:
         """Execute a certified action on the real environment; returns (reward, done, info).
 
         The plan is re-integrated and must reproduce the certified endpoint, reward
-        and bookkeeping exactly. Raises OracleRequired if the execution audit or a
-        realtime deadline fails; the state is unchanged in that case.
+        and bookkeeping exactly. An audit refusal raises OracleRequired; an
+        explicit realtime deadline raises CertificationRefusal. A certificate
+        mismatch raises CertificateIntegrityError and must not be scored as a
+        failed action.
         """
         reward, done, info, rollout = self._execute(pool, action)
         # Absolute-CL audit of the executed chain (after the state was installed).
         plant = self.env.ocp.plant
-        assert np.array_equal(rollout['x'][-1], self.env.x)
+        if not np.array_equal(rollout['x'][-1], self.env.x):
+            raise CertificateIntegrityError('Committed endpoint differs from the execution rollout')
         power = (rollout['samples'][1]*rollout['samples'][10]).reshape(-1, 5)[:, :4]
         info['drag_dissipation_J_kg'] = float(.5*np.sum(power@np.array([1., 2., 2., 1.])/6)
                                               / plant.mission.data['model']['mass_kg'])
         raw = CL_ACTIONS[int(action)]
         cmd = info['CL_cmd']
-        assert info['CL_raw'] == raw
-        assert info['pre_context']['CL_raw'] == raw and info['post_context']['CL_raw'] == raw
-        assert info['pre_context']['CL_des'] == cmd and info['post_context']['CL_des'] == cmd
-        assert info['generator']['CL_des'] == cmd
+        if (info['CL_raw'] != raw or
+                info['pre_context']['CL_raw'] != raw or info['post_context']['CL_raw'] != raw or
+                info['pre_context']['CL_des'] != cmd or info['post_context']['CL_des'] != cmd or
+                info['generator']['CL_des'] != cmd):
+            raise CertificateIntegrityError('Absolute-CL execution context drift')
         for trial in info.get('lookahead', {}).get('trials', []):
             for forecast in trial.get('forecasts', []):
                 for segment in forecast.get('control_sequence', []):
-                    assert segment['context']['CL_raw'] == raw
+                    if segment['context']['CL_raw'] != raw:
+                        raise CertificateIntegrityError('Lookahead execution context drift')
         info['absolute_CL_chain_verified'] = True
         return reward, done, info
 
     def _execute(self, pool, action):
         action = int(action)
         if pool['key'] != self.key() or action not in pool['certificates'] or not pool['mask'][action]:
-            raise ValueError('Stale or uncertified action')
+            raise CertificateIntegrityError('Stale or uncertified action')
         if pool.get('deadline_exceeded'):
-            raise ValueError('Realtime certification deadline exceeded')
+            raise CertificationRefusal('REALTIME_CERTIFICATION_DEADLINE_EXCEEDED')
         c = pool['certificates'][action]
         if c.key != self.key() or c.status != PASS:
-            raise ValueError('Invalid proof')
+            raise CertificateIntegrityError('Invalid proof')
         env = self.env
         info = deepcopy(c.info)
         # Fresh independent integration at execution time. A cached state is
@@ -315,7 +337,7 @@ class Certifier:
                                    pc['fraction'], pc['rate'])
         new_x = actual['x'][-1].copy()
         if not np.array_equal(new_x, np.asarray(c.after['x'])):
-            raise RuntimeError('Certified endpoint no longer matches exact dynamics')
+            raise CertificateIntegrityError('Certified endpoint no longer matches exact dynamics')
         t1 = env.t+3
         outcome = env.m.outcome(t1, new_x)
         reward = env.m.reward(float(new_x[3]-env.x[3]), outcome)
@@ -323,7 +345,7 @@ class Certifier:
         reward['switch_cost'] = float(env.control.get('switch_cost', 0.)) if info.get('transition_event') else 0.
         reward['reward'] -= reward['switch_cost']
         if reward != info['reward']:
-            raise RuntimeError('Certificate reward mismatch')
+            raise CertificateIntegrityError('Certificate reward mismatch')
         z = Transition(info['post_context']['source'], info['post_context']['target'], info['transition_start_s'],
                        env.cfg['transition']['duration_s'])
         last = env.last_transition_completed
@@ -349,7 +371,7 @@ class Certifier:
         env.total_reward += reward['reward']
         env.decision_index += 1
         if capture_state(env) != c.after:
-            raise RuntimeError('Execution bookkeeping drift')
+            raise CertificateIntegrityError('Execution bookkeeping drift')
         if pool.get('deadline') is not None and time.perf_counter() > pool['deadline']:
             raise OracleRequired('STRICT_EXECUTION_DEADLINE_EXCEEDED', info['post_context'], 'post',
                                  dict(valid_control=True, committed=False))

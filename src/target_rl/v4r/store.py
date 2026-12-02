@@ -16,6 +16,7 @@ from target_rl.plan_evidence import snapshot_flight
 
 from .actions import action_manifest
 from .rollout import ParentPolicy, paired_label, run_from_snapshot
+from .validation import validate_payload
 
 
 def _now():
@@ -31,6 +32,15 @@ def _complete_gzip(path: Path):
             last = json.loads(line)
     if last is None or last.get('kind') != 'outcome':
         raise IdentityMismatch("Branch evidence has no final outcome footer: " + str(path))
+    return last
+
+
+def _validate_flight_wrapper(row, key):
+    if (not isinstance(row, dict) or row.get('schema') != 'v4r-full-flight/1' or
+            row.get('key') != key):
+        raise IdentityMismatch('Completed V4R flight has a different nested identity')
+    validate_payload(row, context=f'cached flight {key}')
+    return row
 
 
 class V4RStore:
@@ -77,20 +87,55 @@ class V4RStore:
         job_id = content_hash(dict(experiment=self.identity, geometry_permission=self.morph, job=key))
         folder = self.out / ('morph' if self.morph else 'fixed') / 'attempts' / job_id
         folder.mkdir(parents=True, exist_ok=True)
+        completed_hashes = set()
+        for prior_path in sorted(folder.glob('*.json')):
+            prior = json.loads(prior_path.read_text(encoding='utf-8'))
+            if (prior.get('schema') != 'v4r-attempt/1' or prior.get('job_id') != job_id or
+                    content_hash(prior.get('key')) != content_hash(key) or
+                    prior.get('identity', self.identity) != self.identity or
+                    prior.get('status') not in ('COMPLETED', 'INTERRUPTED', 'ENGINEERING_EXCEPTION') or
+                    ('sha256' in prior and prior['sha256'] != content_hash(
+                        {field: value for field, value in prior.items() if field != 'sha256'}))):
+                raise IdentityMismatch('V4R attempt identity changed: '+str(prior_path))
+            if prior['status'] == 'ENGINEERING_EXCEPTION':
+                raise RuntimeError(
+                    f'V4R job {job_id} previously had an engineering exception; '
+                    f'inspect {prior_path}: {prior.get("exception")}: {prior.get("message")}; '
+                    'do not retry unchanged experiment identity')
+            if prior['status'] == 'COMPLETED':
+                digest = prior.get('result_sha256')
+                if (not isinstance(digest, str) or len(digest) != 64 or
+                        any(char not in '0123456789abcdef' for char in digest)):
+                    raise IdentityMismatch('Completed V4R attempt has no valid result hash: '+str(prior_path))
+                completed_hashes.add(digest)
+        if len(completed_hashes) > 1:
+            raise IdentityMismatch('Conflicting completed V4R attempts: '+str(folder))
         path = folder / (uuid.uuid4().hex + '.json')
         start = time.perf_counter()
         started_at = _now()
         try:
             output = operation()
+            validate_payload(output, context=f'{key}')
+            if completed_hashes and content_hash(output) not in completed_hashes:
+                raise IdentityMismatch('Recomputed V4R job differs from an unpublished completed attempt: '+
+                                       str(folder))
         except BaseException as exc:
-            _write_once(path, dict(schema='v4r-attempt/1', job_id=job_id, key=key,
-                                   started=started_at, wall_s=time.perf_counter()-start,
-                                   status='ENGINEERING_EXCEPTION', exception=type(exc).__name__,
-                                   message=str(exc), traceback=traceback.format_exc()))
+            status = ('INTERRUPTED' if isinstance(exc, (InterruptedError, KeyboardInterrupt))
+                      else 'ENGINEERING_EXCEPTION')
+            attempt = dict(schema='v4r-attempt/1', identity=self.identity,
+                           job_id=job_id, key=key, started=started_at,
+                           wall_s=time.perf_counter()-start, status=status,
+                           exception=type(exc).__name__, message=str(exc),
+                           traceback=traceback.format_exc())
+            attempt['sha256'] = content_hash(attempt)
+            _write_once(path, attempt)
             raise
-        _write_once(path, dict(schema='v4r-attempt/1', job_id=job_id, key=key,
-                               started=started_at, wall_s=time.perf_counter()-start,
-                               status='COMPLETED', result_sha256=content_hash(output)))
+        attempt = dict(schema='v4r-attempt/1', identity=self.identity,
+                       job_id=job_id, key=key, started=started_at,
+                       wall_s=time.perf_counter()-start, status='COMPLETED',
+                       result_sha256=content_hash(output))
+        attempt['sha256'] = content_hash(attempt)
+        _write_once(path, attempt)
         return output
 
     def baseline(self, case, t, parent):
@@ -101,6 +146,7 @@ class V4RStore:
         dependency = content_hash(key)
         cached = self.store.read_result('baselines', key, dependency)
         if cached is not None:
+            validate_payload(cached, context=f'cached baseline {key}')
             return cached
         outcome = self._attempt(key, lambda: run_from_snapshot(snapshot, parent, self.cfg))
         self.store.write_result('baselines', key, outcome, dependency)
@@ -110,6 +156,7 @@ class V4RStore:
         state_case = self.state_case(case['case_id'], parent)
         existing = self.store.read_plan(state_case, t, action_id)
         if existing is not None:
+            validate_payload(existing['row'], context=f'cached label {state_case}/{t}/{action_id}')
             return existing['row']
         snapshot = self.read_snapshot(case, t, parent)
         base = self.baseline(case, t, parent)
@@ -124,13 +171,24 @@ class V4RStore:
         self.store.write_plan(state_case, t, action_id, row, status='completed')
         return row
 
-    def labels_for_parent(self, parent: ParentPolicy, *, compact=False):
-        """Return only complete state tables for the current parent; never mix stages."""
+    def labels_for_parent(self, parent: ParentPolicy, *, compact=False, allowed_states=None):
+        """Return only the caller's planned complete tables for this parent.
+
+        Physical records may be shared across fit seeds. Passing allowed_states
+        limits what one seed/round is permitted to consume; a cache directory is
+        never itself the training schedule.
+        """
         labels = []
         incomplete = []
-        for state in self.store.states():
+        if allowed_states is None:
+            states = self.store.states()
+        else:
+            keys = sorted({(str(case_id), float(t)) for case_id, t in allowed_states})
+            states = [self.store.read_state(self.state_case(case_id, parent), t)
+                      for case_id, t in keys]
+        for state in states:
             if state.get('parent_policy_hash') != parent.identity:
-                continue
+                raise IdentityMismatch('Scheduled V4R state has a different parent')
             status = self.store.state_status(state['case'], state['t'])
             if not status['labels_complete']:
                 incomplete.append(status)
@@ -138,14 +196,22 @@ class V4RStore:
             for action in self.options:
                 record = self.store.read_plan(state['case'], state['t'], action.action_id)
                 row = record['row']
+                validate_payload(row, context=f'training label {state["case"]}/{state["t"]}/{action.action_id}')
                 if compact:
                     keep = ('schema', 'experiment_id', 'scenario_id', 'target_id', 'case_id',
                             'snapshot_hash', 'parent_policy_hash', 'action_manifest_hash',
                             'action_id', 'baseline_action_id', 'observation', 'advantage')
-                    labels.append({key: row[key] for key in keep} |
-                                  {'baseline': {key: row['baseline'][key] for key in
-                                                ('G', 'hit', 'reason', 't_end', 'range_km', 'V_end')},
-                                   'full_record_sha256': content_hash(row)})
+                    terminal = ('G', 'hit', 'reason', 't_end', 'range_km', 'V_end',
+                                'failure_category')
+                    compact_row = ({key: row[key] for key in keep} |
+                                   {'t': float(state['t']),
+                                    'baseline': {key: row['baseline'][key] for key in terminal},
+                                    'candidate': {key: row['candidate'][key] for key in terminal},
+                                    'full_record_sha256': content_hash(row)})
+                    scientific = {key: value for key, value in compact_row.items()
+                                  if key != 'full_record_sha256'}
+                    compact_row['scientific_label_sha256'] = content_hash(scientific)
+                    labels.append(compact_row)
                 else:
                     labels.append(row)
         if incomplete:
@@ -161,6 +227,7 @@ class V4RStore:
         dep = content_hash(key)
         cached = self.store.read_result('flights', key, dep)
         if cached is not None:
+            _validate_flight_wrapper(cached, key)
             if evidence:
                 path = self.out / cached['evidence_file']
                 _complete_gzip(path)
@@ -187,3 +254,24 @@ class V4RStore:
             row['evidence_sha256'] = file_sha256(evidence_path)
         self.store.write_result('flights', key, row, dep)
         return row
+
+    def read_verified_flight(self, case, method, parent=None, *, evidence=False):
+        """Read a completed flight for checkpoint verification without launching it."""
+        policy_hash = None if parent is None else parent.identity
+        key = dict(case=case['case_id'], method=method, policy_hash=policy_hash,
+                   evidence=bool(evidence), morph=self.morph)
+        cached = self.store.read_result('flights', key, content_hash(key))
+        if cached is None:
+            raise IdentityMismatch('Completed V4R flight is missing: '+str(key))
+        _validate_flight_wrapper(cached, key)
+        if evidence:
+            path = self.out / cached['evidence_file']
+            footer = _complete_gzip(path)
+            if file_sha256(path) != cached['evidence_sha256']:
+                raise IdentityMismatch('Saved full-flight evidence changed')
+            result = cached['outcome']['result']
+            for field in ('G', 't_end', 'range_km', 'V_end', 'reason', 'hit',
+                          'failure_category'):
+                if footer.get(field) != result.get(field):
+                    raise IdentityMismatch('Saved full-flight result differs from evidence footer: '+field)
+        return cached

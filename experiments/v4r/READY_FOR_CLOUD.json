@@ -1,10 +1,26 @@
 {
   "schema": "v4r-readiness/1",
   "implementation_verified": true,
-  "local_full_engine_verified": true,
+  "local_full_engine_verified": false,
   "target_server_load_verified": false,
   "pilot_learning_verified": false,
   "final_evaluation_completed": false,
   "evidence": "experiments/v4r/LOCAL_VALIDATION_ZH.md",
-  "note": "Local Python 3.11 certified-chain checks passed; Linux clean install, target-server load, pilot and final evaluation have not run."
+  "blocker_repairs": {
+    "R1_engineering_exception_science_boundary": "implemented_targeted_regression_passed",
+    "R2_effective_runtime_identity": "implemented_independent_process_regression_passed",
+    "R3_engineering_substage_resume": "implemented_interrupt_and_evidence_regression_passed",
+    "R4_first_store_initialization_race": "implemented_two_process_regression_passed",
+    "R5_F_M_target_rotation": "implemented_schedule_regression_passed",
+    "R6_per_seed_round_label_consumption": "implemented_cache_and_source_replay_regression_passed"
+  },
+  "historical_local_full_engine": "passed_before_final_blocker_repair; retained in LOCAL_ENGINEERING.json",
+  "pending": [
+    "final_fixed_source_local_full_engine_rerun",
+    "clean_linux_python311_compiled_engineering",
+    "target_server_load_benchmark",
+    "pilot_learning_gate",
+    "final_independent_evaluation"
+  ],
+  "note": "Targeted repair tests pass, but the final repaired source has not yet completed a fresh local full-engine run. Target-server load, pilot learning and independent evaluation are unverified; no RL gain is claimed."
 }

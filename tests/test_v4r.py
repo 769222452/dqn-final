@@ -202,6 +202,7 @@ def test_noninitial_snapshot_preserves_controller_and_truth_state(cfg):
 def test_controlled_surrogate_refusal_triggers_true_ocp_and_audit(cfg):
     from target_rl.chain import core
     from target_rl.v4r.actions import low_level_action
+    from certified_flight.surrogate import OracleRequired
     env = _flight(cfg, True)
     controller = core(False)['env'].controller
     original = controller.predict
@@ -209,7 +210,7 @@ def test_controlled_surrogate_refusal_triggers_true_ocp_and_audit(cfg):
     def reject_once(context, head):
         if not called[0]:
             called[0] = True
-            raise RuntimeError('controlled V4R surrogate refusal')
+            raise OracleRequired('CONTROLLED_SURROGATE_REFUSAL', context, head)
         return original(context, head)
     controller.predict = reject_once
     try:

@@ -8,6 +8,7 @@ may still be unusable for fitting, and both counts remain visible.
 from __future__ import annotations
 
 import dataclasses
+from contextlib import contextmanager
 import hashlib
 import importlib.metadata
 import json
@@ -17,6 +18,7 @@ from pathlib import Path
 import platform
 import subprocess
 import tempfile
+import time
 from collections.abc import Mapping
 
 
@@ -343,6 +345,57 @@ def _valid_hash(value):
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
 
 
+@contextmanager
+def _store_initialization_lock(folder):
+    """Serialize first publication across processes without trusting a temp file.
+
+    The lock sits next to the store, so a worker can never mistake it for an
+    unidentified result inside a newly created store directory. OS locks are
+    released on process death; the lock file itself is retained as evidence.
+    """
+    folder = Path(folder)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = folder.parent/('.'+folder.name+'.init.lock')
+    with lock_path.open('a+b') as stream:
+        if lock_path.stat().st_size == 0:
+            stream.write(b'0')
+            stream.flush()
+        stream.seek(0)
+        if os.name == 'nt':
+            import msvcrt
+            deadline = time.monotonic()+120.0
+            while True:
+                try:
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(f'Timed out initializing plan store: {folder}') from exc
+                    time.sleep(.05)
+        else:
+            import fcntl
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == 'nt':
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def _identity_temp_only(folder):
+    """An abandoned, unpublished identity temp is not an unknown result."""
+    for entry in Path(folder).iterdir():
+        name = entry.name
+        if (not entry.is_file() or entry.is_symlink() or
+                not name.startswith('.identity.json.') or not name.endswith('.tmp') or
+                len(name) <= len('.identity.json..tmp')):
+            return False
+    return True
+
+
 class PlanStore:
     """Immutable plan labels and generic deployment outcomes under one identity."""
     def __init__(self, folder, manifest, plan_count=16):
@@ -353,11 +406,13 @@ class PlanStore:
         if self.plan_count <= 0 or self.plan_count != plan_count:
             raise ValueError('Invalid plan count')
         frozen = self.folder/'identity.json'
-        if self.folder.exists() and not frozen.exists() and any(self.folder.iterdir()):
-            raise IdentityMismatch(f'Nonempty output has no experiment identity: {self.folder}')
-        freeze_identity(frozen, self.manifest)
-        _write_once(self.folder/'store.json', {'schema': RECORD_SCHEMA, 'identity': self.identity,
-                                             'plan_count': self.plan_count})
+        with _store_initialization_lock(self.folder):
+            if (self.folder.exists() and not frozen.exists() and
+                    any(self.folder.iterdir()) and not _identity_temp_only(self.folder)):
+                raise IdentityMismatch(f'Nonempty output has no experiment identity: {self.folder}')
+            freeze_identity(frozen, self.manifest)
+            _write_once(self.folder/'store.json', {'schema': RECORD_SCHEMA, 'identity': self.identity,
+                                                 'plan_count': self.plan_count})
 
     @staticmethod
     def _state_key(case, t):

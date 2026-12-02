@@ -1,5 +1,7 @@
 # V4R 本地验收记录
 
+> 以下原有完整飞行与 `LOCAL_ENGINEERING.json` 是阻断项修复前的历史工程记录，数值和证据原样保留。它们证明早期认证链曾在本机跑通，**不能替代修复后最终提交的完整 engineering 重跑**；该重跑目前待完成。
+
 环境：Windows，Python 3.11，CasADi 3.7.2，MinGW GCC 8.1.0。此记录不代替目标 Linux 负载验收或完整研究实验。运行前按冻结 SHA-256 清单验证了 346 项既有资产；`doctor` 成功解析全库、分组任务和 336000 条替代后缀理论上限。
 
 使用 `TARGET_RL_CONFIG=configs/v4r_full.yaml`、`CERTIFIED_FLIGHT_REQUIRE_COMPILED=1` 与本机 `.venv`：
@@ -15,3 +17,9 @@
 本机 `pytest -q` 全仓尝试在收集 `test_aero_fidelity.py` 时缺少本精简检出的 `experiments/aero_fidelity/family/check_family.py`，尚未得到全仓测试结论。V4R 相关套件独立通过。WSL 分发版可见但本机 WSL 服务未启动，因此干净 Linux 安装与跨平台锁仍需目标机 engineering 验证。
 
 未启动多种子训练、pilot 或独立 test；目前没有可报告的 RL 收益。
+
+## R1–R6 修复后的验证进度
+
+修复工作树中的针对性测试已覆盖：R1 证书完整性异常越过旧捕获、非科学终态拒绝；R2 未加载/已加载核心身份一致、两个独立进程续跑及环境冲突；R3 工程四子阶段检查点、三处中断注入、证据损坏拒绝、工程异常与可恢复中断分流；R4 store 双进程首次发布及受控交错；R5 F/M 目标访问轮换；R6 逐种子消费边界、已完成轮缺失原标签拒绝。benchmark 完整负载与失败尝试的针对性测试亦已运行。一次相关快速回归为 **36 passed**（2026-12-02，Windows）；该计数不是完整工程门或 Linux 目标机负载验收。
+
+本轮修改后，旧 `runs/v4r_engineering_local/` 中固定和变构两条历史完整 gzip 通过新的只读证据读取检查，终态均为 `END`。这只是对旧文件格式/哈希的兼容检查，没有重新执行飞行。**最终本机完整 engineering 重跑、干净 Linux Python 3.11/编译模式检查、目标机 benchmark、pilot 与正式独立评价仍待完成。**对应机器可读层级在 `READY_FOR_CLOUD.json` 中分别记账；在这些门通过前不能报告 V4R 策略收益。

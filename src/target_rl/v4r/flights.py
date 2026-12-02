@@ -13,6 +13,7 @@ from target_rl.scenario import Scenario, Target
 from .actions import action_manifest, execute_macro
 from .observation import observe
 from .rollout import ParentPolicy, run_from_snapshot
+from .validation import validate_outcome
 
 
 def new_flight(case, morph, evidence_path=None, metadata=None):
@@ -27,7 +28,7 @@ def full_policy_flight(case, parent: ParentPolicy, cfg, evidence_path=None):
                              metadata=dict(case=case['case_id'], parent=parent.identity))
 
 
-def prefix_snapshots(case, parent: ParentPolicy, cfg, selected_times, store):
+def prefix_snapshots(case, parent: ParentPolicy, cfg, selected_times, store, *, stop=None):
     """One full parent flight, saving exact dynamic checkpoints at fixed macro boundaries."""
     period = float(cfg['macro']['duration_s'])
     selected = {float(t) for t in selected_times}
@@ -38,9 +39,12 @@ def prefix_snapshots(case, parent: ParentPolicy, cfg, selected_times, store):
     dep = content_hash(key)
     cached = store.store.read_result('prefixes', key, dep)
     if cached is not None:
+        validate_outcome(cached['outcome'], context=f'cached prefix {case["case_id"]}')
         for t in cached['reached_times']:
             store.read_snapshot(case, t, parent)
         return cached
+    if stop is not None and stop():
+        raise InterruptedError('V4R prefix stopped before certified flight')
     env = new_flight(case, parent.manifest['morph'])
     if env.phys:
         raise ValueError('Prefix extraction must run on the certified surrogate/OCP chain')
@@ -48,12 +52,15 @@ def prefix_snapshots(case, parent: ParentPolicy, cfg, selected_times, store):
     reached = []
     start = time.perf_counter()
     while not env.done:
+        if stop is not None and stop():
+            raise InterruptedError('V4R prefix stopped at a macro boundary')
         if env.t in selected:
             store.save_snapshot(case, parent, env)
             reached.append(float(env.t))
         option = actions[parent.choose(observe(env))]
         execute_macro(env, option, cfg)
     outcome = flight_result(env, time.perf_counter() - start)
+    validate_outcome(outcome, context=f'prefix {case["case_id"]}')
     close_evidence(env)
     for t in sorted(selected - set(reached)):
         store.unreachable(case, t, parent, dict(prefix_t_end=env.t,

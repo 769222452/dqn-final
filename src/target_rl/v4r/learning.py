@@ -71,7 +71,11 @@ def dataset(labels: list[dict], parent: ParentPolicy, cfg: dict) -> dict:
         base.append(base_id)
     return dict(keys=keys, X=np.asarray(X, float), A=np.asarray(A, float),
                 a0=np.asarray(base, int), groups=np.asarray(groups, str),
-                label_hash=content_hash(sorted(content_hash(r) for r in labels)))
+                label_hash=content_hash(sorted(
+                    row.get('scientific_label_sha256') or
+                    content_hash({key: value for key, value in row.items()
+                                  if key not in ('full_record_sha256', 'scientific_label_sha256')})
+                    for row in labels)))
 
 
 def grouped_holdout(groups, seed: int, fraction: float = 0.2):
@@ -245,9 +249,9 @@ def fit_stage(labels, parent: ParentPolicy, cfg, fit_seed, *, steps=3000):
                                metrics=_validation_metrics(d, valid, selected)))
     winner = max(candidates, key=lambda row: (row["metrics"]["scenario_mean_advantage"], row["margin"]))
     gate = winner["metrics"]["scenario_mean_advantage"] > 0.0 and winner["metrics"]["selected_nonparent"] > 0
-    # Refit only after a positive grouped decision gate; all normalization stays inside training scenarios.
-    if gate:
-        members = fit_ensemble(d, np.ones(len(d["X"]), bool), fit_seed + 100000, cfg, steps=steps)
+    # The members that passed grouped validation are the ones deployed to the
+    # expensive full-flight gates. A different full-data refit would not inherit
+    # this validation result.
     stage = dict(schema=SCHEMA, parent_policy_hash=parent.identity,
                  experiment_id=parent.manifest.get("experiment_id"),
                  action_manifest_hash=content_hash(parent.manifest["action_manifest"]),

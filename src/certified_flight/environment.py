@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .aero import DomainExit
 from .corrector import PostCorrector, audit_controls, compact_audit
 from .contracts import matching_contract
 from .diagnostics import MARGIN_NAMES, constraint_evidence, interval_moments
@@ -327,10 +328,15 @@ class CertifiedFlightEnvironment(FlightEnvironment):
         candidate = self._candidate(CheckedSurrogate(controller))
         try:
             result = FlightEnvironment.step(candidate, action)
-        except (OracleRequired, ValueError, FloatingPointError, RuntimeError) as failure:
+        except (OracleRequired, DomainExit) as failure:
             result = None
             record.update(reason=getattr(failure, 'reason', None) or repr(failure),
                           diagnostics=deepcopy(getattr(failure, 'diagnostics', {})))
+        except Exception as failure:
+            record.update(reason='PHYSICS_FALLBACK_EXCEPTION', error=repr(failure),
+                          wall_s=time.perf_counter()-physics_started)
+            self.physics_events.append(record)
+            raise
         else:
             record.update(accepted=True, reason=None, baseline_heads=[u['head'] for u in controller.used])
         record['wall_s'] = time.perf_counter()-physics_started
@@ -386,7 +392,7 @@ class CertifiedFlightEnvironment(FlightEnvironment):
                              wall_s=time.perf_counter()-started)
                 if self.event_sink:
                     self.event_sink(event)
-                raise OracleRequired(event['reason'], exc.context, exc.head, deepcopy(event)) from failure
+                raise
         state_finite, reward, done, info = result
         # Validate independently before copying ANY physical/history/reward state.
         audit = audit_controls(self.ocp.plant, info['post_context'], info['plant']['alpha'])

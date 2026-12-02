@@ -230,15 +230,15 @@ class ChainFlight:
                 mach = self.x[1]/float(env.ocp.plant.atmosphere.speed_of_sound(self.x[0]))
                 lo, hi = env.db.fixed_cl_range(mach, lim[0], lim[1])
                 cl_des = float(np.clip(cl_des, lo+.002, hi-.002))
-            except (_DE, ValueError):
+            except _DE:
                 pass
         acts = np.asarray(env.cl_actions)
         pref = -np.abs(acts-cl_des)-1e-6*np.arange(len(acts))
         from certified_flight.aero import DomainExit
         try:
             pool = cert.pool(pref)
-        except (DomainExit, ValueError, FloatingPointError) as exc:      # state outside the tables / model domain
-            return self._fail('OUT_OF_DOMAIN:'+type(exc).__name__)
+        except DomainExit:
+            return self._fail('OUT_OF_DOMAIN:DomainExit')
         if not pool['mask'].any():
             reasons = {}
             for r_ in (cert.pool_records[-1]['reasons'] if cert.pool_records else []):
@@ -249,10 +249,11 @@ class ChainFlight:
             return self._fail('NOT_CERTIFIED')
         a = int(np.argmax(np.where(pool['mask'], pref, -np.inf)))
         from certified_flight.surrogate import OracleRequired
+        from certified_flight.certification import CertificationRefusal
         x0 = np.array(self.x)
         try:
             _, _, info = cert.commit(pool, a)
-        except (OracleRequired, RuntimeError, ValueError) as exc:
+        except (OracleRequired, CertificationRefusal) as exc:
             return self._fail('EXECUTION_REFUSED:'+str(getattr(exc, 'reason', exc))[:60])
         if len(cert.cache) > 2000:
             cert.cache.clear()
@@ -265,6 +266,8 @@ class ChainFlight:
         self.steps += 1
         self.chain_state = {k: copy.deepcopy(getattr(env, k)) for k in c['fields']}
         margin = float(info['plant']['min_normalized_margin'])
+        if not np.isfinite(margin) or not np.isfinite(env.x).all():
+            raise FloatingPointError('Nonfinite certified execution state or margin')
         self.min_margin = min(self.min_margin, margin)
         k_meas = self.k_rho()
         self.x = list(map(float, env.x))

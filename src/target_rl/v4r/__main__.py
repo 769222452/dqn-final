@@ -40,7 +40,9 @@ def main():
     os.environ['TARGET_RL_CONFIG'] = args.config
     from target_rl import config
     from .runner import STAGES, doctor, run
+    from .identity import normalize_runtime_environment
     cfg = config.load()
+    normalize_runtime_environment(cfg)
     out = Path(args.out).resolve()
     if args.command == 'status':
         stages = {}

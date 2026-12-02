@@ -194,8 +194,10 @@ class PostCorrector:
             return CorrectionResult(alpha is not None, status, None if alpha is None else np.asarray(alpha).copy(), diag)
 
         ref = np.asarray(network_alpha, float)
-        if ref.shape != (6,) or not np.isfinite(ref).all():
-            return finish('NUMERICAL_FAILURE')
+        if ref.shape != (6,):
+            raise ValueError('Malformed post-corrector input shape')
+        if not np.isfinite(ref).all():
+            raise FloatingPointError('Nonfinite post-corrector input')
         try:
             state = np.asarray(context['x'], float)
             scalars = [context[k] for k in ('alpha_prev', 't', 'fraction', 'rate', 'CL_des')]
@@ -213,9 +215,6 @@ class PostCorrector:
         except DomainExit as exc:
             diag['error'] = str(exc)
             return finish('AERO_DOMAIN_EXIT')
-        except (ValueError, RuntimeError, FloatingPointError, OverflowError, KeyError) as exc:
-            diag['error'] = repr(exc)
-            return finish('NUMERICAL_FAILURE')
         if original['valid']:
             diag.update(selected_source='NETWORK', final_audit=compact_audit(original), correction_max_deg=0.)
             return finish('NETWORK_PLAN_ALREADY_SAFE', ref)
@@ -283,7 +282,7 @@ class PostCorrector:
                     break
         except _Deadline:
             timed_out = True
-        except (ValueError, RuntimeError, FloatingPointError, OverflowError) as exc:
+        except DomainExit as exc:
             diag['optimizer_error'] = repr(exc)
         diag['timed_out'] = bool(timed_out or time.perf_counter() >= deadline)
         if best is None:

@@ -14,6 +14,7 @@ import time
 
 import numpy as np
 
+from .aero import DomainExit
 from .corrector import CorrectionResult, audit_controls
 from .diagnostics import MARGIN_NAMES, interval_moments
 from .surrogate import OracleRequired, PhysicalBaseline
@@ -162,9 +163,9 @@ class LookaheadGuard:
                 rejected = exc
                 result['stop_reason'] = exc.reason
                 result.update(failure_context=deepcopy(exc.context), failure_diagnostics=deepcopy(exc.diagnostics))
-            except (ValueError, RuntimeError, FloatingPointError, OverflowError) as exc:
-                result['stop_reason'] = 'NUMERICAL_OR_DOMAIN_FAILURE'
-                result['error'] = repr(exc)
+            except DomainExit as exc:
+                result['stop_reason'] = 'AERO_DOMAIN_EXIT'
+                result['error'] = str(exc)
                 break
             finally:
                 self.corrector.budget = old_budget

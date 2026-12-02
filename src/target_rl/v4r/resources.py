@@ -49,12 +49,64 @@ def _memory_available():
             if line.startswith('MemAvailable:'):
                 available = int(line.split()[1]) * 1024
                 break
-    cgroup = _read('/sys/fs/cgroup/memory.max')
-    current = _read('/sys/fs/cgroup/memory.current')
-    if cgroup and cgroup != 'max' and current:
-        allowance = max(0, int(cgroup) - int(current))
-        available = allowance if available is None else min(available, allowance)
+    for limit_path, current_path in (
+            ('/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory.current'),
+            ('/sys/fs/cgroup/memory/memory.limit_in_bytes',
+             '/sys/fs/cgroup/memory/memory.usage_in_bytes')):
+        cgroup = _read(limit_path)
+        current = _read(current_path)
+        if cgroup and cgroup != 'max' and current:
+            cap = int(cgroup)
+            # cgroup v1 uses a near-2**63 sentinel for "unlimited".
+            if cap < 1 << 60:
+                allowance = max(0, cap - int(current))
+                available = allowance if available is None else min(available, allowance)
     return available
+
+
+def parent_resident_bytes():
+    """Current parent RSS, including the chain and its Python/logging state."""
+    status = _read('/proc/self/status')
+    if status:
+        for line in status.splitlines():
+            if line.startswith('VmRSS:'):
+                return int(line.split()[1]) * 1024
+    return None
+
+
+def memory_preflight(workers, worker_peak_bytes, available_bytes,
+                     parent_bytes=None, reserve_bytes=268435456):
+    """Fail closed before increasing load, using measured worker and current RAM.
+
+    Available memory already excludes the resident parent. Counting it again
+    provides a conservative buffer for Python, process launch and evidence I/O.
+    """
+    workers = int(workers)
+    if workers < 1:
+        raise ValueError('Worker count must be positive')
+    if worker_peak_bytes is None or int(worker_peak_bytes) <= 0:
+        parent = int(parent_bytes or 0)
+        required = parent + int(reserve_bytes)
+        safe = (workers == 1 and available_bytes is not None and
+                required <= .75 * int(available_bytes))
+        return dict(safe=bool(safe),
+                    status='UNMEASURED_SINGLE_WORKER_ONLY' if safe else 'INSUFFICIENT_UNMEASURED_MEMORY',
+                    workers=workers, worker_peak_bytes=worker_peak_bytes,
+                    parent_bytes=parent, reserve_bytes=int(reserve_bytes),
+                    available_bytes=available_bytes, required_bytes=required,
+                    usable_fraction=.75)
+    if available_bytes is None or int(available_bytes) <= 0:
+        return dict(safe=False, status='MEMORY_AVAILABILITY_UNKNOWN',
+                    workers=workers, worker_peak_bytes=int(worker_peak_bytes),
+                    available_bytes=available_bytes, required_bytes=None)
+    parent = int(parent_bytes or 0)
+    required = int(worker_peak_bytes) * workers + parent + int(reserve_bytes)
+    safe = required <= .75 * int(available_bytes)
+    return dict(safe=bool(safe), status='PASS' if safe else 'INSUFFICIENT_MEMORY',
+                workers=workers, worker_peak_bytes=int(worker_peak_bytes),
+                parent_bytes=parent, reserve_bytes=int(reserve_bytes),
+                available_bytes=int(available_bytes), required_bytes=required,
+                usable_fraction=.75)
 
 
 def limits(out, cpu_budget=64):

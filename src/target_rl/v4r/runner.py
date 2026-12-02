@@ -11,6 +11,8 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
+import uuid
 
 import numpy as np
 
@@ -18,13 +20,14 @@ from target_rl import config
 from target_rl.joint_experiment import execution_lock
 from target_rl.plan_identity import (IdentityMismatch, _write_once,
                                      build_experiment_identity, content_hash,
-                                     freeze_identity, verify_identity)
+                                     file_sha256, freeze_identity, verify_identity)
 
 from .actions import action_manifest
 from .benchmark import run_benchmark
 from .contracts import actor_contract, expected_work, split_manifest, validate
+from .identity import normalize_runtime_environment
 from .learning import fit_stage, staged_parent
-from .resources import limits, thread_report
+from .resources import limits, memory_preflight, parent_resident_bytes, thread_report
 from .rollout import legacy_parent, parent_from_manifest
 from .scheduler import dispatch
 from .store import V4RStore
@@ -64,6 +67,7 @@ def _stage(out, name, identity):
 
 
 def make_identity(cfg, splits, resources, *, require_clean=True):
+    normalize_runtime_environment(cfg)
     if not PROTOCOL.is_file():
         raise FileNotFoundError('Frozen V4R protocol is missing')
     protocol = dict(schema='v4r-protocol/1', actor=actor_contract(cfg),
@@ -87,6 +91,7 @@ def make_identity(cfg, splits, resources, *, require_clean=True):
 
 def doctor(cfg, out, cpu_budget, workers, *, require_clean=False):
     from certified_flight.integrity import verify
+    normalize_runtime_environment(cfg)
     validate(cfg)
     count = verify(ROOT)
     resource = limits(out, cpu_budget)
@@ -124,9 +129,18 @@ class Budget:
         self.estimated_core_seconds = float(prior.get('core_seconds', 0.0))
         self.active_workers = 1
         self.active_started = None
+        self.active_id = None
+        self.active_started_at = None
+        self.worker_peak_bytes = None
+        self.cpu_budget = None
+        self._last_checkpoint = self.started
         self._disk_checked = 0.0
         self._disk_exceeded = False
         self.signal = None
+        if prior.get('active') is not None:
+            raise RuntimeError('V4R prior process ended during active work; budget use is '
+                               'unsettled. Inspect budget_state.json and attempt evidence '
+                               'before resuming; refusing to undercount CPU or wall time.')
         for name in (signal.SIGINT, signal.SIGTERM):
             signal.signal(name, self._signal)
 
@@ -134,7 +148,10 @@ class Budget:
         self.signal = number
 
     def stop(self):
-        elapsed = time.monotonic()-self.started
+        now = time.monotonic()
+        elapsed = now-self.started
+        if self.active_started is not None and now-self._last_checkpoint >= 10:
+            self.checkpoint()
         if self.signal is not None:
             return True
         if self.wall_limit is not None and self.prior_wall_seconds+elapsed >= self.wall_limit:
@@ -150,31 +167,76 @@ class Budget:
         return self._disk_exceeded
 
     def add(self, wall_s, workers):
-        self.estimated_core_seconds += float(wall_s) * int(workers)
+        if self.active_started is None or int(workers) != self.active_workers:
+            raise RuntimeError('V4R budget ended a missing or mismatched active segment')
+        # The caller's measured wall includes setup/teardown surrounding begin.
+        elapsed = max(float(wall_s), time.monotonic()-self.active_started)
+        self.estimated_core_seconds += elapsed * int(workers)
+        self.active_started = None
+        self.active_id = None
+        self.active_started_at = None
         self.checkpoint()
+
+    def begin(self, workers, label):
+        if self.active_started is not None:
+            raise RuntimeError('V4R budget already has an active segment')
+        if self.stop():
+            self.checkpoint()
+            raise InterruptedError('V4R budget or signal reached before '+str(label))
+        self.active_workers = int(workers)
+        self.active_started = time.monotonic()
+        self.active_id = uuid.uuid4().hex
+        self.active_started_at = _now()
+        self.active_label = str(label)
+        # Publish the active marker before launching any expensive work.
+        self.checkpoint()
+
+    def set_worker_memory_guard(self, peak_bytes, cpu_budget):
+        if peak_bytes is None or int(peak_bytes) <= 0:
+            raise RuntimeError('V4R benchmark lacks measured evidence-grade worker RSS')
+        self.worker_peak_bytes = int(peak_bytes)
+        self.cpu_budget = int(cpu_budget)
 
     def checkpoint(self):
         path = self.out/'budget_state.json'
+        now = time.monotonic()
+        active = None if self.active_started is None else dict(
+            segment_id=self.active_id, label=self.active_label,
+            workers=self.active_workers, started_at=self.active_started_at,
+            accrued_wall_seconds=now-self.active_started,
+            accrued_core_seconds=(now-self.active_started)*self.active_workers)
         record = dict(schema='v4r-budget-state/1',
-                      wall_seconds=self.prior_wall_seconds+time.monotonic()-self.started,
-                      core_seconds=self.estimated_core_seconds,
+                      wall_seconds=self.prior_wall_seconds+now-self.started,
+                      core_seconds=self.estimated_core_seconds+
+                      (0.0 if active is None else active['accrued_core_seconds']),
+                      active=active,
                       signal=self.signal, updated_at=_now())
         temp = path.with_name(path.name+'.writing')
         temp.write_text(json.dumps(record, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
         os.replace(temp, path)
+        self._last_checkpoint = now
 
 
 def _dispatch(out, manifest, cfg, parent, morph, jobs, workers, budget, on_result=None):
     if budget.stop():
         raise InterruptedError('V4R resource or signal checkpoint reached')
-    budget.active_workers = int(workers)
-    budget.active_started = time.monotonic()
+    if budget.worker_peak_bytes is None or budget.cpu_budget is None:
+        raise RuntimeError('V4R formal dispatch requires a measured benchmark RAM guard')
+    current = limits(out, budget.cpu_budget)
+    if int(workers) > current['effective_cpu_limit']:
+        raise InterruptedError('V4R effective CPU quota fell below frozen worker count')
+    gate = memory_preflight(workers, budget.worker_peak_bytes,
+                            current['memory_available_bytes'], parent_resident_bytes())
+    if not gate['safe']:
+        budget.checkpoint()
+        raise InterruptedError('V4R RAM preflight declined before formal dispatch: '+str(gate))
+    budget.begin(workers, 'dispatch')
+    started = time.monotonic()
     try:
         result = dispatch(out, manifest, cfg, None if parent is None else parent.manifest,
                           morph, jobs, workers, stop=budget.stop, on_result=on_result)
     finally:
-        budget.add(time.monotonic()-budget.active_started, workers)
-        budget.active_started = None
+        budget.add(time.monotonic()-started, workers)
     return result
 
 
@@ -188,8 +250,13 @@ def _selected_batch(cases, round_number, cfg):
     batch = []
     n = int(cfg['v4r']['scenarios_per_batch'])
     for j in range(n):
-        scenario_id = names[(round_number*n+j) % len(names)]
-        stratum = 'sampled_fixed_hull_inside' if (round_number+j) % 2 == 0 else 'sampled_fixed_hull_outside'
+        ordinal = round_number*n+j
+        scenario_id = names[ordinal % len(names)]
+        visit = ordinal // len(names)
+        # Each 32-case batch is F/M-balanced. On its next visit the same
+        # scenario uses the other target; neither label nor reward affects it.
+        stratum = ('sampled_fixed_hull_inside' if (visit+j) % 2 == 0
+                   else 'sampled_fixed_hull_outside')
         batch.append(by_scenario[scenario_id][stratum])
     if len({case['scenario_id'] for case in batch}) != n:
         raise RuntimeError('Repeated scenario within one V4R batch')
@@ -218,9 +285,17 @@ def _label_batch(out, manifest, cfg, parent, batch, times, workers, budget):
     tasks = (dict(kind='label', case=case, t=t, action_id=action.action_id)
              for case, t in reachable for action in action_manifest(cfg, morph))
     result = _dispatch(out, manifest, cfg, parent, morph, tasks, workers, budget)
+    reached = [dict(case_id=case['case_id'], scenario_id=case['scenario_id'],
+                    target_id=case['target_id'], t=float(t))
+               for case, t in reachable]
+    unreachable = [dict(case_id=case['case_id'], scenario_id=case['scenario_id'],
+                        target_id=case['target_id'], t=float(t))
+                   for case in batch for t in times
+                   if t not in reached_by_case[case['case_id']]]
     return dict(cases=len(batch), reachable_states=len(reachable),
                 unreachable_states=len(batch)*len(times)-len(reachable),
-                action_labels=result['completed'], times=times)
+                action_labels=result['completed'], times=times,
+                reached=reached, unreachable=unreachable)
 
 
 def _flight_pairs(out, manifest, cfg, parent, cases, workers, budget, *, evidence=False,
@@ -234,6 +309,16 @@ def _flight_pairs(out, manifest, cfg, parent, cases, workers, budget, *, evidenc
     if set(by_case) != {case['case_id'] for case in cases}:
         raise RuntimeError('V4R full-flight evaluation denominator is incomplete')
     return by_case
+
+
+def _read_flight_pairs(store, cases, parent):
+    """Reopen a frozen policy gate without dispatching or regenerating flights."""
+    ids = [case['case_id'] for case in cases]
+    if len(ids) != len(set(ids)):
+        raise IdentityMismatch('Saved V4R gate has duplicate case IDs')
+    return {case['case_id']: store.read_verified_flight(
+                case, 'policy', parent, evidence=False)['outcome']['result']
+            for case in cases}
 
 
 def _paired_gate(baseline, candidate, minimum_gain):
@@ -263,6 +348,15 @@ def _round_path(out, seed, morph, index):
     return out/'rounds'/('morph' if morph else 'fixed')/f'seed_{seed}'/f'round_{index:02d}.json'
 
 
+def _require_existing_rounds(out, cfg, seeds, rounds):
+    """A completed stage marker may verify records, never recreate a missing round."""
+    for seed in seeds:
+        for morph in (False, True):
+            for index in range(rounds):
+                if not _round_path(out, int(seed), morph, index).is_file():
+                    raise IdentityMismatch(f'Completed V4R stage lacks round {seed}/{morph}/{index}')
+
+
 def _read_round(path, identity, parent_hash):
     if not path.is_file():
         return None
@@ -271,7 +365,42 @@ def _read_round(path, identity, parent_hash):
     if (row.get('schema') != 'v4r-api-round/1' or row.get('experiment_id') != identity or
             row.get('parent_policy_hash') != parent_hash or row.get('sha256') != content_hash(raw)):
         raise IdentityMismatch('Existing V4R API round changed: '+str(path))
+    for name, field in (('schedule', 'sample_schedule_sha256'),
+                        ('consumption', 'consumption_sha256')):
+        ledger = _read(path.with_name(f'{name}_{row["index"]:02d}.json'))
+        if (ledger.get('sha256') != row.get(field) or
+                ledger['sha256'] != content_hash({k: v for k, v in ledger.items() if k != 'sha256'})):
+            raise IdentityMismatch('V4R round ledger changed: '+name)
     return row
+
+
+def _consumed_tables(labels, parent, manifest, cfg, seed, morph, index, schedule_hash):
+    """Freeze exactly which shared physical records this fit seed may read."""
+    tables = defaultdict(list)
+    for row in labels:
+        key = (row['case_id'], float(row['t']), row['snapshot_hash'])
+        tables[key].append(row)
+    count = len(action_manifest(cfg, morph))
+    entries = []
+    for (case_id, t, snapshot), rows in sorted(tables.items()):
+        rows.sort(key=lambda row: row['action_id'])
+        if [row['action_id'] for row in rows] != list(range(count)):
+            raise IdentityMismatch('Consumed V4R state lacks a complete macro action table')
+        scientific = [row['scientific_label_sha256'] for row in rows]
+        entries.append(dict(case_id=case_id, t=t, scenario_id=rows[0]['scenario_id'],
+                            target_id=rows[0]['target_id'], snapshot_hash=snapshot,
+                            action_table_sha256=content_hash(scientific),
+                            action_scientific_sha256=scientific))
+    payload = dict(schema='v4r-seed-round-consumption/1', experiment_id=manifest['id'],
+                   fit_seed=int(seed), morph=bool(morph), index=int(index),
+                   parent_policy_hash=parent.identity,
+                   sample_schedule_sha256=schedule_hash,
+                   consumed_states=len(entries), consumed_labels=len(labels),
+                   tables=entries,
+                   label_set_hash=content_hash(sorted(
+                       row['scientific_label_sha256'] for row in labels)))
+    payload['sha256'] = content_hash(payload)
+    return payload
 
 
 def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, budget):
@@ -281,27 +410,74 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
     acceptance = splits['splits']['acceptance']
     training = splits['splits']['train']
     completed = []
+    planned_current_parent = []
     for index in range(int(stop_round)):
         path = _round_path(out, seed, morph, index)
+        batch = _selected_batch(training, index, cfg)
+        times = _round_times(index, cfg)
+        schedule = dict(schema='v4r-seed-round-schedule/1', experiment_id=manifest['id'],
+                        fit_seed=int(seed), morph=bool(morph), index=index,
+                        parent_policy_hash=parent.identity,
+                        assignments=[dict(case_id=case['case_id'],
+                                          scenario_id=case['scenario_id'],
+                                          target_id=case['target_id'], times=times)
+                                     for case in batch])
+        schedule['sha256'] = content_hash(schedule)
+        _write_once(path.with_name(f'schedule_{index:02d}.json'), schedule)
         existing = _read_round(path, manifest['id'], parent.identity)
         if existing is not None:
+            # A round marker alone does not prove that its consumed scientific
+            # labels still exist. Rebuild only the compact view from frozen
+            # records; never rerun physical jobs during completed-round replay.
+            frozen = _read(path.with_name(f'consumption_{index:02d}.json'))
+            allowed = [(entry['case_id'], entry['t']) for entry in frozen['tables']]
+            original = store.labels_for_parent(parent, compact=True,
+                                               allowed_states=allowed)
+            verified = _consumed_tables(original, parent, manifest, cfg, seed, morph,
+                                        index, schedule['sha256'])
+            if verified['sha256'] != frozen['sha256']:
+                raise IdentityMismatch('Consumed V4R label evidence changed: '+str(path))
+            if existing['train_gate'] is not None or existing['acceptance_gate'] is not None:
+                if existing['candidate_stage'] is None or existing['train_gate'] is None:
+                    raise IdentityMismatch('Saved V4R gate lacks its validated candidate or train gate: '+str(path))
+                candidate = staged_parent(parent, existing['candidate_stage'], cfg)
+                base_train = _read_flight_pairs(store, training, parent)
+                cand_train = _read_flight_pairs(store, training, candidate)
+                train_gate = _paired_gate(base_train, cand_train, 0.0)
+                if train_gate != existing['train_gate']:
+                    raise IdentityMismatch('Saved V4R train gate differs from original flights: '+str(path))
+                if existing['acceptance_gate'] is not None:
+                    base_accept = _read_flight_pairs(store, acceptance, parent)
+                    cand_accept = _read_flight_pairs(store, acceptance, candidate)
+                    accept_gate = _paired_gate(base_accept, cand_accept,
+                                               float(cfg['v4r']['acceptance_min_gain']))
+                    if accept_gate != existing['acceptance_gate']:
+                        raise IdentityMismatch('Saved V4R acceptance gate differs from original flights: '+str(path))
             if existing['accepted']:
                 parent = staged_parent(parent, existing['candidate_stage'], cfg)
+                planned_current_parent = []
+            else:
+                planned_current_parent.extend(existing['label_work']['reached'])
             completed.append(existing)
             continue
         if budget.stop():
             raise InterruptedError('V4R stopped before starting the next API round')
-        batch = _selected_batch(training, index, cfg)
-        times = _round_times(index, cfg)
         label_work = _label_batch(out/'training', manifest, cfg, parent, batch,
                                   times, workers, budget)
-        labels = store.labels_for_parent(parent, compact=True)
+        planned_current_parent.extend(label_work['reached'])
+        allowed = [(row['case_id'], row['t']) for row in planned_current_parent]
+        labels = store.labels_for_parent(parent, compact=True, allowed_states=allowed)
+        consumption = _consumed_tables(labels, parent, manifest, cfg, seed, morph, index,
+                                       schedule['sha256'])
+        _write_once(path.with_name(f'consumption_{index:02d}.json'), consumption)
         n_scenarios = len({row['scenario_id'] for row in labels})
         candidate_stage = None
         train_gate = accept_gate = None
         accepted = False
         if n_scenarios >= int(cfg['v4r']['min_labeled_scenarios']):
             candidate_stage = fit_stage(labels, parent, cfg, int(seed)*100+index)
+            if candidate_stage['label_hash'] != consumption['label_set_hash']:
+                raise IdentityMismatch('Fitted labels differ from frozen per-seed consumption')
             if candidate_stage['validation']['passed']:
                 candidate = staged_parent(parent, candidate_stage, cfg)
                 base_train = _flight_pairs(out/'training', manifest, cfg, parent,
@@ -325,6 +501,9 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
         row = dict(schema='v4r-api-round/1', experiment_id=manifest['id'],
                    fit_seed=int(seed), morph=bool(morph), index=index,
                    parent_policy_hash=parent.identity,
+                   sample_schedule_sha256=schedule['sha256'],
+                   consumption_sha256=consumption['sha256'],
+                   consumed_label_hash=consumption['label_set_hash'],
                    label_work=label_work, labels_current_parent=len(labels),
                    independent_scenarios=n_scenarios,
                    candidate_stage=candidate_stage,
@@ -337,6 +516,7 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
               f'labels={len(labels)}, scenarios={n_scenarios}', flush=True)
         if accepted:
             parent = candidate
+            planned_current_parent = []
     return parent, completed
 
 
@@ -364,85 +544,195 @@ def load_frozen_policy(out, manifest, cfg, seed, morph):
     return parent
 
 
-def run_engineering(out, manifest, cfg, dev_cases, budget):
+def _engineering_step(out, manifest, name, budget, operation, verify=None,
+                      after_step=None):
+    """Resume one checked engineering unit without overwriting timing logs."""
+    folder = out/'engineering'
+    check = folder/'checks'/f'{name}.json'
+    if check.is_file():
+        row = _read(check)
+        raw = {k: v for k, v in row.items() if k != 'sha256'}
+        if (row.get('schema') != 'v4r-engineering-check/1' or
+                row.get('identity') != manifest['id'] or row.get('name') != name or
+                row.get('sha256') != content_hash(raw)):
+            raise IdentityMismatch('Engineering checkpoint changed: '+str(check))
+        if verify is not None:
+            verify(row['result'])
+        return row['result']
+    attempts = folder/'attempts'/name
+    attempts.mkdir(parents=True, exist_ok=True)
+    prior = []
+    for path in sorted(attempts.glob('*.json')):
+        row = _read(path)
+        if (row.get('schema') != 'v4r-engineering-attempt/1' or
+                row.get('identity') != manifest['id'] or row.get('name') != name or
+                row.get('sha256') != content_hash({k: v for k, v in row.items() if k != 'sha256'})):
+            raise IdentityMismatch('Engineering attempt changed: '+str(path))
+        prior.append(row)
+    failed = [row for row in prior if row['status'] == 'FAILED']
+    if failed:
+        raise RuntimeError(f'Engineering {name} previously failed; inspect attempts, do not retry unchanged code')
+    good = [row for row in prior if row['status'] == 'PASS']
+    if good:
+        result = good[0]['result']
+        if any(content_hash(row['result']) != content_hash(result) for row in good):
+            raise IdentityMismatch('Different successful engineering attempts exist')
+        # A PASS attempt may survive a crash before the stable check is
+        # published. Revalidate its external evidence before trusting it.
+        if verify is not None:
+            verify(result)
+    else:
+        if budget.stop():
+            budget.checkpoint()
+            raise InterruptedError('V4R paused before engineering '+name)
+        started = time.perf_counter()
+        result = None
+        try:
+            result = operation()
+            if verify is not None:
+                verify(result)
+            status = 'PASS'
+            error = None
+        except BaseException as exc:
+            status = 'INTERRUPTED' if isinstance(exc, (InterruptedError, KeyboardInterrupt)) else 'FAILED'
+            error = dict(type=type(exc).__name__, message=str(exc), traceback=traceback.format_exc())
+        attempt = dict(schema='v4r-engineering-attempt/1', identity=manifest['id'],
+                       name=name, status=status, result=result, error=error,
+                       wall_s=time.perf_counter()-started, completed_at=_now())
+        attempt['sha256'] = content_hash(attempt)
+        _write_once(attempts/(uuid.uuid4().hex+'.json'), attempt)
+        budget.checkpoint()
+        if error is not None:
+            raise InterruptedError(error['message']) if status == 'INTERRUPTED' else RuntimeError(
+                f'Engineering {name} failed; inspect {attempts}: {error["message"]}')
+    stable = dict(schema='v4r-engineering-check/1', identity=manifest['id'],
+                  name=name, result=result, result_sha256=content_hash(result))
+    stable['sha256'] = content_hash(stable)
+    _write_once(check, stable)
+    if after_step is not None:
+        after_step(name)
+    return result
+
+
+def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
     suite = ('tests/test_v4c.py', 'tests/test_v4d.py', 'tests/test_v4e.py',
              'tests/test_v4e_plan.py', 'tests/test_plan_identity.py',
              'tests/test_plan_evidence.py', 'tests/test_plan_experiment.py',
              'tests/test_plan_learning.py', 'tests/test_plan_report.py',
              'tests/test_joint_plan.py', 'tests/test_v4r.py')
-    log = out/'engineering'/'pytest.log'
-    log.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
-               PYTHONPATH=str(ROOT/'src'))
-    started = time.perf_counter()
-    test = subprocess.run([sys.executable, '-m', 'pytest', '-q', *suite], cwd=ROOT,
-                          env=env, capture_output=True, text=True, encoding='utf-8',
-                          errors='replace')
-    _write_once(log.with_suffix('.json'), dict(command=[sys.executable, '-m', 'pytest', '-q', *suite],
-                                               exit_code=test.returncode,
-                                               stdout=test.stdout, stderr=test.stderr,
-                                               wall_s=time.perf_counter()-started))
-    if test.returncode:
-        raise RuntimeError('V4R engineering tests failed; full output: '+str(log.with_suffix('.json')))
+    suite = suite + ('tests/test_v4r_exceptions.py', 'tests/test_v4r_identity_resume.py',
+                     'tests/test_planstore_race.py', 'tests/test_v4r_benchmark.py',
+                     'tests/test_v4r_blockers.py', 'tests/test_v4r_engineering_resume.py',
+                     'tests/test_v4r_frozen_parent_behavior.py',
+                     'tests/test_v4r_evaluation_integrity.py',
+                     'tests/test_v4r_attempt_recovery.py',
+                     'tests/test_v4r_budget.py',
+                     'tests/test_v4r_consumption_replay.py')
+    def test_operation():
+        env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
+                   PYTHONPATH=str(ROOT/'src'))
+        test = subprocess.run([sys.executable, '-m', 'pytest', '-q', *suite], cwd=ROOT,
+                              env=env, capture_output=True, text=True, encoding='utf-8',
+                              errors='replace')
+        return dict(command=[sys.executable, '-m', 'pytest', '-q', *suite],
+                    exit_code=test.returncode, stdout=test.stdout, stderr=test.stderr)
+    def check_test(result):
+        if result['exit_code']:
+            raise RuntimeError('V4R engineering tests failed; see immutable attempt evidence')
+    test = _engineering_step(out, manifest, 'pytest', budget, test_operation,
+                             check_test, after_step)
     from target_rl.chain import core
     from certified_flight.environment import CertifiedFlightEnvironment
     cert = core(False)['env']
     if (not isinstance(cert, CertifiedFlightEnvironment) or not cert.oracle_enabled or
             len(cert.db.candidates) != 2091):
         raise RuntimeError('Engineering used an incomplete or noncertified physical chain')
-    from .actions import low_level_action
-    from .flights import new_flight
-    controlled = new_flight(dev_cases[0], True)
-    controller = cert.controller
-    original_predict = controller.predict
-    injected = [False]
-    def reject_once(context, head):
-        if not injected[0]:
-            injected[0] = True
-            raise RuntimeError('controlled V4R surrogate refusal')
-        return original_predict(context, head)
-    controller.predict = reject_once
-    try:
-        controlled.step(low_level_action(controlled, action_manifest(cfg, True)[-1], cfg))
-    finally:
-        controller.predict = original_predict
-    audit = controlled._evidence_stats
-    if (not injected[0] or controlled.t != 12.0 or controlled.done or
-            audit['oracle_attempts'] != 1 or audit['oracle_accepted'] != 1 or
-            audit['oracle_solver_calls']['pre'] < 1 or
-            audit['oracle_solver_calls']['post'] < 1 or
-            audit['channels'].get('TRUE_DUAL_OCP_ON_DEMAND') != 1 or
-            audit['nominal_audit_rejections'] != 0):
-        raise RuntimeError('Controlled true-OCP takeover or its independent audit failed')
+    def ocp_operation():
+        from .actions import low_level_action
+        from .flights import new_flight
+        from certified_flight.surrogate import OracleRequired
+        controlled = new_flight(dev_cases[0], True)
+        controller = cert.controller
+        original_predict = controller.predict
+        injected = [False]
+        def reject_once(context, head):
+            if not injected[0]:
+                injected[0] = True
+                raise OracleRequired('CONTROLLED_SURROGATE_REFUSAL', context, head)
+            return original_predict(context, head)
+        controller.predict = reject_once
+        try:
+            controlled.step(low_level_action(controlled, action_manifest(cfg, True)[-1], cfg))
+        finally:
+            controller.predict = original_predict
+        audit = controlled._evidence_stats
+        return dict(t_end=controlled.t, done=controlled.done, injected=injected[0],
+                    oracle_attempts=audit['oracle_attempts'],
+                    oracle_accepted=audit['oracle_accepted'],
+                    solver_calls=audit['oracle_solver_calls'],
+                    channel_count=audit['channels'].get('TRUE_DUAL_OCP_ON_DEMAND'),
+                    audit_rejections=audit['nominal_audit_rejections'])
+    def check_ocp(result):
+        if (not result['injected'] or result['t_end'] != 12.0 or result['done'] or
+                result['oracle_attempts'] != 1 or result['oracle_accepted'] != 1 or
+                result['solver_calls']['pre'] < 1 or result['solver_calls']['post'] < 1 or
+                result['channel_count'] != 1 or result['audit_rejections'] != 0):
+            raise RuntimeError('Controlled true-OCP takeover or independent audit failed')
+    controlled = _engineering_step(out, manifest, 'controlled_ocp', budget,
+                                   ocp_operation, check_ocp, after_step)
     cases = dev_cases[:1]
     rows = {}
     for morph in (False, True):
         parent = legacy_parent(cfg, morph, manifest['id'])
         store = V4RStore(out/'engineering', manifest, cfg, morph)
-        row = store.flight(cases[0], 'policy', parent, evidence=True)
-        result = row['outcome']['result']
+        def flight_operation():
+            return store.flight(cases[0], 'policy', parent, evidence=True)['outcome']['result']
+        def check_flight(result):
+            cached = store.read_verified_flight(cases[0], 'policy', parent,
+                                                evidence=True)['outcome']['result']
+            if content_hash(cached) != content_hash(result):
+                raise IdentityMismatch('Engineering flight/checkpoint result differs')
+            if not morph and result['n_switches'] != 0:
+                raise RuntimeError('Fixed-geometry engineering flight changed shape')
+            if result['t_end'] < 1200-1e-7 or result['reason'] != 'END':
+                raise RuntimeError('Engineering full flight did not complete 1200 s: '+
+                                   ('morph' if morph else 'fixed')+' '+str(result['reason']))
+        result = _engineering_step(out, manifest, 'flight_morph' if morph else 'flight_fixed',
+                                   budget, flight_operation, check_flight, after_step)
         rows['morph' if morph else 'fixed'] = result
-        if not morph and result['n_switches'] != 0:
-            raise RuntimeError('Fixed-geometry engineering flight changed shape')
-        if result['t_end'] < 1200-1e-7 or result['reason'] != 'END':
-            raise RuntimeError('Engineering full flight did not complete 1200 s: '+
-                               ('morph' if morph else 'fixed')+' '+str(result['reason']))
-    return dict(tests=test.stdout.strip().splitlines()[-1],
+    return dict(tests=test['stdout'].strip().splitlines()[-1],
                 certified_environment_class=type(cert).__name__,
                 all_candidates=len(cert.db.candidates), oracle_enabled=cert.oracle_enabled,
-                controlled_ocp=dict(t_end=controlled.t, oracle_attempts=audit['oracle_attempts'],
-                                    oracle_accepted=audit['oracle_accepted'],
-                                    solver_calls=audit['oracle_solver_calls'],
-                                    audit_rejections=audit['nominal_audit_rejections']),
+                controlled_ocp=controlled,
                 complete_flights=rows)
+
+
+def _probe_assignments(dev_cases):
+    """Preselect both target strata at each of three macro time layers."""
+    times = [0., 576., 1152.]
+    by_scenario = defaultdict(dict)
+    for case in dev_cases:
+        by_scenario[case['scenario_id']][case['stratum']] = case
+    names = sorted(by_scenario)
+    if len(names) < 12 or any(len(by_scenario[name]) != 2 for name in names[:12]):
+        raise ValueError('Probe needs 12 paired independent development scenarios')
+    assignments = [(by_scenario[names[j]][('sampled_fixed_hull_inside' if j % 2 == 0
+                                           else 'sampled_fixed_hull_outside')], times[j//4])
+                   for j in range(12)]
+    return assignments
 
 
 def run_probe(out, manifest, cfg, dev_cases, workers, budget):
     parent = legacy_parent(cfg, True, manifest['id'])
     store = V4RStore(out/'probe', manifest, cfg, True)
-    times = [0., 576., 1152.]
-    cases = [dev_cases[2*j] for j in range(12)]
-    assignments = [(case, times[j//4]) for j, case in enumerate(cases)]
+    assignments = _probe_assignments(dev_cases)
+    schedule = dict(schema='v4r-probe-schedule/1', experiment_id=manifest['id'],
+                    assignments=[dict(case_id=case['case_id'],
+                                      scenario_id=case['scenario_id'],
+                                      target_id=case['target_id'], stratum=case['stratum'], t=t)
+                                 for case, t in assignments])
+    schedule['sha256'] = content_hash(schedule)
+    _write_once(out/'probe'/'schedule.json', schedule)
     prefix = []
     _dispatch(out/'probe', manifest, cfg, parent, True,
               (dict(kind='prefix', case=case, times=[t]) for case, t in assignments),
@@ -456,7 +746,9 @@ def run_probe(out, manifest, cfg, dev_cases, workers, budget):
               (dict(kind='label', case=case, t=t, action_id=action.action_id)
                for case, t in reached for action in action_manifest(cfg, True)),
               workers, budget)
-    labels = store.labels_for_parent(parent, compact=True)
+    labels = store.labels_for_parent(parent, compact=True,
+                                     allowed_states=[(case['case_id'], t)
+                                                     for case, t in reached])
     effects = [r['advantage'] for r in labels if r['action_id'] != r['baseline_action_id']]
     if not effects:
         raise RuntimeError('Probe had no complete reachable V4R action table')
@@ -466,6 +758,7 @@ def run_probe(out, manifest, cfg, dev_cases, workers, budget):
     forecast_count = expected_work(cfg)['maximum_alternative_suffixes']
     return dict(planned_states=len(assignments), reached_states=len(reached),
                 unreachable_states=len(assignments)-len(reached),
+                schedule_sha256=schedule['sha256'],
                 labels=len(labels), positive=sum(x > 1e-9 for x in effects),
                 negative=sum(x < -1e-9 for x in effects),
                 neutral=sum(abs(x) <= 1e-9 for x in effects),
@@ -514,8 +807,12 @@ def run_train(out, manifest, cfg, splits, workers, budget):
 
 
 def run_evaluate(out, manifest, cfg, splits, workers, budget):
+    from .report import validate_evaluation_outcomes
+    from .stage_integrity import verify_flight_evidence
+
     test = splits['splits']['test']
-    if len(test) != 1024:
+    test_ids = [case['case_id'] for case in test]
+    if len(test_ids) != 1024 or len(set(test_ids)) != 1024:
         raise ValueError('Independent V4R test denominator changed')
     methods = []
     for morph in (False, True):
@@ -528,18 +825,29 @@ def run_evaluate(out, manifest, cfg, splits, workers, budget):
     result = {}
     for name, morph, parent in methods:
         path = out/'evaluation'/f'{name}.json'
-        if path.is_file():
+        cached = path.is_file()
+        if cached:
             record = _read(path)
             raw = {k: v for k, v in record.items() if k != 'sha256'}
-            if (record.get('experiment_id') != manifest['id'] or
-                    record.get('sha256') != content_hash(raw) or
-                    len(record.get('outcomes', {})) != 1024):
+            if (record.get('schema') != 'v4r-independent-test/1' or
+                    record.get('experiment_id') != manifest['id'] or
+                    record.get('method') != name or
+                    type(record.get('morph')) is not bool or record['morph'] != morph or
+                    record.get('policy_hash') != (None if parent is None else parent.identity) or
+                    record.get('sha256') != content_hash(raw)):
                 raise IdentityMismatch('V4R evaluation record changed: '+str(path))
+            outcomes = record.get('outcomes')
         else:
             outcomes = _flight_pairs(out/'evaluation', manifest, cfg, parent,
                                      test, workers, budget, evidence=True,
                                      method='strong_pc' if parent is None else 'policy',
                                      morph=morph)
+        validate_evaluation_outcomes(outcomes, test_ids, method=name)
+        for case in test:
+            verify_flight_evidence(out, manifest, case, morph,
+                                   None if parent is None else parent.identity,
+                                   outcomes[case['case_id']])
+        if not cached:
             record = dict(schema='v4r-independent-test/1', experiment_id=manifest['id'],
                           method=name, morph=morph, policy_hash=None if parent is None else parent.identity,
                           outcomes=outcomes, completed_at=_now())
@@ -555,6 +863,7 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
     """Advance automatic gates, always preserving completed stages and raw failures."""
     if through not in STAGES:
         raise ValueError('Unknown V4R stage gate')
+    normalize_runtime_environment(cfg)
     if sys.platform != 'linux':
         raise RuntimeError('Formal V4R run is reserved for the Linux target server; use doctor locally')
     os.environ['CERTIFIED_FLIGHT_REQUIRE_COMPILED'] = '1'
@@ -589,22 +898,31 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
         if engineering is None:
             engineering = run_engineering(out, pre_manifest, cfg, splits['splits']['dev'], budget)
             _write_stage(out, 'engineering', pre_manifest['id'], engineering)
+        else:
+            for name in ('pytest', 'controlled_ocp', 'flight_fixed', 'flight_morph'):
+                if not (out/'engineering'/'checks'/f'{name}.json').is_file():
+                    raise IdentityMismatch('Completed engineering checkpoint is missing: '+name)
+            verified = run_engineering(out, pre_manifest, cfg, splits['splits']['dev'], budget)
+            if content_hash(verified) != content_hash(engineering):
+                raise IdentityMismatch('Completed engineering differs from its verified evidence')
         if through == 'engineering':
             budget.checkpoint()
             return dict(stage='engineering', result=engineering)
         benchmark = _stage(out, 'benchmark', pre_manifest['id'])
         if benchmark is None:
             def load_started(count):
-                budget.active_workers = int(count)
-                budget.active_started = time.monotonic()
+                budget.begin(count, 'benchmark')
             def load_ended(count, wall):
                 budget.add(wall, count)
-                budget.active_started = None
             benchmark = run_benchmark(out/'benchmark', pre_manifest, cfg,
                                       splits['splits']['dev'], cpu_budget, budget.stop,
                                       None if workers == 'auto' else int(workers),
                                       load_started, load_ended)
             _write_stage(out, 'benchmark', pre_manifest['id'], benchmark)
+        else:
+            from .benchmark import validate_completed_benchmark
+            validate_completed_benchmark(out/'benchmark', pre_manifest, benchmark)
+        budget.set_worker_memory_guard(benchmark['measured_worker_peak_bytes'], cpu_budget)
         worker_count = int(benchmark['selected_workers'])
         if workers != 'auto' and worker_count != int(workers):
             raise IdentityMismatch('Measured worker selection differs from requested value')
@@ -617,6 +935,9 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
         if probe is None:
             probe = run_probe(out, manifest, cfg, splits['splits']['dev'], worker_count, budget)
             _write_stage(out, 'probe', manifest['id'], probe)
+        else:
+            from .stage_integrity import verify_probe
+            verify_probe(out, manifest, cfg, splits['splits']['dev'], probe)
         if through == 'probe':
             budget.checkpoint()
             return dict(stage='probe', result=probe)
@@ -624,6 +945,12 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
         if pilot is None:
             pilot = run_pilot(out, manifest, cfg, fitting_splits, worker_count, budget)
             _write_stage(out, 'pilot', manifest['id'], pilot)
+        else:
+            _require_existing_rounds(out, cfg, cfg['v4r']['training_seeds'][:1],
+                                     int(cfg['v4r']['pilot_rounds']))
+            if content_hash(run_pilot(out, manifest, cfg, fitting_splits,
+                                      worker_count, budget)) != content_hash(pilot):
+                raise IdentityMismatch('Completed V4R pilot differs from its round evidence')
         if pilot['status'] != 'PASS':
             budget.checkpoint()
             return dict(stage='pilot', status='INCONCLUSIVE', reason=pilot['rule'], result=pilot)
@@ -634,6 +961,12 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
         if training is None:
             training = run_train(out, manifest, cfg, fitting_splits, worker_count, budget)
             _write_stage(out, 'train', manifest['id'], training)
+        else:
+            _require_existing_rounds(out, cfg, cfg['v4r']['training_seeds'],
+                                     int(cfg['v4r']['max_api_rounds']))
+            if content_hash(run_train(out, manifest, cfg, fitting_splits,
+                                      worker_count, budget)) != content_hash(training):
+                raise IdentityMismatch('Completed V4R training differs from its round evidence')
         if through == 'train':
             budget.checkpoint()
             return dict(stage='train', result=training)
@@ -641,6 +974,9 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
         if evaluation is None:
             evaluation = run_evaluate(out, manifest, cfg, splits, worker_count, budget)
             _write_stage(out, 'evaluate', manifest['id'], evaluation)
+        else:
+            from .stage_integrity import verify_evaluation
+            verify_evaluation(out, manifest, cfg, splits['splits']['test'], evaluation)
         if through == 'evaluate':
             budget.checkpoint()
             return dict(stage='evaluate', result=evaluation)
@@ -649,6 +985,12 @@ def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
             from .report import build_report
             report = build_report(out, manifest, cfg, splits['splits']['test'])
             _write_stage(out, 'report', manifest['id'],
-                         dict(path='V4R_REPORT_ZH.md', report_hash=report['sha256']))
+                         dict(path='V4R_REPORT_ZH.md', report_hash=report['sha256'],
+                              markdown_sha256=file_sha256(out/'V4R_REPORT_ZH.md')))
+        else:
+            from .stage_integrity import verify_evaluation, verify_report
+            methods = verify_evaluation(out, manifest, cfg, splits['splits']['test'], evaluation)
+            report = verify_report(out, manifest, cfg, splits['splits']['test'],
+                                   report, methods)
         budget.checkpoint()
         return dict(stage='report', result=report)

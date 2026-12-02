@@ -13,6 +13,7 @@ from target_rl.plan_identity import content_hash, snapshot_hash
 
 from .actions import MacroAction, action_manifest, execute_macro
 from .observation import observe
+from .validation import validate_outcome
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ def run_from_snapshot(
     if env.G is None:
         raise RuntimeError("Certified flight ended without a task return")
     result = flight_result(env, time.perf_counter() - start)
+    validate_outcome(result, context='same-snapshot certified suffix')
     close_evidence(env)
     return dict(result=result, choices=choices, decisions=decisions)
 
@@ -133,6 +135,8 @@ def paired_label(
     )
     base_result = baseline["result"]
     candidate_result = candidate_outcome["result"]
+    validate_outcome(base_result, context='paired baseline')
+    validate_outcome(candidate_result, context='paired candidate')
     if candidate.action_id == baseline_action:
         for key in ("G", "t_end", "range_km", "V_end", "reason", "n_switches"):
             if candidate_result[key] != base_result[key]:
