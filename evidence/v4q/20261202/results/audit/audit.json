@@ -1,0 +1,442 @@
+{
+  "time": "2026-12-02T03:32:26.903997+00:00",
+  "old_identity": "ecaed686163f9f9883cb24e82c8d8de34ddd4a9b9e330df6fe83360ba71c0270",
+  "old_files": {
+    "identity.json": "80d98c65de61f94280f18f791b1c037876cffc1b4263a77f6f061198f7369a4d",
+    "cases.json": "500eb7ba59a05c419915ebbb1482d7ee735ff14b7b2dae9e2a50f46310c5a89f",
+    "plan_labels.jsonl": "784efaca509128b1b33905b242266e3708862f2128cea541fab20ccee1162dc6",
+    "report/closed_loop_flights.csv": "ab919a73ce69d9fb3f62644c81f2a49829a8433747adcc398dfe346fd8630ce9",
+    "initial_snapshots": {
+      "1": "28bf85f0fd0fd27766b82597289b9a69567831764413f0c6303232696500d6db",
+      "2": "9fa8299903e37be73d014f3f7d467afdcf1550c60c9f36e237f29a31f539c155",
+      "0": "c1e7cd9ea1d82cd7bc1e297c51e32b114a20f28782d217e6c9e6931111b14a42",
+      "3": "2d7aeadd98982571821bdf962830a0559c59ad88cc4f6f2e3d7a5ecddad074a7",
+      "5": "6547762f16071a59b5131d79feaa2c8dc418e88cf9e4fae6c927453991259f90",
+      "7": "e041fced95a25e5f48a3153d9d5952e3c1ccedba5c72efecbb1980b10cd90dc4",
+      "8": "4ae6fa30137bf328e58af5c61148eed91ccba1278b49be752b16d6d04f590009",
+      "9": "a185b6243d31db8af6b5b2ee5b4c7b0543023a76f2265b7e8a7efdb78a21fcfa",
+      "11": "59badedcaa36dde8265f8c9bc5304930e6ee76c034f5e32d06c5940116494dc8",
+      "13": "dbcd322a0722db91701886945893257c10823652f5f8e4f018593b4e2715ecb8",
+      "15": "0c70b19ea4e35e22f1a3f74fdc3c630cab4a947664cfd2fb41a07737603d184d",
+      "17": "cbcd7c40572a1a0c4ce331c7256899f8500a6666f2eabd107878c504bf146bbd",
+      "19": "0f0912272a5a121deaa47003546c699b652c7045939413af16b82090b5146e63",
+      "21": "c3784ab4280009777aa7796a2453a891b9995404d7f4ad9dc70ec67b407b9a93",
+      "22": "1a10d7eb67aa76ce0b0b9acbf9c0b99b39e194577c106b0b6c5e31c3da331527",
+      "23": "e5e782e923768a8f01b93cfa49110dd233664fc36e3167ddce1c16c3085d7c4c",
+      "25": "b55e2efb9749aadf2ced937e8680c5ff014573dd3e420b21d9e4062db76ca3e9",
+      "27": "628ca65ae855970bd0e1af976344aad9ef24a57412bccbd8fb51021d195345d1",
+      "29": "74018eeaa26a5d41897694c61ba8b7665c08d736e6ce369f7e47b5b417ac0725",
+      "31": "21cf2df32fa84e44d0d209f4f797aede75e1be0dd6edc43a6b3f5ce60f2aa358"
+    }
+  },
+  "feasibility": {
+    "all": {
+      "n": 32,
+      "range_only": 30,
+      "speed_only": 30,
+      "joint": 15
+    },
+    "M": {
+      "n": 16,
+      "range_only": 15,
+      "speed_only": 15,
+      "joint": 2
+    },
+    "F": {
+      "n": 16,
+      "range_only": 15,
+      "speed_only": 15,
+      "joint": 13
+    }
+  },
+  "labels": 2048,
+  "unique_closed_loop_flights": 800,
+  "brake_choice_counts": {
+    "0": 3200
+  },
+  "selected_cases": [
+    {
+      "case": 0,
+      "stratum": "F",
+      "data": {
+        "scenario": {
+          "dh": 581.0,
+          "dv": -79.8,
+          "k_drag": 1.0809235370032104,
+          "k_lift": 1.0416804550736694,
+          "level": "L2",
+          "seed": 1100
+        },
+        "target": {
+          "name": "train1100",
+          "range_km": 2117.326,
+          "speed_mps": 1189.182
+        }
+      }
+    },
+    {
+      "case": 1,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 680.0,
+          "dv": 1.7,
+          "k_drag": 0.9131794753175191,
+          "k_lift": 0.9378601055609965,
+          "level": "L2",
+          "seed": 1101
+        },
+        "target": {
+          "name": "train1101",
+          "range_km": 2139.85,
+          "speed_mps": 1109.008
+        }
+      }
+    },
+    {
+      "case": 2,
+      "stratum": "F",
+      "data": {
+        "scenario": {
+          "dh": 1383.0,
+          "dv": 95.5,
+          "k_drag": 1.0882964905611117,
+          "k_lift": 1.1,
+          "level": "L2",
+          "seed": 1102
+        },
+        "target": {
+          "name": "train1102",
+          "range_km": 2030.596,
+          "speed_mps": 1119.099
+        }
+      }
+    },
+    {
+      "case": 3,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -1338.0,
+          "dv": 72.5,
+          "k_drag": 0.9764955140314936,
+          "k_lift": 1.0709667478212017,
+          "level": "L2",
+          "seed": 1103
+        },
+        "target": {
+          "name": "train1103",
+          "range_km": 2145.213,
+          "speed_mps": 1112.145
+        }
+      }
+    },
+    {
+      "case": 5,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -44.0,
+          "dv": -49.6,
+          "k_drag": 1.0366931728982278,
+          "k_lift": 0.9864690149688257,
+          "level": "L2",
+          "seed": 1105
+        },
+        "target": {
+          "name": "train1105",
+          "range_km": 2142.964,
+          "speed_mps": 1110.808
+        }
+      }
+    },
+    {
+      "case": 7,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 15.0,
+          "dv": 88.1,
+          "k_drag": 0.9182208132781579,
+          "k_lift": 1.050346114844039,
+          "level": "L2",
+          "seed": 1107
+        },
+        "target": {
+          "name": "train1107",
+          "range_km": 2139.511,
+          "speed_mps": 1107.816
+        }
+      }
+    },
+    {
+      "case": 8,
+      "stratum": "F",
+      "data": {
+        "scenario": {
+          "dh": -1958.0,
+          "dv": 42.3,
+          "k_drag": 0.9777825602467873,
+          "k_lift": 1.0217980165935283,
+          "level": "L2",
+          "seed": 1108
+        },
+        "target": {
+          "name": "train1108",
+          "range_km": 2200.848,
+          "speed_mps": 1317.026
+        }
+      }
+    },
+    {
+      "case": 9,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 497.0,
+          "dv": -49.3,
+          "k_drag": 1.0828804845225635,
+          "k_lift": 0.9135256530169109,
+          "level": "L2",
+          "seed": 1109
+        },
+        "target": {
+          "name": "train1109",
+          "range_km": 2143.791,
+          "speed_mps": 1107.751
+        }
+      }
+    },
+    {
+      "case": 11,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 510.0,
+          "dv": 7.3,
+          "k_drag": 0.9978430747474943,
+          "k_lift": 0.9835175876045225,
+          "level": "L2",
+          "seed": 1111
+        },
+        "target": {
+          "name": "train1111",
+          "range_km": 2143.707,
+          "speed_mps": 1107.983
+        }
+      }
+    },
+    {
+      "case": 13,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -297.0,
+          "dv": 48.1,
+          "k_drag": 0.9799347652214604,
+          "k_lift": 0.9373259762364616,
+          "level": "L2",
+          "seed": 1113
+        },
+        "target": {
+          "name": "train1113",
+          "range_km": 2140.697,
+          "speed_mps": 1109.156
+        }
+      }
+    },
+    {
+      "case": 15,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -1834.0,
+          "dv": -76.4,
+          "k_drag": 0.9712367242006915,
+          "k_lift": 1.0909600444995813,
+          "level": "L2",
+          "seed": 1115
+        },
+        "target": {
+          "name": "train1115",
+          "range_km": 2141.067,
+          "speed_mps": 1107.921
+        }
+      }
+    },
+    {
+      "case": 17,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 1085.0,
+          "dv": 57.8,
+          "k_drag": 0.9136728383787642,
+          "k_lift": 0.9872294646473347,
+          "level": "L2",
+          "seed": 1117
+        },
+        "target": {
+          "name": "train1117",
+          "range_km": 2143.846,
+          "speed_mps": 1108.251
+        }
+      }
+    },
+    {
+      "case": 19,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 311.0,
+          "dv": 10.5,
+          "k_drag": 1.0811698045689961,
+          "k_lift": 0.9828120287303822,
+          "level": "L2",
+          "seed": 1119
+        },
+        "target": {
+          "name": "train1119",
+          "range_km": 2140.191,
+          "speed_mps": 1108.017
+        }
+      }
+    },
+    {
+      "case": 21,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -792.0,
+          "dv": 1.7,
+          "k_drag": 1.0633194629072844,
+          "k_lift": 1.0041933328204662,
+          "level": "L2",
+          "seed": 1121
+        },
+        "target": {
+          "name": "train1121",
+          "range_km": 2144.81,
+          "speed_mps": 1111.181
+        }
+      }
+    },
+    {
+      "case": 22,
+      "stratum": "F",
+      "data": {
+        "scenario": {
+          "dh": -173.0,
+          "dv": -57.5,
+          "k_drag": 1.011731782334258,
+          "k_lift": 1.0009651600850882,
+          "level": "L2",
+          "seed": 1122
+        },
+        "target": {
+          "name": "train1122",
+          "range_km": 2161.032,
+          "speed_mps": 1246.676
+        }
+      }
+    },
+    {
+      "case": 23,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 1372.0,
+          "dv": -42.7,
+          "k_drag": 0.9866045452084385,
+          "k_lift": 0.9903644577449956,
+          "level": "L2",
+          "seed": 1123
+        },
+        "target": {
+          "name": "train1123",
+          "range_km": 2143.032,
+          "speed_mps": 1110.17
+        }
+      }
+    },
+    {
+      "case": 25,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -1209.0,
+          "dv": -96.3,
+          "k_drag": 0.9799145704888919,
+          "k_lift": 1.0841616210931755,
+          "level": "L2",
+          "seed": 1125
+        },
+        "target": {
+          "name": "train1125",
+          "range_km": 2141.082,
+          "speed_mps": 1107.932
+        }
+      }
+    },
+    {
+      "case": 27,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 483.0,
+          "dv": -71.4,
+          "k_drag": 1.0836825649259816,
+          "k_lift": 1.0462536413525214,
+          "level": "L2",
+          "seed": 1127
+        },
+        "target": {
+          "name": "train1127",
+          "range_km": 2142.366,
+          "speed_mps": 1110.579
+        }
+      }
+    },
+    {
+      "case": 29,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": -1981.0,
+          "dv": -21.9,
+          "k_drag": 1.0603300615299855,
+          "k_lift": 1.0926715877662287,
+          "level": "L2",
+          "seed": 1129
+        },
+        "target": {
+          "name": "train1129",
+          "range_km": 2140.478,
+          "speed_mps": 1109.008
+        }
+      }
+    },
+    {
+      "case": 31,
+      "stratum": "M",
+      "data": {
+        "scenario": {
+          "dh": 500.0,
+          "dv": -64.1,
+          "k_drag": 1.05895138263368,
+          "k_lift": 0.9842312755254897,
+          "level": "L2",
+          "seed": 1131
+        },
+        "target": {
+          "name": "train1131",
+          "range_km": 2140.695,
+          "speed_mps": 1108.205
+        }
+      }
+    }
+  ],
+  "previous_high_level_prediction": "hold current CL target, w=0",
+  "forecast_errors": "Plan-dependent continuation; report completed/failed separately; stale forecast time retained",
+  "no_neural_training": true
+}

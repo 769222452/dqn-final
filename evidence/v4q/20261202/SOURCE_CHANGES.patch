@@ -1,0 +1,1083 @@
+diff --git a/experiments/v4q_20261202/PROTOCOL.md b/experiments/v4q_20261202/PROTOCOL.md
+new file mode 100644
+index 0000000..21499e4
+--- /dev/null
++++ b/experiments/v4q_20261202/PROTOCOL.md
+@@ -0,0 +1,69 @@
++# V4Q-1—V4Q-3：联合控制开发实验（冻结于正式飞行之前）
++
++本轮只做预测诊断、控制计划诊断和同认证链的经典预测—校正；不拟合网络，不训练强化学习，不使用原采纳集调整新方法。不预设新方法必须优于旧方法。
++
++## 继承与不变量
++
++基准源码为 `5f29824ec458a17c4ecae49c4206f0724a8a7ccf`。直接使用 `configs/plan_feasibility_20261201.yaml`；不修改原有源码、配置、气动数据库或历史结果。新增模块只生成现有动作接口的指令，全部真实飞行调用 `RecordedChainFlight.step`。
++
++保留 F8D2000B 的 2091 个构型、96 个候选、P2、1200 s 任务、8 s 变构及锁定、12 s 决策、3 s 认证执行、原双阶段代理/后置校正/30 s 前视/独立审计、真实 OCP 接管、L2 扰动和模型失配。成功仍要求航程误差不超过 5 km、末速误差不超过 25 m/s 且真实飞行无失败。奖励定义不变。
++
++## 场景与预算
++
++旧 V4P 训练场景中的全部 16 个 M 层场景。F 层只选 4 个：将目标 (D/5,V/25) 标准化后，先选距 F 层目标质心最近者，再依次选择距已选集合最近距离最大的点；相等时取原 case 编号小者。不使用飞行结果或真实扰动选择 F 场景。
++
++20 个场景 × 下述 12 种方法 = 最多 240 条新增完整认证飞行。原规则和原 16 种计划的 t=0 结果直接引用旧 V4P 证据，不重跑。12 s 工程冒烟单列，不纳入完整任务数量。内部名义预测并非真实认证飞行，分别记录调用数和成本。
++
++## V4Q-1
++
++核对旧预测 `hold(current CL, w=0)`、全部 2048 条标签、按场景的分量/联合命中，以及部署日志实际选择的制动规则。旧预测对同一状态的所有候选计划相同，不能表达它们的联合终点差异。其与标签终点的偏差是指定后续控制下的预测误差，不解释为独立因果效应。
++
++历史“300 s 比 12 s 更易学习”仅是不同实验之间的现象；本轮不把它当作匹配对照证明。
++
++## 12 种新增方法
++
++前八种仍使用旧 pfb 升力反馈和旧无制动终点预测。航程瞄准偏置固定 +5 km，制动条件为预测末速误差 >0。只在如下明确列出的控制计划参数上变化，物理条件和认证器不变。
++
++|编号|方法|制动开始 s|制动上限 w|升力反馈死区 d1,d2 km|
++|---|---|---:|---:|---|
++|Q01|多档制动|800|0.2|4,15|
++|Q02|多档制动|800|0.4|4,15|
++|Q03|多档制动|800|0.6|4,15|
++|Q04|多档制动|800|0.8|4,15|
++|Q05|提前中档制动|600|0.4|4,15|
++|Q06|提前高档制动|600|0.8|4,15|
++|Q07|升力/制动联合：较积极的升力反馈|800|0.6|2,7.5|
++|Q08|升力/制动联合：较宽的升力死区|800|0.6|8,30|
++
++Q07、Q08 与 Q03 单独比较：用升力反馈死区作为本轮 p_L，不改变 CL 增量集合。Q05/Q06 分别与 Q02/Q04 比较制动时机。δD 的其他取值已有旧 16 计划覆盖；本轮不做新的笛卡尔积扫描。
++
++|编号|方法|定义|
++|---|---|---|
++|Q09|名义数值规划参考|t=0 对四段 CL 目标和 w 求解，固定计划执行到终点；最多 150 次名义预测。真实执行仍有反馈、保护和认证。不是全知最优解。|
++|Q10|联合 PC：无后续制动预测消融|与 Q11 相同搜索、初值、预算和执行，仅名义预测强制后续 w=0。此为机制消融，不作为“强经典方法”。|
++|Q11|联合 PC：计划相关预测|预测候选的分段 CL/w，联合校正航程和末速，每 48 s 更新。|
++|Q12|既有 strong-PC 接入认证链|保留旧三段动压比 r/w 参数化、旧 Gauss–Newton 规则和预算，输出映射到原 CL 增量/六档 w 动作，再经相同认证链执行。作为独立经典对照。|
++
++Q09—Q11 的四段边界为 300/600/900 s；CL 目标范围为原动作范围 [-0.01,0.12]；w 为 [0,1]，真实请求最近邻映射到原六档，平局取较小动作。初值四段 CL 等于原初始化值，w=[0,0,0,0]，与既有经典PC采用相同的最小阻力起点，不预先指定额外制动。实际 CL 每 12 s 只能选择原有增量 [-0.005,-0.0025,0,0.0025,0.005]，不能直接跳跃赋值。
++
++Q10/Q11 每次采用有界阻尼 Gauss–Newton：首次 4 次、之后 1 次；有限差分 CL=0.0025、w=0.2；每次 CL 修正不超过 0.01、w 不超过 0.3；线搜索步长 1/0.5/0.25。目标为 (dD/5)^2+(dV/25)^2，使用原成功容差作为量纲；不改变实际任务奖励。仅接受名义完整飞完、有限且最低裕度 ≥0.005 的非劣候选；无可接受更新则保留当前计划。每次校正记录全部名义候选（含预测失败）及选择原因。Q09 使用同初值、有界 Nelder–Mead（maxfev=150），记录实际停止原因。
++
++Q12 保留旧 strong-PC 的 400/800 s 边界、r∈[0.3,0.95]、末端归一化 [1 km,10 m/s]、首次4/之后1次、48 s 更新、4 s 预测步长。不把旧 fast-plant 飞行当作此次真实执行。将其优化器的预测入口接到当前认证飞行的名义副本，并在预测中同样加入12 s CL增量映射；执行通过原动作空间。这是认证链接入所需的接口适配，原旧优化器文件不修改。
++
++## 预测与信息隔离
++
++内部预测统一采用已有名义快速模型、4 s 网格、当前测量的密度比和在线估计的升阻系数偏差；不使用未来扰动场或真实未来终点。内部连续 w/瞬时变构近似明确保留，真实执行仍严格使用原 8 s 过渡。不得将内部预测可行解释为认证通过。
++
++Q09—Q11 的预测包含未来 CL 目标、每 12 s 原 CL 增量映射；其保护反馈由已有名义模型负责。Q12 使用既有 r 反馈预测。记录当前状态上“同计划预测”和“无制动预测”下一 48 s 的航程/速度预测，用同次实际飞行下一窗口结果配对比较。完整任务终点预测另列：因之后会重规划，不能把其偏差当成冻结计划的严格预测误差。
++
++## 记录、失败与续跑
++
++完整身份绑定 Git、源码文件哈希、解析配置、物理/气动/候选/代理文件、协议、20 个完整场景、方法参数、旧证据文件哈希、运行环境及并发数。配置/源码变化拒绝旧缓存。每个方法/场景单独保存全部认证原始记录、控制器计划/预测、终点/失败分类、真实物理裕度、OCP 接管和时间。
++
++全部科学失败保留，不自动重试。工程异常写明堆栈并停止新增调度，保存已完成任务。进程中断可在同身份下重跑未完成整条飞行，旧 attempt 日志保留；不以部分日志冒充完成。运行采用最多 5 个进程、数值库各 1 线程。
++
++## 报告
++
++分别报告 M/F 场景、每种方法实际完成数/命中/航程误差/末速误差/真实越限/其他失败/切换/预测和认证耗时。报告新增计划集合相对旧集合的事后可完成场景数，但不将其当作可部署策略命中率，也不相加不同时间点优势。
++
++Q11 对起点规则、最佳旧固定计划、Q12 的配对差值及按完整场景重采样的95%区间；20个开发场景的结果不能冒充独立测试。分别展示制动档位、升力死区、预测模式的对照，解释执行动作与名义计划的偏差。判定只回答控制空间/预测/经典控制是否改善；本轮不判定神经网络或强化学习成功。
+diff --git a/experiments/v4q_20261202/README.md b/experiments/v4q_20261202/README.md
+new file mode 100644
+index 0000000..54d45c7
+--- /dev/null
++++ b/experiments/v4q_20261202/README.md
+@@ -0,0 +1,27 @@
++# V4Q-1—V4Q-3 开发实验入口
++
++必须先读本目录 `PROTOCOL.md`。只运行预测核查、物理计划诊断和经典控制，不调用 `train`、`offline_plan` 的学习阶段或旧测试集。
++
++环境：Python 3.11，原 requirements-plan.txt；继承原运行的虚拟环境即可。设置 `PYTHONPATH=src`、`TARGET_RL_CONFIG=configs/plan_feasibility_20261201.yaml`，四个 BLAS/OpenMP 线程变量均为 1。不要改配置。
++
++按序执行，逐步检查输出：
++
++```text
++python -m pytest -q tests/test_joint_plan.py tests/test_plan_evidence.py tests/test_plan_identity.py tests/test_plan_experiment.py tests/test_plan_learning.py tests/test_plan_report.py tests/test_v4e.py tests/test_v4e_plan.py
++python -m target_rl.joint_experiment audit
++python -m target_rl.joint_experiment smoke
++# 完成工程修复后，提交新增代码/协议；确认旧144个源码文件及物理资产SHA不变
++python -m target_rl.joint_experiment plans --workers 5
++# 阅读160条规则飞行结果，保持已冻结的方法与参数，不按结果调整
++python -m target_rl.joint_experiment pc --workers 5
++python -m target_rl.joint_experiment report
++```
++
++默认基准证据：`E:/work/target-rl-plan-20261201/runs/v4p_plan_20261201/F8D2000B/plan`。
++默认新输出：本仓库 `runs/v4q_20261202/F8D2000B/`。可用 `--old`、`--out` 指定路径，不能混入其他身份结果。
++
++每个阶段操作系统文件锁阻止重复批次。相同命令会验证身份、结果和日志SHA后跳过已完成任务；未完成整条飞行重新执行并保留旧attempt。出现工程异常停止新增调度，已在运行的任务结束后记录现场；科学认证失败正常保存、不得删去。
++
++本轮使用完整原始起点快照，不从简化的高度/速度向量重新构造认证状态。所有正式方法共用20个训练场景。原16计划及旧起点规则只复用同身份的原始结果。
++
++主要交付：`report/V4Q_REPORT_ZH.md`、`report/verdict.json`、`report/all_flights.csv`、`report/method_comparison.csv`、`report/paired_comparisons.csv`、`report/prediction_calibration_48s.csv`、图、全部 `store/results/flights/` 与 `attempts/`、`identity.json`、`SHA256SUMS`。
+diff --git a/src/target_rl/joint_experiment.py b/src/target_rl/joint_experiment.py
+new file mode 100644
+index 0000000..0e4133a
+--- /dev/null
++++ b/src/target_rl/joint_experiment.py
+@@ -0,0 +1,380 @@
++"""Identity-bound V4Q-1/2/3 execution. No learning or acceptance-set tuning."""
++from __future__ import annotations
++
++import argparse
++from concurrent.futures import ProcessPoolExecutor, as_completed
++from contextlib import contextmanager
++import csv
++from datetime import datetime, timezone
++import gzip
++import json
++import os
++from pathlib import Path
++import time
++import traceback
++import uuid
++
++import numpy as np
++
++from . import config
++from .joint_plan import JointController, methods
++from .plan_identity import (PlanStore, IdentityMismatch, build_experiment_identity, content_hash,
++                            file_sha256, freeze_identity, snapshot_hash, verify_identity, _write_once,
++                            source_identity)
++from .plan_evidence import (restore_flight, flight_result, close_evidence, snapshot_flight,
++                            json_value, fly_plan, empty_stats)
++
++
++ROOT = config.ROOT
++DEFAULT_OLD = Path('E:/work/target-rl-plan-20261201/runs/v4p_plan_20261201/F8D2000B/plan')
++DEFAULT_OUT = ROOT/'runs/v4q_20261202/F8D2000B'
++PROTOCOL = ROOT/'experiments/v4q_20261202/PROTOCOL.md'
++OLD_ID = 'ecaed686163f9f9883cb24e82c8d8de34ddd4a9b9e330df6fe83360ba71c0270'
++
++
++def now():
++    return datetime.now(timezone.utc).isoformat()
++
++
++def read(path):
++    return json.loads(Path(path).read_text(encoding='utf-8'))
++
++
++def save(path, data):
++    path = Path(path)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    temp = path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
++    temp.write_text(json.dumps(json_value(data), ensure_ascii=False, indent=2, allow_nan=False)+'\n', encoding='utf-8')
++    os.replace(temp, path)
++
++
++def select_cases(cases):
++    """Outcome-independent target-space coverage; all M and four F cases."""
++    fs = [i for i, c in enumerate(cases) if c['scenario']['seed'] % 2 == 0]
++    ms = [i for i, c in enumerate(cases) if c['scenario']['seed'] % 2 == 1]
++    points = np.array([[cases[i]['target']['range_km']/5., cases[i]['target']['speed_mps']/25.] for i in fs])
++    center = points.mean(axis=0)
++    chosen = [min(range(len(fs)), key=lambda k: (float(np.linalg.norm(points[k]-center)), fs[k]))]
++    while len(chosen) < 4:
++        chosen.append(max((k for k in range(len(fs)) if k not in chosen),
++                          key=lambda k: (min(float(np.linalg.norm(points[k]-points[j])) for j in chosen), -fs[k])))
++    selected = sorted(ms+[fs[k] for k in chosen])
++    return [dict(case=i, stratum='M' if i in ms else 'F', data=cases[i]) for i in selected]
++
++
++def old_inputs(old):
++    manifest = read(old/'identity.json')
++    if verify_identity(manifest) != OLD_ID:
++        raise IdentityMismatch('Unexpected V4P baseline identity')
++    selected = select_cases(read(old/'cases.json')['training'])
++    states = {}
++    for path in (old/'store/states').glob('*/state.json'):
++        row = read(path)
++        if row['t'] == 0 and row['case'] in [c['case'] for c in selected]:
++            if row['identity'] != OLD_ID or row['snapshot_hash'] != snapshot_hash(row['checkpoint']):
++                raise IdentityMismatch('Old checkpoint failed integrity check')
++            states[row['case']] = row
++    if len(states) != 20:
++        raise RuntimeError('Expected all 20 original t=0 complete snapshots')
++    files = ['identity.json', 'cases.json', 'plan_labels.jsonl', 'report/closed_loop_flights.csv']
++    provenance = {name: file_sha256(old/name) for name in files}
++    provenance['initial_snapshots'] = {str(k): content_hash(v) for k, v in states.items()}
++    return manifest, selected, states, provenance
++
++
++def audit(old, destination):
++    old_manifest, selected, states, provenance = old_inputs(old)
++    labels = [json.loads(line) for line in (old/'plan_labels.jsonl').open(encoding='utf-8')]
++    if len(labels) != 2048 or len({(x['case'], x['t'], x['plan']) for x in labels}) != 2048:
++        raise RuntimeError('V4P expected 2048 unique labels')
++    groups = {}
++    for name, cases in [('all', list(range(32))), ('M', list(range(1, 32, 2))), ('F', list(range(0, 32, 2)))]:
++        at0 = [[r for r in labels if r['t'] == 0 and r['case'] == c and r['feasible']] for c in cases]
++        groups[name] = dict(n=len(cases), range_only=sum(any(abs(r['dD_km']) <= 5 for r in rr) for rr in at0),
++                            speed_only=sum(any(abs(r['dV_mps']) <= 25 for r in rr) for rr in at0),
++                            joint=sum(any(r['hit'] for r in rr) for rr in at0))
++    with (old/'report/closed_loop_flights.csv').open(encoding='utf-8-sig', newline='') as stream:
++        deployments = list(csv.DictReader(stream))
++    unique = {(r['canonical_method'], r['case']): r for r in deployments}
++    brake_counts = {}
++    for row in unique.values():
++        for choice in json.loads(row['plans']):
++            brake = str(choice['plan'] % 4)
++            brake_counts[brake] = brake_counts.get(brake, 0)+1
++    # Baseline predictors are shared per state, while actual endpoints depend on
++    # the candidate continuation. Keep the raw comparison for every plan.
++    state_headers = {}
++    for path in (old/'store/states').glob('*/state.json'):
++        row = read(path)
++        state_headers[(row['case'], row['t'])] = row
++    error_rows = []
++    for row in labels:
++        cp = state_headers[(row['case'], row['t'])]['checkpoint']['attributes']
++        error_rows.append(dict(case=row['case'], t=row['t'], plan=row['plan'],
++                               pred_D=cp['pred'][0], pred_V=cp['pred'][1], pred_time=cp['last_pred_t'],
++                               pred_valid=cp['pred_valid'], actual_D=row['range_km'], actual_V=row['V_end'],
++                               error_D=cp['pred'][0]-row['range_km'], error_V=cp['pred'][1]-row['V_end'],
++                               completed=row['reason'] == 'END', failure=row['failure_category']))
++    destination.mkdir(parents=True, exist_ok=True)
++    with (destination/'old_prediction_vs_plan.csv').open('w', newline='', encoding='utf-8-sig') as stream:
++        writer = csv.DictWriter(stream, fieldnames=list(error_rows[0]))
++        writer.writeheader(); writer.writerows(error_rows)
++    summary = dict(time=now(), old_identity=OLD_ID, old_files=provenance, feasibility=groups,
++                   labels=len(labels), unique_closed_loop_flights=len(unique), brake_choice_counts=brake_counts,
++                   selected_cases=selected, previous_high_level_prediction='hold current CL target, w=0',
++                   forecast_errors='Plan-dependent continuation; report completed/failed separately; stale forecast time retained',
++                   no_neural_training=True)
++    save(destination/'audit.json', summary)
++    text = ['# V4Q-1 代码与旧证据核查', '',
++            '原预测固定当前 CL 目标并令后续 w=0；原计划随后仍按反馈调整 CL 和制动，二者续飞假设不同。', '',
++            '|场景|数量|航程单独达标|末速单独达标|联合达标|', '|---|---:|---:|---:|---:|']
++    for group, values in groups.items():
++        text.append(f"|{group}|{values['n']}|{values['range_only']}|{values['speed_only']}|{values['joint']}|")
++    text += ['', f'真实部署去重后 {len(unique)} 条，制动规则选择次数：{brake_counts}。',
++             '这里“可达”仅指已有16种计划中存在成功记录，不是全控制空间可达性证明。',
++             '300 s 与12 s来自不同实验，不能据此单独证明时间尺度的因果作用。',
++             '', '新实验只使用训练场景。F层按目标覆盖挑选，M层全取。',
++             f"原 case 编号：{[r['case'] for r in selected]}。", '',
++             '逐条预测/实际终点对照见 old_prediction_vs_plan.csv；保留原预测时间和失败类型。']
++    (destination/'V4Q1_AUDIT_ZH.md').write_text('\n'.join(text)+'\n', encoding='utf-8')
++    return summary
++
++
++def make_identity(old, workers):
++    base, selected, states, provenance = old_inputs(old)
++    cfg = config.load()
++    if cfg != base['resolved_config']:
++        raise IdentityMismatch('Physical/task configuration must be identical to V4P')
++    # Same inherited source files must still have identical contents. Only new
++    # files may be introduced; no algorithm/physics edits may hide in the fork.
++    for name, info in base['source']['files'].items():
++        if file_sha256(ROOT/name) != info['sha256']:
++            raise IdentityMismatch('Changed inherited source: '+name)
++    manifest = build_experiment_identity(cfg, methods(), [r['data'] for r in selected], [],
++        protocol=dict(name='V4Q-1/2/3', text=PROTOCOL.read_text(encoding='utf-8'),
++                      old_files=provenance, old_identity=OLD_ID, selected_cases=selected),
++        root=ROOT, resources=dict(workers=workers, physical_cores=6, logical_cores=12,
++                                 thread_limit=1, max_new_complete_flights=240),
++        extra_paths=['experiments/v4q_20261202/PROTOCOL.md'])
++    if manifest['dependencies']['sha256'] != base['dependencies']['sha256']:
++        raise IdentityMismatch('Inherited physical assets changed')
++    return manifest, selected, states
++
++
++@contextmanager
++def execution_lock(out):
++    """OS-held file lock, released on crash; prevents duplicate batch launch."""
++    import msvcrt
++    path = out/'execution.lock'
++    with path.open('a+b') as stream:
++        if path.stat().st_size == 0:
++            stream.write(b'0'); stream.flush()
++        stream.seek(0)
++        try:
++            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
++        except OSError as exc:
++            raise RuntimeError('Another V4Q batch is already active') from exc
++        try:
++            yield
++        finally:
++            stream.seek(0)
++            msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
++
++
++def _flight_job(job):
++    out = Path(job['out'])
++    manifest = read(out/'identity.json')
++    store = PlanStore(out/'store', manifest, plan_count=12)
++    c, specification = job['case'], job['spec']
++    key = dict(case=c, method=specification['id'])
++    dependency = content_hash(dict(snapshot=job['snapshot_hash'], method=specification))
++    existing = store.read_result('flights', key, dependency)
++    if existing is not None:
++        for name, expected in existing['files'].items():
++            if file_sha256(out/name) != expected:
++                raise IdentityMismatch('Recorded result content changed: '+name)
++        return dict(case=c, method=specification['id'], cached=True, result=existing)
++    attempt = f"c{c:02d}_{specification['id']}_{uuid.uuid4().hex[:10]}"
++    folder = out/'attempts'/attempt
++    folder.mkdir(parents=True, exist_ok=False)
++    tick = time.perf_counter()
++    started = now()
++    env = restore_flight(job['checkpoint'], folder/'certification.jsonl.gz',
++                         dict(experiment=manifest['id'], case=c, method=specification,
++                              snapshot_sha256=job['snapshot_hash']))
++    calibration = []
++    decisions = []
++    error = None
++    log_path = folder/'controller.jsonl.gz'
++    with gzip.open(log_path, 'xt', encoding='utf-8', compresslevel=3) as log:
++        def emit(row):
++            log.write(json.dumps(json_value(row), ensure_ascii=False, allow_nan=False)+'\n'); log.flush()
++        controller = JointController(specification, env, emit)
++        pending = None
++        try:
++            while not env.done:
++                if pending is not None and env.t >= pending['t_target']-1e-6:
++                    pending['actual'] = dict(t=env.t, range_km=env.range_km(), V_mps=env.x[1], completed=True)
++                    calibration.append(pending)
++                    emit(dict(kind='calibration_result', **pending))
++                    pending = None
++                action = controller.action(env)
++                if abs(env.t % 48.) < 1e-6:
++                    pending = controller.short_predictions(env)
++                before = dict(t=env.t, cl_before=env.cl_t, requested_action=int(action),
++                              chosen_plan=controller.u.tolist(), prediction=env.pred.tolist())
++                env.step(action)
++                before.update(t_end=env.t, cl_target=env.cl_t, requested_w=env.w_cur,
++                              range_km=env.range_km(), speed_mps=env.x[1], height_m=env.x[0],
++                              gamma_rad=env.x[2], reason=env.reason)
++                decisions.append(before); emit(dict(kind='control', **before))
++            if pending is not None:
++                pending['actual'] = dict(t=env.t, range_km=env.range_km(), V_mps=env.x[1],
++                                         completed=bool(not env.failed and env.t >= pending['t_target']-1e-6))
++                calibration.append(pending); emit(dict(kind='calibration_result', **pending))
++        except Exception as exc:
++            error = dict(type=type(exc).__name__, message=str(exc), traceback=traceback.format_exc())
++            env._evidence_exception = error
++            emit(dict(kind='engineering_exception', **error))
++        result = flight_result(env, time.perf_counter()-tick)
++        result.update(case=c, stratum=job['stratum'], method=specification['id'],
++                      specification=specification, controller=controller.summary(),
++                      calibration=calibration, decisions=decisions, started=started, ended=now(),
++                      initial_snapshot_hash=job['snapshot_hash'])
++        close_evidence(env)
++    files = {p.relative_to(out).as_posix(): file_sha256(p) for p in (folder/'certification.jsonl.gz', log_path)}
++    result['files'] = files
++    store.write_result('flights', key, result, dependency)
++    save(folder/'summary.json', result)
++    return dict(case=c, method=specification['id'], cached=False, engineering_exception=error, result=result)
++
++
++def run(old, out, workers, stage):
++    manifest, selected, states = make_identity(old, workers)
++    smoke_result = read(out/'engineering/latest_smoke.json')
++    if (not smoke_result['passed'] or smoke_result.get('source_sha256') != manifest['source']['sha256']
++            or smoke_result.get('protocol_sha256') != file_sha256(PROTOCOL)):
++        raise IdentityMismatch('The passing certified smoke does not match this source/protocol')
++    out.mkdir(parents=True, exist_ok=True)
++    freeze_identity(out/'identity.json', manifest)
++    store = PlanStore(out/'store', manifest, plan_count=12)
++    _write_once(out/'selected_cases.json', selected)
++    with execution_lock(out):
++        chosen = methods()[:8] if stage == 'plans' else methods()[8:]
++        jobs = [dict(out=str(out), case=c['case'], stratum=c['stratum'], spec=m,
++                     snapshot_hash=states[c['case']]['snapshot_hash'], checkpoint=states[c['case']]['checkpoint'])
++                for c in selected for m in chosen]
++        tick, start = time.perf_counter(), now()
++        save(out/f'{stage}_state.json', dict(status='RUNNING', expected=len(jobs), completed=0,
++                                           start=start, pid=os.getpid(), identity=manifest['id']))
++        completed = []
++        failure = None
++        # Submit only a bounded live window; stop scheduling after an engineering
++        # exception. Scientific refusal/constraint failures remain valid results.
++        with ProcessPoolExecutor(max_workers=workers) as pool:
++            iterator = iter(jobs)
++            active = {pool.submit(_flight_job, job): job for job in [next(iterator) for _ in range(min(workers, len(jobs)))]}
++            while active:
++                future = next(as_completed(active))
++                job = active.pop(future)
++                try:
++                    value = future.result()
++                    completed.append(dict(case=value['case'], method=value['method'], cached=value['cached'],
++                                          hit=value['result']['hit'], reason=value['result']['failure_category'],
++                                          wall_s=value['result']['wall_s']))
++                    if value.get('engineering_exception'):
++                        failure = value['engineering_exception']
++                    print(json.dumps(completed[-1], ensure_ascii=False), flush=True)
++                except Exception as exc:
++                    failure = dict(type=type(exc).__name__, message=str(exc), traceback=traceback.format_exc())
++                save(out/f'{stage}_state.json', dict(status='DRAINING_AFTER_ERROR' if failure else 'RUNNING',
++                    expected=len(jobs), completed=len(completed), records=completed, failure=failure,
++                    start=start, elapsed_s=time.perf_counter()-tick, pid=os.getpid(), identity=manifest['id']))
++                if failure is None:
++                    following = next(iterator, None)
++                    if following is not None:
++                        active[pool.submit(_flight_job, following)] = following
++        state = dict(status='FAILED' if failure else 'COMPLETED', expected=len(jobs), completed=len(completed),
++                     records=completed, failure=failure, start=start, end=now(),
++                     elapsed_s=time.perf_counter()-tick, identity=manifest['id'])
++        _write_once(out/'stage_attempts'/f'{stage}_{uuid.uuid4().hex}.json', state)
++        save(out/f'{stage}_state.json', state)
++        if failure:
++            raise RuntimeError(json.dumps(failure, ensure_ascii=False))
++    return state
++
++
++def smoke(old, out):
++    _, selected, states, _ = old_inputs(old)
++    cp = states[selected[0]['case']]['checkpoint']
++    destination = out/'engineering'/uuid.uuid4().hex[:10]
++    destination.mkdir(parents=True)
++    a = restore_flight(cp)
++    fly_plan(a, 4, until=12.)
++    b = restore_flight(cp, destination/'base12s.jsonl.gz')
++    fly_plan(b, 4, until=12.)
++    equal = np.array_equal(a.x, b.x) and content_hash(a.chain_state) == content_hash(b.chain_state)
++    close_evidence(b)
++    tests = [dict(name='observational_12s_equality', passed=bool(equal), t=a.t)]
++    # The predictor must be invariant to unobserved future truth. A current
++    # density measurement is permitted; anything beyond that point is not.
++    import dataclasses
++    from .joint_plan import nominal_prediction
++    env = restore_flight(cp)
++    u = np.array([env.cl_t]*4+[0., 0., .4, .8])
++    pred0 = nominal_prediction(env, u)
++    density = env.k_rho()
++    x_range = env.x[3]
++    env.field = lambda s: density if s == x_range else density*9.
++    env.sc = dataclasses.replace(env.sc, k_lift=9., k_drag=9.)
++    pred1 = nominal_prediction(env, u)
++    tests.append(dict(name='no_future_truth_leak', passed=pred0['endpoint'] == pred1['endpoint']
++                      and pred0['t_end'] == pred1['t_end']))
++    w0a = nominal_prediction(env, u, w0=True)
++    u[4:] = 1.
++    w0b = nominal_prediction(env, u, w0=True)
++    tests.append(dict(name='no_brake_ablation_only_ignores_future_w',
++                      passed=w0a['endpoint'] == w0b['endpoint']))
++    for spec in (methods()[0], methods()[8], methods()[9], methods()[10], methods()[11]):
++        env = restore_flight(cp, destination/(spec['id']+'_12s.jsonl.gz'))
++        ctl = JointController(spec, env)
++        tick = time.perf_counter()
++        action = ctl.action(env)
++        env.step(action)
++        passed = bool(env.t == 12. and not env.failed)
++        tests.append(dict(name=spec['id'], passed=passed, time_s=time.perf_counter()-tick,
++                          action=action, controller=ctl.summary(), result=flight_result(env)))
++        close_evidence(env)
++        print(json.dumps(dict(name=spec['id'], passed=passed, elapsed_s=tests[-1]['time_s'])), flush=True)
++    result = dict(time=now(), tests=tests, passed=all(r['passed'] for r in tests),
++                  source_sha256=source_identity(ROOT)['sha256'], protocol_sha256=file_sha256(PROTOCOL))
++    save(destination/'smoke.json', result)
++    save(out/'engineering/latest_smoke.json', result)
++    if not result['passed']:
++        raise RuntimeError('V4Q certified smoke failed; retain evidence and repair before formal run')
++    return result
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('stage', choices=['audit', 'smoke', 'plans', 'pc', 'report'])
++    p.add_argument('--old', type=Path, default=DEFAULT_OLD)
++    p.add_argument('--out', type=Path, default=DEFAULT_OUT)
++    p.add_argument('--workers', type=int, default=5)
++    a = p.parse_args()
++    if a.stage == 'audit':
++        result = audit(a.old, a.out/'audit')
++        print(json.dumps({k: result[k] for k in ['feasibility', 'unique_closed_loop_flights', 'brake_choice_counts']}))
++    elif a.stage == 'smoke':
++        smoke(a.old, a.out)
++    elif a.stage == 'report':
++        from .joint_report import report
++        report(a.old, a.out)
++    else:
++        if not read(a.out/'engineering/latest_smoke.json')['passed']:
++            raise RuntimeError('Certified smoke must pass before formal flights')
++        run(a.old, a.out, a.workers, a.stage)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/src/target_rl/joint_plan.py b/src/target_rl/joint_plan.py
+new file mode 100644
+index 0000000..6a5d654
+--- /dev/null
++++ b/src/target_rl/joint_plan.py
+@@ -0,0 +1,261 @@
++"""V4Q diagnostic controllers; the certified execution chain is not modified.
++
++All controller outputs are ordinary action indices for RecordedChainFlight.step.
++Only the existing nominal fast model is used inside optimization. No learned
++selector, future disturbance, or truth rollout is used to choose an action.
++"""
++from __future__ import annotations
++
++from copy import deepcopy
++import time
++
++import numpy as np
++from scipy.optimize import minimize
++
++from . import baselines as B, config, flight as F, policy
++
++
++PHASES = (300., 600., 900.)
++CYCLE = 48.
++MARGIN = .005
++
++
++def methods():
++    rows = []
++    for name, tb, iw, scale in (
++        ('Q01', 800, 1, 1), ('Q02', 800, 2, 1), ('Q03', 800, 3, 1),
++        ('Q04', 800, 4, 1), ('Q05', 600, 2, 1), ('Q06', 600, 4, 1),
++        ('Q07', 800, 3, .5), ('Q08', 800, 3, 2),
++    ):
++        rows.append(dict(id=name, kind='pfb', aim_D_km=5., t_brake=tb,
++                         v_brake=0., i_w_brake=iw, d1=4.*scale, d2=15.*scale))
++    rows.extend([
++        dict(id='Q09', kind='numerical', phases=list(PHASES), maxfev=150),
++        dict(id='Q10', kind='joint_pc', phases=list(PHASES), predict_w0=True),
++        dict(id='Q11', kind='joint_pc', phases=list(PHASES), predict_w0=False),
++        dict(id='Q12', kind='legacy_pc', phases=[400., 800.]),
++    ])
++    return rows
++
++
++def phase(t, phases=PHASES):
++    return int(np.searchsorted(phases, t+1e-9, side='right'))
++
++
++def nearest_index(values, value):
++    """Deterministic nearest action; mathematical ties choose the lower index."""
++    distance = np.abs(np.asarray(values, float)-float(value))
++    return int(np.flatnonzero(distance <= distance.min()+1e-12)[0])
++
++
++def action_to_target(env, cl_target, requested_w):
++    ic = nearest_index(env.w['cl_levels'], float(cl_target)-env.cl_t)
++    iw = nearest_index(env.w['w_levels'], requested_w)
++    return F.encode(ic, iw, True)
++
++
++def planned_target(env, u, phases, kind='cl'):
++    k = phase(env.t, phases)
++    n = len(phases)+1
++    if kind == 'cl':
++        cl = float(u[k])
++    else:
++        p = env.w['prot']
++        # ChainFlight.desired_cl applies -kg*gamma itself. Return the target
++        # before that feedback, avoiding an accidental double subtraction.
++        cl = F.law_cl(env.w['model'], env.x, env.q(), u[k], env.w['qmax'],
++                      p['kp'], p['kg']) + env.kg*env.x[2]
++    return cl, float(u[n+k])
++
++
++def nominal_prediction(env, u, phases=PHASES, kind='cl', w0=False, horizon=None):
++    """Nominal prediction only: current measured rho and estimated kL/kD.
++
++    Nominal morphing remains instantaneous/continuous as in the inherited
++    model; actual execution uses the untouched certified eight-second morph.
++    CL requests obey the original twelve-second incremental action interface.
++    """
++    tick = time.perf_counter()
++    p = env._nominal_copy()
++    p.cl_t = float(env.cl_t)
++    end = env.w['T'] if horizon is None else min(env.t+horizon, env.w['T'])
++    held = dict(next=env.t, target=p.cl_t)
++
++    def command(q):
++        desired, wl = planned_target(q, u, phases, kind)
++        if q.t >= held['next']-1e-9:
++            ic = nearest_index(q.w['cl_levels'], desired-held['target'])
++            held['target'] = float(np.clip(held['target']+q.w['cl_levels'][ic], *q.w['cl_clip']))
++            held['next'] = q.t+q.w['decision']
++        return held['target']-q.kg*q.x[2], (0. if w0 else wl)
++
++    error = None
++    try:
++        F.TargetFlight.advance(p, end-p.t, command)
++    except (ValueError, FloatingPointError, OverflowError, ZeroDivisionError) as exc:
++        error = dict(type=type(exc).__name__, message=str(exc))
++    endpoint = [float(p.range_km()), float(p.x[1])]
++    complete = bool(error is None and not p.failed and p.t >= end-1e-6 and np.isfinite(endpoint).all())
++    return dict(endpoint=endpoint, t_end=float(p.t), complete=complete,
++                feasible=bool(complete and p.min_margin >= MARGIN),
++                min_margin=float(p.min_margin), reason=p.reason, error=error,
++                wall_s=time.perf_counter()-tick, w0=bool(w0), horizon=float(end-env.t))
++
++
++class JointController:
++    def __init__(self, specification, env, emit=None):
++        self.spec = deepcopy(specification)
++        self.emit = emit or (lambda row: None)
++        self.next_cycle = 0.
++        self.n_predictions = 0
++        self.prediction_wall_s = 0.
++        self.optimization_wall_s = 0.
++        self.cycles = 0
++        self.phases = tuple(self.spec.get('phases', PHASES))
++        self.kind = self.spec['kind']
++        self.u = np.array([env.cl_t]*4+[0.]*4, float)
++        self.legacy = None
++        self.optimization_stop = None
++        self.candidate_log = []
++        if self.kind == 'legacy_pc':
++            self.legacy = B.PredictorCorrector('pc_strong')
++            self.u = self.legacy.u.copy()
++            # Only its prediction adapter changes: the old optimizer, bounds,
++            # differences, cost scales and iteration counts are retained.
++            self.legacy._predict = self._legacy_prediction
++
++    def _predict(self, env, u, w0=None, horizon=None, tag='trial'):
++        w0 = self.spec.get('predict_w0', False) if w0 is None else w0
++        row = nominal_prediction(env, u, self.phases,
++                                 'r' if self.kind == 'legacy_pc' else 'cl', w0, horizon)
++        self.n_predictions += 1
++        self.prediction_wall_s += row['wall_s']
++        self.emit(dict(kind='nominal_prediction', method=self.spec['id'], t=float(env.t),
++                       parameters=np.asarray(u).tolist(), purpose=tag, **row))
++        return row
++
++    def _legacy_prediction(self, env, u):
++        self.legacy.n_predictions += 1
++        row = self._predict(env, u)
++        return np.asarray(row['endpoint']), row['feasible']
++
++    @staticmethod
++    def _score(row, env):
++        if not row['complete']:
++            return float('inf')
++        e = (np.asarray(row['endpoint'])-[env.target.range_km, env.target.speed_mps])/[5., 25.]
++        return float(e@e)
++
++    def _joint_correct(self, env):
++        n = len(self.phases)+1
++        lo = np.array([env.w['cl_clip'][0]]*n+[0.]*n)
++        hi = np.array([env.w['cl_clip'][1]]*n+[1.]*n)
++        k = phase(env.t, self.phases)
++        free = list(range(k, n))+list(range(n+k, 2*n))
++        u = np.clip(self.u.copy(), lo, hi)
++        iterations = 4 if env.t == 0 else 1
++        stop = 'iteration_budget'
++        for it in range(iterations):
++            base = self._predict(env, u, tag=f'gn_{it}_base')
++            if not base['complete']:
++                stop = 'incomplete_base_prediction_retained'
++                break
++            e = (np.asarray(base['endpoint'])-[env.target.range_km, env.target.speed_mps])/[5., 25.]
++            J = np.zeros((2, len(free)))
++            jac_ok = True
++            for c, j in enumerate(free):
++                d = .0025 if j < n else .2
++                uu = u.copy()
++                uu[j] = u[j]+d if u[j]+d <= hi[j] else u[j]-d
++                trial = self._predict(env, uu, tag=f'gn_{it}_diff_{j}')
++                if not trial['complete']:
++                    jac_ok = False
++                    continue
++                J[:, c] = (np.asarray(trial['endpoint'])-base['endpoint'])/[5., 25.]/(uu[j]-u[j])
++            if not jac_ok or not np.isfinite(J).all():
++                stop = 'invalid_finite_difference_retained'
++                break
++            delta = np.linalg.lstsq(J, -e, rcond=None)[0]
++            limit = np.array([.01 if j < n else .3 for j in free])
++            delta = np.clip(delta, -limit, limit)
++            accepted = False
++            for frac in (1., .5, .25):
++                un = u.copy()
++                un[free] = np.clip(u[free]+frac*delta, lo[free], hi[free])
++                new = self._predict(env, un, tag=f'gn_{it}_line_{frac}')
++                if new['feasible'] and (not base['feasible'] or self._score(new, env) <= self._score(base, env)+1e-12):
++                    u, accepted = un, True
++                    break
++            self.emit(dict(kind='correction', t=env.t, iteration=it, accepted=accepted,
++                           parameters=u.tolist(), scaled_error=e.tolist()))
++            if not accepted:
++                stop = 'no_feasible_nonworsening_step'
++                break
++        self.u, self.optimization_stop = u, stop
++
++    def _numerical(self, env):
++        n = len(self.phases)+1
++        bounds = [tuple(env.w['cl_clip'])]*n+[(0., 1.)]*n
++        best = dict(score=float('inf'), u=self.u.copy())
++        def objective(u):
++            row = self._predict(env, u, tag='nelder_mead')
++            score = self._score(row, env)
++            if row['feasible'] and score < best['score']:
++                best.update(score=score, u=np.asarray(u).copy())
++            return score if row['feasible'] else 1e9+(env.w['T']-row['t_end'])*1e3
++        simplex = np.tile(self.u, (2*n+1, 1))
++        for j in range(2*n):
++            simplex[j+1, j] = np.clip(simplex[j+1, j]+(.005 if j < n else .2), *bounds[j])
++        result = minimize(objective, self.u, method='Nelder-Mead', bounds=bounds,
++                          options=dict(maxfev=self.spec['maxfev'], initial_simplex=simplex,
++                                       xatol=1e-5, fatol=1e-5))
++        self.u = best['u']
++        self.optimization_stop = dict(message=str(result.message), nfev=int(result.nfev),
++                                      status=int(result.status), success=bool(result.success),
++                                      found_feasible=bool(np.isfinite(best['score'])))
++
++    def prepare(self, env):
++        if self.kind == 'pfb' or env.t < self.next_cycle-1e-9:
++            return
++        tick = time.perf_counter()
++        if self.kind == 'legacy_pc':
++            self.legacy.correct(env, self.legacy.pc['newton_first'] if env.t == 0 else self.legacy.pc['newton'])
++            self.u = self.legacy.u.copy()
++            self.optimization_stop = 'legacy_iteration_budget'
++        elif self.kind == 'numerical':
++            self._numerical(env)
++        else:
++            self._joint_correct(env)
++        self.cycles += 1
++        self.next_cycle = float('inf') if self.kind == 'numerical' else env.t+CYCLE
++        self.optimization_wall_s += time.perf_counter()-tick
++        self.emit(dict(kind='selected_plan', method=self.spec['id'], t=env.t,
++                       parameters=self.u.tolist(), phases=self.phases,
++                       next_replan=self.next_cycle, stop=self.optimization_stop))
++
++    def action(self, env):
++        self.prepare(env)
++        if self.kind == 'pfb':
++            stage = dict(config.load()['start_rule'], **self.spec)
++            stage.update(kind='pfb', morph=True)
++            return policy.initial_action(stage, env.features(extra=True))
++        cl, wl = planned_target(env, self.u, self.phases, 'r' if self.kind == 'legacy_pc' else 'cl')
++        return action_to_target(env, cl, wl)
++
++    def short_predictions(self, env):
++        """Paired same-state calibration over the next *fixed* 48-s window.
++
++        Receding-horizon controllers are not recalibrated mid-window. Rule-based
++        methods do not have a fixed scheduled plan and are omitted here.
++        """
++        if self.kind == 'pfb':
++            return None
++        self.prepare(env)
++        return dict(t=env.t, t_target=min(env.t+CYCLE, env.w['T']),
++                    plan=self._predict(env, self.u, w0=False, horizon=CYCLE, tag='calibration_plan'),
++                    no_brake=self._predict(env, self.u, w0=True, horizon=CYCLE, tag='calibration_no_brake'))
++
++    def summary(self):
++        return dict(nominal_predictions=self.n_predictions, nominal_prediction_wall_s=self.prediction_wall_s,
++                    optimization_wall_s=self.optimization_wall_s, optimization_cycles=self.cycles,
++                    final_parameters=self.u.tolist(), optimization_stop=self.optimization_stop)
+diff --git a/src/target_rl/joint_report.py b/src/target_rl/joint_report.py
+new file mode 100644
+index 0000000..c38617a
+--- /dev/null
++++ b/src/target_rl/joint_report.py
+@@ -0,0 +1,198 @@
++"""Descriptive V4Q development-set analysis; no network/causal success claim."""
++from __future__ import annotations
++
++from collections import Counter
++import csv
++import json
++from pathlib import Path
++
++import numpy as np
++
++from .joint_plan import methods
++from .plan_identity import PlanStore, content_hash, file_sha256
++
++
++def _write_csv(path, rows):
++    if not rows:
++        return
++    with path.open('w', newline='', encoding='utf-8-sig') as f:
++        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
++
++
++def _ci(x):
++    x = np.asarray(x, float)
++    if not len(x):
++        return [None, None]
++    rng = np.random.default_rng(1729)
++    means = x[rng.integers(0, len(x), size=(10000, len(x)))].mean(axis=1)
++    return np.quantile(means, [.025, .975]).tolist()
++
++
++def report(old, out):
++    from .joint_experiment import read, save
++    out, old = Path(out), Path(old)
++    dst = out/'report'; dst.mkdir(parents=True, exist_ok=True)
++    manifest = read(out/'identity.json')
++    selected = read(out/'selected_cases.json')
++    ids = [c['case'] for c in selected]
++    strata = {c['case']: c['stratum'] for c in selected}
++    store = PlanStore(out/'store', manifest, plan_count=12)
++    records = []
++    missing = []
++    for c in ids:
++        for m in methods():
++            key = dict(case=c, method=m['id'])
++            path = out/'store/results/flights'/(content_hash(key)+'.json')
++            if not path.exists():
++                missing.append(key); continue
++            envelope = read(path)
++            row = store.read_result('flights', key, envelope['dependency_identity'])
++            for rel, expected in row['files'].items():
++                if file_sha256(out/rel) != expected:
++                    raise RuntimeError('Evidence digest mismatch: '+rel)
++            records.append(row)
++    oldrows = [json.loads(s) for s in (old/'plan_labels.jsonl').open(encoding='utf-8')]
++    oldrows = [r for r in oldrows if r['t'] == 0]
++    best = max(range(16), key=lambda p: (np.mean([r['G'] for r in oldrows if r['plan'] == p]), -p))
++    reused = [dict(r, method=f"OLD_{r['plan']:02d}", stratum=strata[r['case']]) for r in oldrows if r['case'] in ids]
++    fields = ['case', 'stratum', 'method', 'hit', 'G', 'range_km', 'V_end', 'dD_km', 'dV_mps',
++              't_end', 'failure_category', 'physical_violation', 'total_failure', 'n_switches', 'wall_s']
++    flat = [{k: r.get(k) for k in fields} | dict(
++        oracle_attempts=r['evidence_stats']['oracle_attempts'], oracle_accepted=r['evidence_stats']['oracle_accepted'],
++        nominal_predictions=r.get('controller', {}).get('nominal_predictions'),
++        nominal_prediction_wall_s=r.get('controller', {}).get('nominal_prediction_wall_s')) for r in records+reused]
++    _write_csv(dst/'all_flights.csv', flat)
++    table = []
++    for name in ['OLD_04', f'OLD_{best:02d}']+[m['id'] for m in methods()]:
++        if any(r['method'] == name and r['stratum'] == 'all' for r in table):
++            continue
++        for stratum in ['all', 'M', 'F']:
++            rr = [r for r in records+reused if r['method'] == name and (stratum == 'all' or r['stratum'] == stratum)]
++            if not rr:
++                continue
++            # Never exclude failed flights from the principal performance table.
++            table.append(dict(method=name, stratum=stratum, n=len(rr), hits=sum(r['hit'] for r in rr),
++                hit_rate=float(np.mean([r['hit'] for r in rr])), mean_G=float(np.mean([r['G'] for r in rr if r['G'] is not None])),
++                mean_abs_dD_km=float(np.mean([abs(r['dD_km']) for r in rr])),
++                mean_abs_dV_mps=float(np.mean([abs(r['dV_mps']) for r in rr])),
++                physical_violations=sum(r['physical_violation'] for r in rr),
++                other_failures=sum(r['total_failure'] and not r['physical_violation'] for r in rr),
++                mean_switches=float(np.mean([r['n_switches'] for r in rr])),
++                mean_wall_s=float(np.mean([r['wall_s'] for r in rr]))))
++    _write_csv(dst/'method_comparison.csv', table)
++    by = {(r['case'], r['method']): r for r in records+reused}
++    pairs = []
++    for a, b in [('Q11', 'OLD_04'), ('Q11', f'OLD_{best:02d}'), ('Q11', 'Q12'), ('Q11', 'Q10'),
++                 ('Q05', 'Q02'), ('Q06', 'Q04'), ('Q07', 'Q03'), ('Q08', 'Q03')]:
++        paired = [(by[c, a], by[c, b]) for c in ids if (c, a) in by and (c, b) in by]
++        if not paired:
++            continue
++        for metric in ['G', 'hit', 'dD_km', 'dV_mps']:
++            values = [float(x[metric])-float(y[metric]) if metric in ['G', 'hit'] else abs(x[metric])-abs(y[metric])
++                      for x, y in paired if x.get(metric) is not None and y.get(metric) is not None]
++            ci = _ci(values)
++            pairs.append(dict(method=a, reference=b, metric=metric, n=len(values),
++                              mean_difference=float(np.mean(values)), ci95_low=ci[0], ci95_high=ci[1]))
++    _write_csv(dst/'paired_comparisons.csv', pairs)
++    coverage = []
++    for stratum in ['all', 'M', 'F']:
++        cc = [c for c in ids if stratum == 'all' or strata[c] == stratum]
++        oldhits = {c for c in cc if any(r['case'] == c and r['hit'] for r in reused)}
++        fixedhits = {c for c in cc if any(r['case'] == c and r['method'] in [m['id'] for m in methods()[:8]] and r['hit'] for r in records)}
++        allhits = {c for c in cc if any(r['case'] == c and r['hit'] for r in records)}
++        coverage.append(dict(stratum=stratum, n=len(cc), old_16_joint=len(oldhits),
++            new_8_rules_joint=len(fixedhits), old_plus_8_rules_joint=len(oldhits|fixedhits),
++            old_plus_all_12_joint=len(oldhits|allhits), newly_solved_by_rules=sorted(fixedhits-oldhits),
++            newly_solved_by_any=sorted(allhits-oldhits)))
++    save(dst/'coverage.json', coverage)
++    calibration = []
++    for r in records:
++        for row in r.get('calibration', []):
++            for mode in ['plan', 'no_brake']:
++                p, actual = row[mode], row['actual']
++                usable = p['complete'] and actual['completed']
++                calibration.append(dict(case=r['case'], method=r['method'], t=row['t'], mode=mode,
++                    predicted_complete=p['complete'], actual_complete=actual['completed'], usable=usable,
++                    error_D_km=p['endpoint'][0]-actual['range_km'] if usable else None,
++                    error_V_mps=p['endpoint'][1]-actual['V_mps'] if usable else None))
++    _write_csv(dst/'prediction_calibration_48s.csv', calibration)
++    failures = [r for r in flat if r['method'].startswith('Q') and r['total_failure']]
++    _write_csv(dst/'failures.csv', failures)
++    statuses = {s: read(out/f'{s}_state.json') for s in ['plans', 'pc'] if (out/f'{s}_state.json').exists()}
++    summary = dict(identity=manifest['id'], commit=manifest['source']['commit'], expected=240,
++                   completed=len(records), missing=missing, best_old_fixed_plan=best,
++                   physical_violations=sum(r['physical_violation'] for r in records),
++                   failure_counts=dict(Counter(r['failure_category'] for r in records)),
++                   coverage=coverage, stages=statuses, no_network_training=True,
++                   independence='development training cases only; not a new independent test')
++    save(dst/'verdict.json', summary)
++    lines = ['# V4Q-1—V4Q-3 联合控制开发实验', '',
++             f"源码提交：`{manifest['source']['commit']}`；实验身份：`{manifest['id']}`。", '',
++             f'新增完整任务记录 {len(records)}/240；缺失 {len(missing)}。记录完成与任务成功分别统计。',
++             '本轮没有训练网络，也没有运行多轮强化学习。所有新飞行使用原认证执行链。', '',
++             '## 旧证据核查', '',
++             'V4P 32个训练场景：航程单独可达30/32，末速单独可达30/32，联合15/32；M层联合2/16。',
++             '旧终点预测维持当前CL并假定后续w=0，不能区分候选制动计划。详细核查见 ../audit/。', '',
++             '## 完整任务对比', '',
++             '下表均为20个开发场景；旧固定计划在原全部32个训练场景上选定，编号 '+str(best)+'。', '',
++             '|方法|完成|命中|平均回报|平均绝对航程误差 km|平均绝对末速误差 m/s|真实越限|其他失败|平均耗时 s|',
++             '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
++    for r in table:
++        if r['stratum'] == 'all':
++            lines.append(f"|{r['method']}|{r['n']}|{r['hits']}|{r['mean_G']:.6f}|{r['mean_abs_dD_km']:.3f}|{r['mean_abs_dV_mps']:.3f}|{r['physical_violations']}|{r['other_failures']}|{r['mean_wall_s']:.2f}|")
++    lines += ['', '## 计划空间与可部署方法分开判断', '']
++    for c in coverage:
++        lines.append(f"- {c['stratum']}：旧16计划事后联合可完成 {c['old_16_joint']}/{c['n']}；加入8条新规则后 {c['old_plus_8_rules_joint']}/{c['n']}；加入全部12方法后 {c['old_plus_all_12_joint']}/{c['n']}。")
++    lines += ['', '上述集合并集需要事后知道每个场景结果，不是一个部署策略的命中率。各方法的实际表现见上表。',
++              '', '## 预测与执行', '',
++              'Q10/Q11为同预算预测模式消融；Q12是独立经典对照。内部预测使用当前测量和估计，保持连续瞬时变构近似；实际执行仍有8 s变构、动作锁定、离散构型选择和认证。',
++              'prediction_calibration_48s.csv 给出相同状态、相同计划在下一48 s窗口的配对误差；未完成窗口单列，不能删掉再称为全样本准确率。',
++              '完整终点还受随后重规划影响，不将末端预报偏差解释为冻结计划误差。', '',
++              '## 安全、失败与耗时', '',
++              f"失败分类：{summary['failure_counts']}。真实物理越限：{summary['physical_violations']}。"]
++    for s, st in statuses.items():
++        lines.append(f"- {s}：{st['status']}，记录{st['completed']}/{st['expected']}，墙钟{st['elapsed_s']:.2f} s。")
++    lines += ['', '## 结论边界', '',
++              '本次只回答计划控制空间与经典预测—校正的开发结果。20个训练场景的配对区间见 paired_comparisons.csv，不是独立泛化证明。',
++              '当前尚未实施新计划的留出可学性检查，因此不能据本轮声称神经网络超过经典方法，或已经具备正式计划级强化学习的实证依据。',
++              '', '## 原始证据', '',
++              '所有尝试在 ../attempts/；逐个任务的完整控制器候选、预测失败、认证/真实积分/OCP记录保留。../store/results/flights/ 为身份绑定结果。',
++              '每个结果含对应压缩原始日志的SHA-256；本报告生成前逐文件验证。全部失败保留。']
++    (dst/'V4Q_REPORT_ZH.md').write_text('\n'.join(lines)+'\n', encoding='utf-8')
++    _plots(dst, table, records, reused, ids, calibration)
++    hashes = {p.relative_to(out).as_posix(): file_sha256(p) for p in out.rglob('*')
++              if p.is_file() and p.name != 'SHA256SUMS' and p.suffix != '.lock'}
++    (out/'SHA256SUMS').write_text(''.join(f'{h}  {p}\n' for p, h in sorted(hashes.items())), encoding='utf-8')
++    print(json.dumps({k: summary[k] for k in ['completed', 'physical_violations', 'failure_counts', 'coverage']}, ensure_ascii=False))
++
++
++def _plots(dst, table, records, reused, ids, calibration):
++    import matplotlib
++    matplotlib.use('Agg')
++    import matplotlib.pyplot as plt
++    plt.rcParams.update({'font.family': ['Microsoft YaHei', 'DejaVu Sans'], 'axes.unicode_minus': False,
++                         'font.size': 10, 'axes.spines.top': False, 'axes.spines.right': False,
++                         'savefig.dpi': 220})
++    rows = [r for r in table if r['stratum'] == 'all']
++    fig, ax = plt.subplots(figsize=(10, 3.5))
++    ax.bar([r['method'] for r in rows], [100*r['hit_rate'] for r in rows], color='#21618C')
++    ax.set(ylabel='任务成功率 / %', ylim=(0, 100), xlabel='控制方法')
++    ax.grid(axis='y', alpha=.2); fig.tight_layout(); fig.savefig(dst/'success_rates.png'); plt.close(fig)
++    fig, ax = plt.subplots(figsize=(7, 4.5))
++    colors = {'OLD_04': '#777777', 'Q09': '#8C6BB1', 'Q10': '#D79A42', 'Q11': '#168B8C', 'Q12': '#21618C'}
++    for name, color in colors.items():
++        rr = [r for r in records+reused if r['method'] == name]
++        ax.scatter([r['dD_km'] for r in rr], [r['dV_mps'] for r in rr], s=22, alpha=.8, label=name, color=color)
++    from matplotlib.patches import Rectangle
++    ax.add_patch(Rectangle((-5, -25), 10, 50, facecolor='#168B8C', alpha=.12, edgecolor='none'))
++    ax.axvline(0, lw=.6, color='#999999'); ax.axhline(0, lw=.6, color='#999999')
++    ax.set(xlabel='终点航程误差 / km', ylabel='终点速度误差 / (m/s)'); ax.legend(ncol=3, frameon=False)
++    fig.tight_layout(); fig.savefig(dst/'joint_terminal_errors.png'); plt.close(fig)
++    if calibration:
++        paired = [r for r in calibration if r['usable']]
++        fig, axes = plt.subplots(1, 2, figsize=(8, 3.5))
++        for ax, key, label in zip(axes, ['error_D_km', 'error_V_mps'], ['航程预测误差 / km', '速度预测误差 / (m/s)']):
++            vals = [np.abs([r[key] for r in paired if r['mode'] == mode]) for mode in ['no_brake', 'plan']]
++            ax.boxplot(vals, tick_labels=['无后续制动', '计划相关'], showfliers=False)
++            ax.set_ylabel(label)
++        fig.tight_layout(); fig.savefig(dst/'prediction_error_48s.png'); plt.close(fig)
+diff --git a/tests/test_joint_plan.py b/tests/test_joint_plan.py
+new file mode 100644
+index 0000000..168f18c
+--- /dev/null
++++ b/tests/test_joint_plan.py
+@@ -0,0 +1,112 @@
++"""Scientific interface, fair-case selection, search, and cache regression tests."""
++import copy
++from pathlib import Path
++import sys
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
++from target_rl import joint_plan as J
++from target_rl.joint_experiment import select_cases
++
++
++def test_twelve_methods_and_paired_interventions():
++    ms = J.methods()
++    assert len(ms) == len({r['id'] for r in ms}) == 12
++    assert [r['i_w_brake'] for r in ms[:4]] == [1, 2, 3, 4]
++    for a, b in [(4, 1), (5, 3)]:
++        aa, bb = dict(ms[a]), dict(ms[b])
++        for d in (aa, bb):
++            d.pop('id'); d.pop('t_brake')
++        assert aa == bb
++    aa, bb = dict(ms[9]), dict(ms[10])
++    for d in (aa, bb):
++        d.pop('id'); d.pop('predict_w0')
++    assert aa == bb
++
++
++def test_case_selection_does_not_use_results_or_future_disturbance():
++    rows = [dict(scenario=dict(seed=1100+i), target=dict(range_km=2000+i*7, speed_mps=1100+i*3)) for i in range(32)]
++    a = [r['case'] for r in select_cases(rows)]
++    assert len(a) == 20 and set(range(1, 32, 2)).issubset(a)
++    for row in rows:
++        row.update(hit=True, G=9)
++        row['scenario'].update(k_lift=9., k_drag=8.)
++    assert [r['case'] for r in select_cases(rows)] == a
++
++
++@pytest.mark.parametrize('time,expected', [(0, 0), (299.9, 0), (300, 1), (600, 2), (900, 3)])
++def test_phase_boundaries(time, expected):
++    assert J.phase(time) == expected
++
++
++def test_action_projection_preserves_increment_and_discrete_morph(monkeypatch):
++    monkeypatch.setattr(J.F, 'encode', lambda i, j, m: 6*i+j)
++    env = SimpleNamespace(w=dict(cl_levels=[-.005, -.0025, 0, .0025, .005],
++                                w_levels=[0, .2, .4, .6, .8, 1]), cl_t=.03)
++    assert J.action_to_target(env, .12, .51) == 4*6+3
++    assert J.action_to_target(env, -.01, .3) == 1
++    assert J.action_to_target(env, .03, 0) == 12
++
++
++def test_nominal_failure_is_not_a_feasible_endpoint(monkeypatch):
++    p = SimpleNamespace(w=dict(T=1200), failed=False, t=0., x=[40000., 2400., 0., 0.],
++                        min_margin=1, reason=None, range_km=lambda: 0.)
++    env = SimpleNamespace(w=dict(T=1200), t=0., cl_t=.03, _nominal_copy=lambda: p)
++    def fail(*a):
++        raise FloatingPointError('diagnostic example')
++    monkeypatch.setattr(J.F.TargetFlight, 'advance', fail)
++    r = J.nominal_prediction(env, np.array([.03]*4+[0.]*4))
++    assert not r['complete'] and not r['feasible']
++    assert r['error']['type'] == 'FloatingPointError'
++
++
++def test_joint_corrector_cannot_accept_an_incomplete_low_error(monkeypatch):
++    env = SimpleNamespace(cl_t=.03, t=0., target=SimpleNamespace(range_km=2100., speed_mps=1100.),
++                          w=dict(cl_clip=[-.01, .12]))
++    controller = J.JointController(J.methods()[10], env)
++    before = controller.u.copy()
++    controller._predict = lambda *a, **kw: dict(endpoint=[2100., 1100.], complete=False, feasible=False)
++    controller.prepare(env)
++    assert np.array_equal(controller.u, before)
++    assert controller.optimization_stop == 'incomplete_base_prediction_retained'
++
++
++def test_nominal_search_budget_is_explicit():
++    assert J.methods()[8]['maxfev'] == 150
++    assert J.CYCLE == 48 and J.PHASES == (300., 600., 900.)
++
++
++def test_r_law_does_not_subtract_gamma_twice(monkeypatch):
++    env = SimpleNamespace(t=0., x=[1, 2, .01, 0], kg=1.,
++                          w=dict(prot=dict(kp=2., kg=1.), model=None, qmax=80000.), q=lambda: 50000.)
++    monkeypatch.setattr(J.F, 'law_cl', lambda *args: .02)
++    cl, wl = J.planned_target(env, [.8]*3+[.2]*3, (400., 800.), 'r')
++    assert cl == pytest.approx(.03) and wl == .2
++
++
++def test_search_updates_only_current_and_future_phases():
++    env = SimpleNamespace(cl_t=.03, t=600., target=SimpleNamespace(range_km=2100., speed_mps=1100.),
++                          w=dict(cl_clip=[-.01, .12]))
++    controller = J.JointController(J.methods()[10], env)
++    start = controller.u.copy()
++    def fake(_, u, **kwargs):
++        return dict(endpoint=[2100.+100*u[2], 1100.+100*u[6]], complete=True, feasible=True)
++    controller._predict = fake
++    controller.prepare(env)
++    assert np.array_equal(controller.u[[0, 1, 4, 5]], start[[0, 1, 4, 5]])
++
++
++def test_predictor_uses_only_existing_nominal_copy(monkeypatch):
++    visited = []
++    p = SimpleNamespace(failed=False, t=0., x=[40000., 2400., 0., 0.],
++                        min_margin=1, reason=None, range_km=lambda: 0.)
++    env = SimpleNamespace(w=dict(T=1200), t=0., cl_t=.03,
++                          _nominal_copy=lambda: visited.append('nominal') or p)
++    def advance(q, duration, command):
++        q.t = duration
++    monkeypatch.setattr(J.F.TargetFlight, 'advance', advance)
++    row = J.nominal_prediction(env, np.array([.03]*4+[0.]*4), horizon=48)
++    assert visited == ['nominal'] and row['t_end'] == 48 and row['complete']

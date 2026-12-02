@@ -1,0 +1,106 @@
+{
+  "Q09": {
+    "stops": {
+      "Maximum number of function evaluations has been exceeded.": 20
+    },
+    "requested_w": {
+      "0.0": 1050,
+      "0.2": 499,
+      "0.6": 275,
+      "0.8": 25,
+      "0.4": 125
+    },
+    "hits": 0,
+    "mean_wall_s": 150.05189682500205,
+    "mean_forecast_wall_s": 6.061874309973791,
+    "mean_switches": 18.4
+  },
+  "Q10": {
+    "stops": {
+      "no_feasible_nonworsening_step": 19,
+      "incomplete_base_prediction_retained": 349,
+      "iteration_budget": 126,
+      "invalid_finite_difference_retained": 3
+    },
+    "requested_w": {
+      "0.0": 1980
+    },
+    "hits": 1,
+    "mean_wall_s": 144.47919560999435,
+    "mean_forecast_wall_s": 2.6286462550240683,
+    "mean_switches": 24.55
+  },
+  "Q11": {
+    "stops": {
+      "iteration_budget": 56,
+      "incomplete_base_prediction_retained": 349,
+      "invalid_finite_difference_retained": 47,
+      "no_feasible_nonworsening_step": 45
+    },
+    "requested_w": {
+      "0.0": 1943,
+      "0.2": 13,
+      "0.6": 8,
+      "0.8": 4,
+      "1.0": 12
+    },
+    "hits": 1,
+    "mean_wall_s": 148.51041944000173,
+    "mean_forecast_wall_s": 2.7228583300166065,
+    "mean_switches": 25.6
+  },
+  "Q12": {
+    "stops": {
+      "legacy_iteration_budget": 500
+    },
+    "requested_w": {
+      "0.2": 450,
+      "0.0": 542,
+      "0.6": 278,
+      "0.4": 372,
+      "0.8": 164,
+      "1.0": 194
+    },
+    "hits": 17,
+    "mean_wall_s": 96.75865634999937,
+    "mean_forecast_wall_s": 5.350523059973784,
+    "mean_switches": 10.3
+  },
+  "Q12_misses": [
+    {
+      "case": 7,
+      "stratum": "M",
+      "dD_km": 10.815308639163959,
+      "dV_mps": -15.578629629489342,
+      "reason": "END"
+    },
+    {
+      "case": 9,
+      "stratum": "M",
+      "dD_km": -69.15391754392249,
+      "dV_mps": 103.85266039420094,
+      "reason": "END"
+    },
+    {
+      "case": 25,
+      "stratum": "M",
+      "dD_km": 9.281366835579774,
+      "dV_mps": 31.23196311730976,
+      "reason": "END"
+    }
+  ],
+  "Q09_terminal_prediction": {
+    "total": 20,
+    "paired": 15,
+    "excluded_actual_not_completed": 5,
+    "plan": {
+      "D_mae_km": 84.64998266583295,
+      "V_mae_mps": 59.5926979478088
+    },
+    "no_brake": {
+      "D_mae_km": 133.8310817588613,
+      "V_mae_mps": 155.0700434322243
+    }
+  },
+  "status": "post_run_descriptive_no_new_flights_no_parameter_changes"
+}

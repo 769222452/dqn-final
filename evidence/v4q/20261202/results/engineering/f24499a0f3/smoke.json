@@ -1,0 +1,735 @@
+{
+  "time": "2026-12-02T03:37:21.828125+00:00",
+  "tests": [
+    {
+      "name": "observational_12s_equality",
+      "passed": true,
+      "t": 12.0
+    },
+    {
+      "name": "no_future_truth_leak",
+      "passed": true
+    },
+    {
+      "name": "no_brake_ablation_only_ignores_future_w",
+      "passed": true
+    },
+    {
+      "name": "Q01",
+      "passed": true,
+      "time_s": 0.8411244000017177,
+      "action": 0,
+      "controller": {
+        "nominal_predictions": 0,
+        "nominal_prediction_wall_s": 0.0,
+        "optimization_wall_s": 0.0,
+        "optimization_cycles": 0,
+        "final_parameters": [
+          0.08039539875592559,
+          0.08039539875592559,
+          0.08039539875592559,
+          0.08039539875592559,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "optimization_stop": null
+      },
+      "result": {
+        "level": "L2",
+        "seed": 1100,
+        "target": "train1100",
+        "target_range_km": 2117.326,
+        "target_speed_mps": 1189.182,
+        "G": null,
+        "hit": false,
+        "feasible": true,
+        "reason": null,
+        "t_end": 12.0,
+        "range_km": 27.815858984148793,
+        "V_end": 2331.003576723067,
+        "h_end": 39925.45278421017,
+        "dD_km": -2089.5101410158513,
+        "dV_mps": 1141.821576723067,
+        "protect_fraction": 0.0,
+        "min_margin": 0.6953972573073552,
+        "n_switches": 2,
+        "channels": {
+          "FAST_APPROXIMATE": 4
+        },
+        "G_end": null,
+        "dD": -2089.5101410158513,
+        "dV": 1141.821576723067,
+        "failed": false,
+        "failure_category": "INCOMPLETE",
+        "total_failure": false,
+        "physical_violation": false,
+        "aerodynamic_domain_exit": false,
+        "numerical_failure": false,
+        "violated_constraints": [],
+        "evidence_stats": {
+          "actual_truth_violation_steps": 0,
+          "attempted_certificates": 4,
+          "attempted_steps": 4,
+          "certificate_passes": 4,
+          "certification_reasons": {},
+          "channels": {
+            "FAST_APPROXIMATE": 4
+          },
+          "committed_steps": 4,
+          "minimum_margins": {
+            "altitude_lower": 1.9925452784210167,
+            "altitude_upper": 3.9268727362284728,
+            "velocity_lower": 1.5310035686858132,
+            "velocity_upper": 3.6641079962642205,
+            "gamma_lower": 3.092062968868282,
+            "gamma_upper": 3.647296229606075,
+            "dynamic_pressure": 0.8704734151965811,
+            "heat_flux": 0.6953972573073552,
+            "load_factor": 0.83368096455348,
+            "mach_lower": 3.8241056806482128,
+            "mach_upper": 0.9082687657111421
+          },
+          "nominal_audit_rejections": 0,
+          "oracle_accepted": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "post": 0,
+            "pre": 0
+          },
+          "physics_attempts": 0,
+          "quantity_extrema": {
+            "h_m": [
+              39925.45278421017,
+              40731.27263771527
+            ],
+            "V_mps": [
+              2331.003568685813,
+              2335.8920037357793
+            ],
+            "gamma_rad": [
+              -0.04079370311317174,
+              -0.014729622960607522
+            ],
+            "range_m": [
+              0.0,
+              27815.85903928937
+            ],
+            "q_pa": [
+              9137.351297564936,
+              10362.126784273514
+            ],
+            "heat_wm2": [
+              574448.0150836004,
+              609205.4853852896
+            ],
+            "load_g": [
+              0.07947137541206097,
+              0.4989571063395603
+            ],
+            "Mach": [
+              7.324105680648213,
+              7.341731234288858
+            ],
+            "CL_force_nominal_density": [
+              0.01783168909591513,
+              0.09837540437864711
+            ],
+            "CD_force_nominal_density": [
+              0.0011599347349906127,
+              0.019271416635902205
+            ],
+            "drag_N": [
+              75.88341027492726,
+              1404.7249003541494
+            ],
+            "lift_N": [
+              1166.5564783446418,
+              7203.968322032517
+            ]
+          },
+          "recording_wall_s": 0.03783250000560656,
+          "wall_s": 0.8023587999632582
+        },
+        "exception": null,
+        "evidence_path": "E:\\work\\target-rl-v4q-20261202\\runs\\v4q_20261202\\F8D2000B\\engineering\\f24499a0f3\\Q01_12s.jsonl.gz"
+      }
+    },
+    {
+      "name": "Q09",
+      "passed": true,
+      "time_s": 5.06255240002065,
+      "action": 0,
+      "controller": {
+        "nominal_predictions": 150,
+        "nominal_prediction_wall_s": 4.302913700026693,
+        "optimization_wall_s": 4.316359999997076,
+        "optimization_cycles": 1,
+        "final_parameters": [
+          0.060113198115189656,
+          0.06494403565185759,
+          0.07678539173994288,
+          0.0897979350229698,
+          0.0,
+          0.0028483092754095973,
+          0.052335652082133303,
+          0.0776338124981
+        ],
+        "optimization_stop": {
+          "message": "Maximum number of function evaluations has been exceeded.",
+          "nfev": 150,
+          "status": 1,
+          "success": false,
+          "found_feasible": true
+        }
+      },
+      "result": {
+        "level": "L2",
+        "seed": 1100,
+        "target": "train1100",
+        "target_range_km": 2117.326,
+        "target_speed_mps": 1189.182,
+        "G": null,
+        "hit": false,
+        "feasible": true,
+        "reason": null,
+        "t_end": 12.0,
+        "range_km": 27.815858984148793,
+        "V_end": 2331.003576723067,
+        "h_end": 39925.45278421017,
+        "dD_km": -2089.5101410158513,
+        "dV_mps": 1141.821576723067,
+        "protect_fraction": 0.0,
+        "min_margin": 0.6953972573073552,
+        "n_switches": 2,
+        "channels": {
+          "FAST_APPROXIMATE": 4
+        },
+        "G_end": null,
+        "dD": -2089.5101410158513,
+        "dV": 1141.821576723067,
+        "failed": false,
+        "failure_category": "INCOMPLETE",
+        "total_failure": false,
+        "physical_violation": false,
+        "aerodynamic_domain_exit": false,
+        "numerical_failure": false,
+        "violated_constraints": [],
+        "evidence_stats": {
+          "actual_truth_violation_steps": 0,
+          "attempted_certificates": 4,
+          "attempted_steps": 4,
+          "certificate_passes": 4,
+          "certification_reasons": {},
+          "channels": {
+            "FAST_APPROXIMATE": 4
+          },
+          "committed_steps": 4,
+          "minimum_margins": {
+            "altitude_lower": 1.9925452784210167,
+            "altitude_upper": 3.9268727362284728,
+            "velocity_lower": 1.5310035686858132,
+            "velocity_upper": 3.6641079962642205,
+            "gamma_lower": 3.092062968868282,
+            "gamma_upper": 3.647296229606075,
+            "dynamic_pressure": 0.8704734151965811,
+            "heat_flux": 0.6953972573073552,
+            "load_factor": 0.83368096455348,
+            "mach_lower": 3.8241056806482128,
+            "mach_upper": 0.9082687657111421
+          },
+          "nominal_audit_rejections": 0,
+          "oracle_accepted": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "post": 0,
+            "pre": 0
+          },
+          "physics_attempts": 0,
+          "quantity_extrema": {
+            "h_m": [
+              39925.45278421017,
+              40731.27263771527
+            ],
+            "V_mps": [
+              2331.003568685813,
+              2335.8920037357793
+            ],
+            "gamma_rad": [
+              -0.04079370311317174,
+              -0.014729622960607522
+            ],
+            "range_m": [
+              0.0,
+              27815.85903928937
+            ],
+            "q_pa": [
+              9137.351297564936,
+              10362.126784273514
+            ],
+            "heat_wm2": [
+              574448.0150836004,
+              609205.4853852896
+            ],
+            "load_g": [
+              0.07947137541206097,
+              0.4989571063395603
+            ],
+            "Mach": [
+              7.324105680648213,
+              7.341731234288858
+            ],
+            "CL_force_nominal_density": [
+              0.01783168909591513,
+              0.09837540437864711
+            ],
+            "CD_force_nominal_density": [
+              0.0011599347349906127,
+              0.019271416635902205
+            ],
+            "drag_N": [
+              75.88341027492726,
+              1404.7249003541494
+            ],
+            "lift_N": [
+              1166.5564783446418,
+              7203.968322032517
+            ]
+          },
+          "recording_wall_s": 0.03305929998168722,
+          "wall_s": 0.7123918000143021
+        },
+        "exception": null,
+        "evidence_path": "E:\\work\\target-rl-v4q-20261202\\runs\\v4q_20261202\\F8D2000B\\engineering\\f24499a0f3\\Q09_12s.jsonl.gz"
+      }
+    },
+    {
+      "name": "Q10",
+      "passed": true,
+      "time_s": 1.5780366999970283,
+      "action": 0,
+      "controller": {
+        "nominal_predictions": 32,
+        "nominal_prediction_wall_s": 0.8276925999089144,
+        "optimization_wall_s": 0.8294115999888163,
+        "optimization_cycles": 1,
+        "final_parameters": [
+          0.060395398755925596,
+          0.0647537700007289,
+          0.0866318699176045,
+          0.10039539875592558,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "optimization_stop": "no_feasible_nonworsening_step"
+      },
+      "result": {
+        "level": "L2",
+        "seed": 1100,
+        "target": "train1100",
+        "target_range_km": 2117.326,
+        "target_speed_mps": 1189.182,
+        "G": null,
+        "hit": false,
+        "feasible": true,
+        "reason": null,
+        "t_end": 12.0,
+        "range_km": 27.815858984148793,
+        "V_end": 2331.003576723067,
+        "h_end": 39925.45278421017,
+        "dD_km": -2089.5101410158513,
+        "dV_mps": 1141.821576723067,
+        "protect_fraction": 0.0,
+        "min_margin": 0.6953972573073552,
+        "n_switches": 2,
+        "channels": {
+          "FAST_APPROXIMATE": 4
+        },
+        "G_end": null,
+        "dD": -2089.5101410158513,
+        "dV": 1141.821576723067,
+        "failed": false,
+        "failure_category": "INCOMPLETE",
+        "total_failure": false,
+        "physical_violation": false,
+        "aerodynamic_domain_exit": false,
+        "numerical_failure": false,
+        "violated_constraints": [],
+        "evidence_stats": {
+          "actual_truth_violation_steps": 0,
+          "attempted_certificates": 4,
+          "attempted_steps": 4,
+          "certificate_passes": 4,
+          "certification_reasons": {},
+          "channels": {
+            "FAST_APPROXIMATE": 4
+          },
+          "committed_steps": 4,
+          "minimum_margins": {
+            "altitude_lower": 1.9925452784210167,
+            "altitude_upper": 3.9268727362284728,
+            "velocity_lower": 1.5310035686858132,
+            "velocity_upper": 3.6641079962642205,
+            "gamma_lower": 3.092062968868282,
+            "gamma_upper": 3.647296229606075,
+            "dynamic_pressure": 0.8704734151965811,
+            "heat_flux": 0.6953972573073552,
+            "load_factor": 0.83368096455348,
+            "mach_lower": 3.8241056806482128,
+            "mach_upper": 0.9082687657111421
+          },
+          "nominal_audit_rejections": 0,
+          "oracle_accepted": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "post": 0,
+            "pre": 0
+          },
+          "physics_attempts": 0,
+          "quantity_extrema": {
+            "h_m": [
+              39925.45278421017,
+              40731.27263771527
+            ],
+            "V_mps": [
+              2331.003568685813,
+              2335.8920037357793
+            ],
+            "gamma_rad": [
+              -0.04079370311317174,
+              -0.014729622960607522
+            ],
+            "range_m": [
+              0.0,
+              27815.85903928937
+            ],
+            "q_pa": [
+              9137.351297564936,
+              10362.126784273514
+            ],
+            "heat_wm2": [
+              574448.0150836004,
+              609205.4853852896
+            ],
+            "load_g": [
+              0.07947137541206097,
+              0.4989571063395603
+            ],
+            "Mach": [
+              7.324105680648213,
+              7.341731234288858
+            ],
+            "CL_force_nominal_density": [
+              0.01783168909591513,
+              0.09837540437864711
+            ],
+            "CD_force_nominal_density": [
+              0.0011599347349906127,
+              0.019271416635902205
+            ],
+            "drag_N": [
+              75.88341027492726,
+              1404.7249003541494
+            ],
+            "lift_N": [
+              1166.5564783446418,
+              7203.968322032517
+            ]
+          },
+          "recording_wall_s": 0.03943340000114404,
+          "wall_s": 0.7083522000175435
+        },
+        "exception": null,
+        "evidence_path": "E:\\work\\target-rl-v4q-20261202\\runs\\v4q_20261202\\F8D2000B\\engineering\\f24499a0f3\\Q10_12s.jsonl.gz"
+      }
+    },
+    {
+      "name": "Q11",
+      "passed": true,
+      "time_s": 1.9100961000076495,
+      "action": 0,
+      "controller": {
+        "nominal_predictions": 40,
+        "nominal_prediction_wall_s": 1.1421600998437498,
+        "optimization_wall_s": 1.1440808000043035,
+        "optimization_cycles": 1,
+        "final_parameters": [
+          0.05907815094476282,
+          0.06432250254276704,
+          0.08696931955823402,
+          0.10139301933177566,
+          0.0,
+          1.7711277227672774e-05,
+          0.0005840278971836957,
+          0.0031744392696097124
+        ],
+        "optimization_stop": "iteration_budget"
+      },
+      "result": {
+        "level": "L2",
+        "seed": 1100,
+        "target": "train1100",
+        "target_range_km": 2117.326,
+        "target_speed_mps": 1189.182,
+        "G": null,
+        "hit": false,
+        "feasible": true,
+        "reason": null,
+        "t_end": 12.0,
+        "range_km": 27.815858984148793,
+        "V_end": 2331.003576723067,
+        "h_end": 39925.45278421017,
+        "dD_km": -2089.5101410158513,
+        "dV_mps": 1141.821576723067,
+        "protect_fraction": 0.0,
+        "min_margin": 0.6953972573073552,
+        "n_switches": 2,
+        "channels": {
+          "FAST_APPROXIMATE": 4
+        },
+        "G_end": null,
+        "dD": -2089.5101410158513,
+        "dV": 1141.821576723067,
+        "failed": false,
+        "failure_category": "INCOMPLETE",
+        "total_failure": false,
+        "physical_violation": false,
+        "aerodynamic_domain_exit": false,
+        "numerical_failure": false,
+        "violated_constraints": [],
+        "evidence_stats": {
+          "actual_truth_violation_steps": 0,
+          "attempted_certificates": 4,
+          "attempted_steps": 4,
+          "certificate_passes": 4,
+          "certification_reasons": {},
+          "channels": {
+            "FAST_APPROXIMATE": 4
+          },
+          "committed_steps": 4,
+          "minimum_margins": {
+            "altitude_lower": 1.9925452784210167,
+            "altitude_upper": 3.9268727362284728,
+            "velocity_lower": 1.5310035686858132,
+            "velocity_upper": 3.6641079962642205,
+            "gamma_lower": 3.092062968868282,
+            "gamma_upper": 3.647296229606075,
+            "dynamic_pressure": 0.8704734151965811,
+            "heat_flux": 0.6953972573073552,
+            "load_factor": 0.83368096455348,
+            "mach_lower": 3.8241056806482128,
+            "mach_upper": 0.9082687657111421
+          },
+          "nominal_audit_rejections": 0,
+          "oracle_accepted": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "post": 0,
+            "pre": 0
+          },
+          "physics_attempts": 0,
+          "quantity_extrema": {
+            "h_m": [
+              39925.45278421017,
+              40731.27263771527
+            ],
+            "V_mps": [
+              2331.003568685813,
+              2335.8920037357793
+            ],
+            "gamma_rad": [
+              -0.04079370311317174,
+              -0.014729622960607522
+            ],
+            "range_m": [
+              0.0,
+              27815.85903928937
+            ],
+            "q_pa": [
+              9137.351297564936,
+              10362.126784273514
+            ],
+            "heat_wm2": [
+              574448.0150836004,
+              609205.4853852896
+            ],
+            "load_g": [
+              0.07947137541206097,
+              0.4989571063395603
+            ],
+            "Mach": [
+              7.324105680648213,
+              7.341731234288858
+            ],
+            "CL_force_nominal_density": [
+              0.01783168909591513,
+              0.09837540437864711
+            ],
+            "CD_force_nominal_density": [
+              0.0011599347349906127,
+              0.019271416635902205
+            ],
+            "drag_N": [
+              75.88341027492726,
+              1404.7249003541494
+            ],
+            "lift_N": [
+              1166.5564783446418,
+              7203.968322032517
+            ]
+          },
+          "recording_wall_s": 0.04053090000525117,
+          "wall_s": 0.7247246000042651
+        },
+        "exception": null,
+        "evidence_path": "E:\\work\\target-rl-v4q-20261202\\runs\\v4q_20261202\\F8D2000B\\engineering\\f24499a0f3\\Q11_12s.jsonl.gz"
+      }
+    },
+    {
+      "name": "Q12",
+      "passed": true,
+      "time_s": 1.6713718000100926,
+      "action": 1,
+      "controller": {
+        "nominal_predictions": 32,
+        "nominal_prediction_wall_s": 0.8997113000950776,
+        "optimization_wall_s": 0.9017663999984507,
+        "optimization_cycles": 1,
+        "final_parameters": [
+          0.7151950490291248,
+          0.7027496185445365,
+          0.7500901763212052,
+          0.22819477752893585,
+          0.28630392151602185,
+          0.2874243190905168
+        ],
+        "optimization_stop": "legacy_iteration_budget"
+      },
+      "result": {
+        "level": "L2",
+        "seed": 1100,
+        "target": "train1100",
+        "target_range_km": 2117.326,
+        "target_speed_mps": 1189.182,
+        "G": null,
+        "hit": false,
+        "feasible": true,
+        "reason": null,
+        "t_end": 12.0,
+        "range_km": 27.813049098419185,
+        "V_end": 2330.2546631804275,
+        "h_end": 39922.83181000903,
+        "dD_km": -2089.512950901581,
+        "dV_mps": 1141.0726631804275,
+        "protect_fraction": 0.0,
+        "min_margin": 0.6956314695190557,
+        "n_switches": 2,
+        "channels": {
+          "FAST_APPROXIMATE": 4
+        },
+        "G_end": null,
+        "dD": -2089.512950901581,
+        "dV": 1141.0726631804275,
+        "failed": false,
+        "failure_category": "INCOMPLETE",
+        "total_failure": false,
+        "physical_violation": false,
+        "aerodynamic_domain_exit": false,
+        "numerical_failure": false,
+        "violated_constraints": [],
+        "evidence_stats": {
+          "actual_truth_violation_steps": 0,
+          "attempted_certificates": 4,
+          "attempted_steps": 4,
+          "certificate_passes": 4,
+          "certification_reasons": {},
+          "channels": {
+            "FAST_APPROXIMATE": 4
+          },
+          "committed_steps": 4,
+          "minimum_margins": {
+            "altitude_lower": 1.9922831810009032,
+            "altitude_upper": 3.9268727362284728,
+            "velocity_lower": 1.5302546545948867,
+            "velocity_upper": 3.6641076092948937,
+            "gamma_lower": 3.090248553512096,
+            "gamma_upper": 3.647296229606075,
+            "dynamic_pressure": 0.8705061904521335,
+            "heat_flux": 0.6956314695190557,
+            "load_factor": 0.8327711758049532,
+            "mach_lower": 3.8241056806482128,
+            "mach_upper": 0.9105201801784153
+          },
+          "nominal_audit_rejections": 0,
+          "oracle_accepted": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "post": 0,
+            "pre": 0
+          },
+          "physics_attempts": 0,
+          "quantity_extrema": {
+            "h_m": [
+              39922.83181000903,
+              40731.27263771527
+            ],
+            "V_mps": [
+              2330.2546545948867,
+              2335.892390705106
+            ],
+            "gamma_rad": [
+              -0.04097514464879039,
+              -0.014729622960607522
+            ],
+            "range_m": [
+              0.0,
+              27813.049190282967
+            ],
+            "q_pa": [
+              9137.351297564936,
+              10359.50476382932
+            ],
+            "heat_wm2": [
+              574448.0150836004,
+              608737.0609618885
+            ],
+            "load_g": [
+              0.07823389522220808,
+              0.5016864725851405
+            ],
+            "Mach": [
+              7.324105680648213,
+              7.339479819821585
+            ],
+            "CL_force_nominal_density": [
+              0.0175545568535095,
+              0.09826658758280876
+            ],
+            "CD_force_nominal_density": [
+              0.0011336643284525609,
+              0.021889180671960252
+            ],
+            "drag_N": [
+              74.16478941007985,
+              1603.2769087359802
+            ],
+            "lift_N": [
+              1148.4263723856657,
+              7203.5327670896295
+            ]
+          },
+          "recording_wall_s": 0.03331239998806268,
+          "wall_s": 0.735588999959873
+        },
+        "exception": null,
+        "evidence_path": "E:\\work\\target-rl-v4q-20261202\\runs\\v4q_20261202\\F8D2000B\\engineering\\f24499a0f3\\Q12_12s.jsonl.gz"
+      }
+    }
+  ],
+  "passed": true,
+  "source_sha256": "d1e3be32fe821855e4c5de494bc930a4a0314c3cf6b7c3d05066d540f66a0553",
+  "protocol_sha256": "62d221d82cb8eaca611fb8943c0c70e6773b57ca9bb1ebb1e81f8b0c82cdd2e8"
+}

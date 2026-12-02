@@ -1,0 +1,3802 @@
+{
+  "level": "L2",
+  "seed": 1119,
+  "target": "train1119",
+  "target_range_km": 2140.191,
+  "target_speed_mps": 1108.017,
+  "G": -4.0,
+  "hit": false,
+  "feasible": false,
+  "reason": "NOT_CERTIFIED",
+  "t_end": 1155.0,
+  "range_km": 1904.4822774068439,
+  "V_end": 1036.5902913115506,
+  "h_end": 21361.77339064905,
+  "dD_km": -235.70872259315593,
+  "dV_mps": -71.42670868844948,
+  "protect_fraction": 0.0,
+  "min_margin": 2.6506946608328974e-05,
+  "n_switches": 22,
+  "channels": {
+    "FAST_APPROXIMATE": 381,
+    "TRUE_DUAL_OCP_ON_DEMAND": 4
+  },
+  "not_certified": {
+    "t": 1155.0,
+    "h": 21361.77339064905,
+    "V": 1036.5902913115506,
+    "gamma": -0.054377274026314794,
+    "cl_des": 0.12,
+    "level": null,
+    "source": "F8D_01351",
+    "target": "F8D_01351",
+    "reasons": {
+      "ALL_CANDIDATES_EVALUATED_NO_WITNESS": 19
+    }
+  },
+  "n_predictions": 25,
+  "n_invalid_predictions": 17,
+  "G_end": -4.0,
+  "dD": -235.70872259315593,
+  "dV": -71.42670868844948,
+  "failed": true,
+  "failure_category": "CERTIFICATION_REJECTED",
+  "total_failure": true,
+  "physical_violation": false,
+  "aerodynamic_domain_exit": false,
+  "numerical_failure": false,
+  "violated_constraints": [],
+  "evidence_stats": {
+    "actual_truth_violation_steps": 0,
+    "attempted_certificates": 439,
+    "attempted_steps": 386,
+    "certificate_passes": 385,
+    "certification_reasons": {
+      "TRUE_OCP_OR_AUDIT_EXCEPTION": 4,
+      "TRUE_OCP_SOLVE_FAILED": 12,
+      "SEARCH_BUDGET_EXHAUSTED": 19,
+      "ALL_CANDIDATES_EVALUATED_NO_WITNESS": 19
+    },
+    "channels": {
+      "FAST_APPROXIMATE": 381,
+      "TRUE_DUAL_OCP_ON_DEMAND": 4
+    },
+    "committed_steps": 385,
+    "minimum_margins": {
+      "altitude_lower": 0.13617733906490503,
+      "altitude_upper": 3.953872736228473,
+      "velocity_lower": 0.23659028248136474,
+      "velocity_upper": 3.573812780633764,
+      "gamma_lower": 2.9141779460860775,
+      "gamma_upper": 3.368588225967759,
+      "dynamic_pressure": 0.5204066440150977,
+      "heat_flux": 0.4713574217442088,
+      "load_factor": 0.5921018716367636,
+      "mach_lower": 2.6506946608328974e-05,
+      "mach_upper": 0.588231161734388
+    },
+    "nominal_audit_rejections": 4,
+    "oracle_accepted": 4,
+    "oracle_attempts": 20,
+    "oracle_solver_calls": {
+      "post": 8,
+      "pre": 20
+    },
+    "physics_attempts": 0,
+    "quantity_extrema": {
+      "h_m": [
+        21361.77339064905,
+        40461.27263771527
+      ],
+      "V_mps": [
+        1036.5902824813647,
+        2426.187219366236
+      ],
+      "gamma_rad": [
+        -0.05858220539139218,
+        0.013141177403224055
+      ],
+      "range_m": [
+        0.0,
+        1904482.2774712103
+      ],
+      "q_pa": [
+        10173.635048557193,
+        38367.46847879218
+      ],
+      "heat_wm2": [
+        179042.22959195028,
+        1057285.1565115824
+      ],
+      "load_g": [
+        0.08373892463310847,
+        1.2236943850897093
+      ],
+      "Mach": [
+        3.5000265069466083,
+        7.661768838265612
+      ],
+      "CL_force_nominal_density": [
+        0.0167344609962429,
+        0.1201089179552664
+      ],
+      "CD_force_nominal_density": [
+        0.0012024125250895772,
+        0.03193749608356298
+      ],
+      "drag_N": [
+        88.28011246195794,
+        4285.959820267537
+      ],
+      "lift_N": [
+        1228.629998368085,
+        17619.356372946037
+      ]
+    },
+    "recording_wall_s": 9.007557299773907,
+    "wall_s": 779.9969303003163
+  },
+  "exception": null,
+  "wall_s": 791.6662625999888,
+  "evidence_path": "E:\\work\\target-rl-v4q-20261202\\runs\\v4q_20261202\\F8D2000B\\attempts\\c19_Q11_bb1c5f6e3b\\certification.jsonl.gz",
+  "case": 19,
+  "stratum": "M",
+  "method": "Q11",
+  "specification": {
+    "id": "Q11",
+    "kind": "joint_pc",
+    "phases": [
+      300.0,
+      600.0,
+      900.0
+    ],
+    "predict_w0": false
+  },
+  "controller": {
+    "nominal_predictions": 114,
+    "nominal_prediction_wall_s": 2.0559301000030246,
+    "optimization_wall_s": 1.8936870998586528,
+    "optimization_cycles": 25,
+    "final_parameters": [
+      0.05343094671179784,
+      0.09294697432218739,
+      0.11184361137892308,
+      0.11637520532701577,
+      0.0,
+      0.00101731203847281,
+      0.00478818284366608,
+      0.010220363614114639
+    ],
+    "optimization_stop": "incomplete_base_prediction_retained"
+  },
+  "calibration": [
+    {
+      "t": 0.0,
+      "t_target": 48.0,
+      "plan": {
+        "endpoint": [
+          114.97234952064484,
+          2390.9225797501454
+        ],
+        "t_end": 48.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5263070664223504,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0024693000013940036,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          114.97234952064484,
+          2390.9225797501454
+        ],
+        "t_end": 48.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5263070664223504,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0026585999876260757,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 48.0,
+        "range_km": 114.57597205857861,
+        "V_mps": 2364.128227954036,
+        "completed": true
+      }
+    },
+    {
+      "t": 48.0,
+      "t_target": 96.0,
+      "plan": {
+        "endpoint": [
+          225.48479600126058,
+          2284.587693450181
+        ],
+        "t_end": 96.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.47183976934646843,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004577299987431616,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          225.48479600126058,
+          2284.587693450181
+        ],
+        "t_end": 96.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.47183976934646843,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0045680999755859375,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 96.0,
+        "range_km": 225.20107784250854,
+        "V_mps": 2276.959907598581,
+        "completed": true
+      }
+    },
+    {
+      "t": 96.0,
+      "t_target": 144.0,
+      "plan": {
+        "endpoint": [
+          332.44346005645355,
+          2214.5778790389422
+        ],
+        "t_end": 144.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.4931562402095744,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004579200001899153,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          332.44346005645355,
+          2214.5778790389422
+        ],
+        "t_end": 144.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.4931562402095744,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004736800008686259,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 144.0,
+        "range_km": 332.3098612531641,
+        "V_mps": 2211.534984856739,
+        "completed": true
+      }
+    },
+    {
+      "t": 144.0,
+      "t_target": 192.0,
+      "plan": {
+        "endpoint": [
+          436.58026440087514,
+          2155.0904090034846
+        ],
+        "t_end": 192.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.4818109365171457,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0046808000188320875,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          436.58026440087514,
+          2155.0904090034846
+        ],
+        "t_end": 192.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.4818109365171457,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004444899997906759,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 192.0,
+        "range_km": 436.5647422527366,
+        "V_mps": 2154.5379169106027,
+        "completed": true
+      }
+    },
+    {
+      "t": 192.0,
+      "t_target": 240.0,
+      "plan": {
+        "endpoint": [
+          538.1454927354777,
+          2098.8485855629233
+        ],
+        "t_end": 240.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5114960957532795,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004508700018050149,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          538.1454927354777,
+          2098.8485855629233
+        ],
+        "t_end": 240.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5114960957532795,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004344700020737946,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 240.0,
+        "range_km": 538.1422028278033,
+        "V_mps": 2098.8535782923204,
+        "completed": true
+      }
+    },
+    {
+      "t": 240.0,
+      "t_target": 288.0,
+      "plan": {
+        "endpoint": [
+          637.0854473850294,
+          2044.3957391030685
+        ],
+        "t_end": 288.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5216378277378605,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0024562000180594623,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          637.0854473850294,
+          2044.3957391030685
+        ],
+        "t_end": 288.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5216378277378605,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.00240910000866279,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 288.0,
+        "range_km": 637.1284152905063,
+        "V_mps": 2045.2385223608535,
+        "completed": true
+      }
+    },
+    {
+      "t": 288.0,
+      "t_target": 336.0,
+      "plan": {
+        "endpoint": [
+          733.4226768970309,
+          1983.4463993298996
+        ],
+        "t_end": 336.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5645703451371025,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.005180499982088804,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          733.4234771546775,
+          1983.4907691865574
+        ],
+        "t_end": 336.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5645671258971092,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0050487000262364745,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 336.0,
+        "range_km": 733.4064474692045,
+        "V_mps": 1982.5196083433575,
+        "completed": true
+      }
+    },
+    {
+      "t": 336.0,
+      "t_target": 384.0,
+      "plan": {
+        "endpoint": [
+          826.4342186487885,
+          1911.6469091282122
+        ],
+        "t_end": 384.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5813686243823454,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0024773000041022897,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          826.4355316425998,
+          1911.700189512686
+        ],
+        "t_end": 384.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5813686243823454,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0023210999788716435,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 384.0,
+        "range_km": 826.4727311903313,
+        "V_mps": 1913.7930389982864,
+        "completed": true
+      }
+    },
+    {
+      "t": 384.0,
+      "t_target": 432.0,
+      "plan": {
+        "endpoint": [
+          916.1792272643547,
+          1843.6636673402788
+        ],
+        "t_end": 432.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6536971662345673,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.002435200003674254,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          916.1803189085826,
+          1843.7080359298898
+        ],
+        "t_end": 432.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6536971662345673,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.00227870000526309,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 432.0,
+        "range_km": 916.2726249165082,
+        "V_mps": 1845.610277002838,
+        "completed": true
+      }
+    },
+    {
+      "t": 432.0,
+      "t_target": 480.0,
+      "plan": {
+        "endpoint": [
+          1002.7420284653638,
+          1775.645752889363
+        ],
+        "t_end": 480.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6870180633994187,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004607999988365918,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1002.7430295144394,
+          1775.6871422989893
+        ],
+        "t_end": 480.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6870229861033332,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004317699989769608,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 480.0,
+        "range_km": 1002.8272359037509,
+        "V_mps": 1777.7771538010174,
+        "completed": true
+      }
+    },
+    {
+      "t": 480.0,
+      "t_target": 528.0,
+      "plan": {
+        "endpoint": [
+          1086.0632129202754,
+          1707.9586983367744
+        ],
+        "t_end": 528.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6832278595431309,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0046941000036895275,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1086.06418075632,
+          1707.9990510330188
+        ],
+        "t_end": 528.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6832301804138161,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004527499986579642,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 528.0,
+        "range_km": 1086.0454781566527,
+        "V_mps": 1708.271866564601,
+        "completed": true
+      }
+    },
+    {
+      "t": 528.0,
+      "t_target": 576.0,
+      "plan": {
+        "endpoint": [
+          1166.0351970056474,
+          1641.207038932423
+        ],
+        "t_end": 576.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.681481946833441,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.002889399998821318,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1166.0361623823935,
+          1641.247346585307
+        ],
+        "t_end": 576.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.681484038996863,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0025836999993771315,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 576.0,
+        "range_km": 1166.018636923131,
+        "V_mps": 1641.5925379569767,
+        "completed": true
+      }
+    },
+    {
+      "t": 576.0,
+      "t_target": 624.0,
+      "plan": {
+        "endpoint": [
+          1242.8332524182385,
+          1572.700463242127
+        ],
+        "t_end": 624.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.657072316086093,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004185099998721853,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1242.8351311279102,
+          1572.816824341376
+        ],
+        "t_end": 624.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6570802035333045,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004489799990551546,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 624.0,
+        "range_km": 1242.8868322095452,
+        "V_mps": 1574.1835297397417,
+        "completed": true
+      }
+    },
+    {
+      "t": 624.0,
+      "t_target": 672.0,
+      "plan": {
+        "endpoint": [
+          1316.3175990024204,
+          1501.3803045921745
+        ],
+        "t_end": 672.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6586188995081697,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004874999984167516,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1316.3219478896356,
+          1501.5587853055424
+        ],
+        "t_end": 672.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6586406705101597,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.00457670001196675,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 672.0,
+        "range_km": 1316.3811063253984,
+        "V_mps": 1505.0614490481637,
+        "completed": true
+      }
+    },
+    {
+      "t": 672.0,
+      "t_target": 720.0,
+      "plan": {
+        "endpoint": [
+          1386.607491361623,
+          1435.9323778425216
+        ],
+        "t_end": 720.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6359324906146483,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004954300005920231,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1386.6115979043443,
+          1436.1022288063218
+        ],
+        "t_end": 720.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.6361023417497368,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0042947000183630735,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 720.0,
+        "range_km": 1386.647413888447,
+        "V_mps": 1437.459298359174,
+        "completed": true
+      }
+    },
+    {
+      "t": 720.0,
+      "t_target": 768.0,
+      "plan": {
+        "endpoint": [
+          1453.7646877064794,
+          1372.5372940921623
+        ],
+        "t_end": 768.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.572537272240168,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.002687800006242469,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1453.7686978282234,
+          1372.7026436949263
+        ],
+        "t_end": 768.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5727026232572089,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0026948000013362616,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 768.0,
+        "range_km": 1453.8185065440116,
+        "V_mps": 1375.9138631961916,
+        "completed": true
+      }
+    },
+    {
+      "t": 768.0,
+      "t_target": 816.0,
+      "plan": {
+        "endpoint": [
+          1518.1042157489767,
+          1314.9800376249018
+        ],
+        "t_end": 816.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5149801082893036,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0026295999996364117,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1518.1081460214025,
+          1315.1409415382766
+        ],
+        "t_end": 816.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.5151410132773789,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.00242979999165982,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 816.0,
+        "range_km": 1518.165549657917,
+        "V_mps": 1316.8790674993995,
+        "completed": true
+      }
+    },
+    {
+      "t": 816.0,
+      "t_target": 864.0,
+      "plan": {
+        "endpoint": [
+          1579.6302222486206,
+          1256.4148547286181
+        ],
+        "t_end": 864.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.4564150998180774,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.002731400018092245,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1579.6344092088946,
+          1256.58895190885
+        ],
+        "t_end": 864.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.456589196448326,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0025514999870210886,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 864.0,
+        "range_km": 1579.6284787596699,
+        "V_mps": 1256.9360339846814,
+        "completed": true
+      }
+    },
+    {
+      "t": 864.0,
+      "t_target": 912.0,
+      "plan": {
+        "endpoint": [
+          1638.3432655300915,
+          1200.6871028473438
+        ],
+        "t_end": 912.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.40068730136777025,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004965300002368167,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1638.347741606027,
+          1200.9065552094366
+        ],
+        "t_end": 912.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.4009067616914895,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004572500009089708,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 912.0,
+        "range_km": 1638.3712239973593,
+        "V_mps": 1203.8447005600062,
+        "completed": true
+      }
+    },
+    {
+      "t": 912.0,
+      "t_target": 960.0,
+      "plan": {
+        "endpoint": [
+          1694.754714490499,
+          1155.7906330058827
+        ],
+        "t_end": 960.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.35511162408345287,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.00460780001594685,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1694.7631437556036,
+          1156.1362638849293
+        ],
+        "t_end": 960.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.3561358294272272,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004355299985036254,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 960.0,
+        "range_km": 1694.7812687133203,
+        "V_mps": 1156.0868360356803,
+        "completed": true
+      }
+    },
+    {
+      "t": 960.0,
+      "t_target": 1008.0,
+      "plan": {
+        "endpoint": [
+          1748.7110729624962,
+          1101.9120921774868
+        ],
+        "t_end": 1008.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.17486201075384944,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.002677999989828095,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1748.7206638497291,
+          1102.305536901186
+        ],
+        "t_end": 1008.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.17616373316109835,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.002542799978982657,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 1008.0,
+        "range_km": 1749.0136331177314,
+        "V_mps": 1116.6470638118192,
+        "completed": true
+      }
+    },
+    {
+      "t": 1008.0,
+      "t_target": 1056.0,
+      "plan": {
+        "endpoint": [
+          1801.1474696816258,
+          1064.4048854994637
+        ],
+        "t_end": 1056.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.058588069717463664,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.0043778000108432025,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1801.157481037058,
+          1064.8191870613982
+        ],
+        "t_end": 1056.0,
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.05996098599100064,
+        "reason": null,
+        "error": null,
+        "wall_s": 0.004657100012991577,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 1056.0,
+        "range_km": 1801.2671192093906,
+        "V_mps": 1069.579827554811,
+        "completed": true
+      }
+    },
+    {
+      "t": 1056.0,
+      "t_target": 1104.0,
+      "plan": {
+        "endpoint": [
+          1826.4996597255272,
+          1042.3008990562632
+        ],
+        "t_end": 1080.0,
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.012820947505401747,
+        "reason": "VIOLATION:mach_lo",
+        "error": null,
+        "wall_s": 0.002204100019298494,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1826.5023573991493,
+          1042.5236281174189
+        ],
+        "t_end": 1080.0,
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.012077706233502905,
+        "reason": "VIOLATION:mach_lo",
+        "error": null,
+        "wall_s": 0.001953200000571087,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 1104.0,
+        "range_km": 1851.7007055201066,
+        "V_mps": 1046.0563279625007,
+        "completed": true
+      }
+    },
+    {
+      "t": 1104.0,
+      "t_target": 1152.0,
+      "plan": {
+        "endpoint": [
+          1855.856875180288,
+          1041.867709925159
+        ],
+        "t_end": 1108.0,
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.0013858748813309063,
+        "reason": "VIOLATION:mach_lo",
+        "error": null,
+        "wall_s": 0.0015119999879971147,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1855.8569693337263,
+          1041.9150340606477
+        ],
+        "t_end": 1108.0,
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.001227250480593245,
+        "reason": "VIOLATION:mach_lo",
+        "error": null,
+        "wall_s": 0.001444099994841963,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 1152.0,
+        "range_km": 1901.3872829187883,
+        "V_mps": 1036.6840313165376,
+        "completed": true
+      }
+    },
+    {
+      "t": 1152.0,
+      "t_target": 1200.0,
+      "plan": {
+        "endpoint": [
+          1905.5035391215506,
+          1029.499180389046
+        ],
+        "t_end": 1156.0,
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.022056502586098592,
+        "reason": "VIOLATION:mach_lo",
+        "error": null,
+        "wall_s": 0.002506399992853403,
+        "w0": false,
+        "horizon": 48.0
+      },
+      "no_brake": {
+        "endpoint": [
+          1905.5036757396795,
+          1029.5675810727037
+        ],
+        "t_end": 1156.0,
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.021826042838465565,
+        "reason": "VIOLATION:mach_lo",
+        "error": null,
+        "wall_s": 0.0026045000122394413,
+        "w0": true,
+        "horizon": 48.0
+      },
+      "actual": {
+        "t": 1155.0,
+        "range_km": 1904.4822774068439,
+        "V_mps": 1036.5902913115506,
+        "completed": false
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "t": 0.0,
+      "cl_before": 0.07691935914777935,
+      "requested_action": 0,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2150.6404966801138,
+        1255.163084076063
+      ],
+      "t_end": 12.0,
+      "cl_target": 0.07191935914777935,
+      "requested_w": 0.0,
+      "range_km": 28.88969161315829,
+      "speed_mps": 2420.153652264656,
+      "height_m": 39650.84262781737,
+      "gamma_rad": -0.03861112224731608,
+      "reason": null
+    },
+    {
+      "t": 12.0,
+      "cl_before": 0.07191935914777935,
+      "requested_action": 0,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2150.6404966801138,
+        1255.163084076063
+      ],
+      "t_end": 24.0,
+      "cl_target": 0.06691935914777934,
+      "requested_w": 0.0,
+      "range_km": 57.662592233080254,
+      "speed_mps": 2408.5532959120346,
+      "height_m": 38318.67518379397,
+      "gamma_rad": -0.05154321884698544,
+      "reason": null
+    },
+    {
+      "t": 24.0,
+      "cl_before": 0.06691935914777934,
+      "requested_action": 0,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2150.6404966801138,
+        1255.163084076063
+      ],
+      "t_end": 36.0,
+      "cl_target": 0.061919359147779345,
+      "requested_w": 0.0,
+      "range_km": 86.24825259464347,
+      "speed_mps": 2388.535347141103,
+      "height_m": 36778.10700608263,
+      "gamma_rad": -0.052930336390511146,
+      "reason": null
+    },
+    {
+      "t": 36.0,
+      "cl_before": 0.061919359147779345,
+      "requested_action": 0,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2150.6404966801138,
+        1255.163084076063
+      ],
+      "t_end": 48.0,
+      "cl_target": 0.05691935914777935,
+      "requested_w": 0.0,
+      "range_km": 114.57597205857861,
+      "speed_mps": 2364.128227954036,
+      "height_m": 35332.60215116259,
+      "gamma_rad": -0.04641409882343141,
+      "reason": null
+    },
+    {
+      "t": 48.0,
+      "cl_before": 0.05691935914777935,
+      "requested_action": 6,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.1890943703406,
+        1162.7622419656407
+      ],
+      "t_end": 60.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 142.61939169456548,
+      "speed_mps": 2339.454393713604,
+      "height_m": 34161.42241235311,
+      "gamma_rad": -0.03634320418418562,
+      "reason": null
+    },
+    {
+      "t": 60.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.1890943703406,
+        1162.7622419656407
+      ],
+      "t_end": 72.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 170.3889307902617,
+      "speed_mps": 2315.844200499977,
+      "height_m": 33305.82529045856,
+      "gamma_rad": -0.025025659879159085,
+      "reason": null
+    },
+    {
+      "t": 72.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.1890943703406,
+        1162.7622419656407
+      ],
+      "t_end": 84.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 197.9047470046217,
+      "speed_mps": 2296.0433829836443,
+      "height_m": 32728.16076732781,
+      "gamma_rad": -0.018466664891161295,
+      "reason": null
+    },
+    {
+      "t": 84.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.1890943703406,
+        1162.7622419656407
+      ],
+      "t_end": 96.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 225.20107784250854,
+      "speed_mps": 2276.959907598581,
+      "height_m": 32283.19216299638,
+      "gamma_rad": -0.013752810775867767,
+      "reason": null
+    },
+    {
+      "t": 96.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.708350363002,
+        1162.9884699827935
+      ],
+      "t_end": 108.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 252.27264502180398,
+      "speed_mps": 2259.43456959913,
+      "height_m": 31976.01803295571,
+      "gamma_rad": -0.010623874008040976,
+      "reason": null
+    },
+    {
+      "t": 108.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.708350363002,
+        1162.9884699827935
+      ],
+      "t_end": 120.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 279.1388986208836,
+      "speed_mps": 2242.150034692133,
+      "height_m": 31769.99694839814,
+      "gamma_rad": -0.00672698617333543,
+      "reason": null
+    },
+    {
+      "t": 120.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.708350363002,
+        1162.9884699827935
+      ],
+      "t_end": 132.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 305.81892396896325,
+      "speed_mps": 2226.454814290252,
+      "height_m": 31604.18787336774,
+      "gamma_rad": -0.004884375274197976,
+      "reason": null
+    },
+    {
+      "t": 132.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.708350363002,
+        1162.9884699827935
+      ],
+      "t_end": 144.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 332.3098612531641,
+      "speed_mps": 2211.534984856739,
+      "height_m": 31514.019643290383,
+      "gamma_rad": -0.003603501115053697,
+      "reason": null
+    },
+    {
+      "t": 144.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2070.6593011278187,
+        1167.353242766587
+      ],
+      "t_end": 156.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 358.62886311181586,
+      "speed_mps": 2197.0597002519817,
+      "height_m": 31433.42072175671,
+      "gamma_rad": -0.003277177669467318,
+      "reason": null
+    },
+    {
+      "t": 156.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2070.6593011278187,
+        1167.353242766587
+      ],
+      "t_end": 168.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 384.77754807078765,
+      "speed_mps": 2182.362427494792,
+      "height_m": 31347.615389740015,
+      "gamma_rad": -0.0029407586697645883,
+      "reason": null
+    },
+    {
+      "t": 168.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2070.6593011278187,
+        1167.353242766587
+      ],
+      "t_end": 180.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 410.7549705634266,
+      "speed_mps": 2168.092512515004,
+      "height_m": 31264.22651206246,
+      "gamma_rad": -0.0025520644424023285,
+      "reason": null
+    },
+    {
+      "t": 180.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2070.6593011278187,
+        1167.353242766587
+      ],
+      "t_end": 192.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 436.5647422527366,
+      "speed_mps": 2154.5379169106027,
+      "height_m": 31189.296102071676,
+      "gamma_rad": -0.003130150385089585,
+      "reason": null
+    },
+    {
+      "t": 192.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.2686321670444,
+        1163.8928266033029
+      ],
+      "t_end": 204.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 462.20876829051855,
+      "speed_mps": 2140.8026482740024,
+      "height_m": 31109.883952368116,
+      "gamma_rad": -0.0038772977446667202,
+      "reason": null
+    },
+    {
+      "t": 204.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.2686321670444,
+        1163.8928266033029
+      ],
+      "t_end": 216.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 487.68667634983797,
+      "speed_mps": 2126.4130597730928,
+      "height_m": 31023.94085870846,
+      "gamma_rad": -0.003106618718252116,
+      "reason": null
+    },
+    {
+      "t": 216.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.2686321670444,
+        1163.8928266033029
+      ],
+      "t_end": 228.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 512.9964434741149,
+      "speed_mps": 2112.758567008259,
+      "height_m": 30945.018391524743,
+      "gamma_rad": -0.0035648362023666586,
+      "reason": null
+    },
+    {
+      "t": 228.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2068.2686321670444,
+        1163.8928266033029
+      ],
+      "t_end": 240.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 538.1422028278033,
+      "speed_mps": 2098.8535782923204,
+      "height_m": 30872.905809422147,
+      "gamma_rad": -0.002673838487866836,
+      "reason": null
+    },
+    {
+      "t": 240.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2071.1917534733216,
+        1168.54850007325
+      ],
+      "t_end": 252.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 563.128131921728,
+      "speed_mps": 2085.9081368978145,
+      "height_m": 30803.06643904184,
+      "gamma_rad": -0.003544505146946749,
+      "reason": null
+    },
+    {
+      "t": 252.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2071.1917534733216,
+        1168.54850007325
+      ],
+      "t_end": 264.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 587.956742817982,
+      "speed_mps": 2072.0712323112057,
+      "height_m": 30717.661367534365,
+      "gamma_rad": -0.0031577647922290944,
+      "reason": null
+    },
+    {
+      "t": 264.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2071.1917534733216,
+        1168.54850007325
+      ],
+      "t_end": 276.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 612.6212583119604,
+      "speed_mps": 2058.9636761364563,
+      "height_m": 30639.65950473097,
+      "gamma_rad": -0.00412156102410285,
+      "reason": null
+    },
+    {
+      "t": 276.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2071.1917534733216,
+        1168.54850007325
+      ],
+      "t_end": 288.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 637.1284152905063,
+      "speed_mps": 2045.2385223608535,
+      "height_m": 30536.150499816322,
+      "gamma_rad": -0.004443083851766792,
+      "reason": null
+    },
+    {
+      "t": 288.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.791384636346,
+        1172.129693345995
+      ],
+      "t_end": 300.0,
+      "cl_target": 0.054419359147779345,
+      "requested_w": 0.0,
+      "range_km": 661.4737660069139,
+      "speed_mps": 2031.8027801935932,
+      "height_m": 30415.07183073539,
+      "gamma_rad": -0.005427890653721806,
+      "reason": null
+    },
+    {
+      "t": 300.0,
+      "cl_before": 0.054419359147779345,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.791384636346,
+        1172.129693345995
+      ],
+      "t_end": 312.0,
+      "cl_target": 0.05941935914777934,
+      "requested_w": 0.0,
+      "range_km": 685.6522441812161,
+      "speed_mps": 2016.7630097814663,
+      "height_m": 30300.330051897166,
+      "gamma_rad": -0.0034736820566413883,
+      "reason": null
+    },
+    {
+      "t": 312.0,
+      "cl_before": 0.05941935914777934,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.791384636346,
+        1172.129693345995
+      ],
+      "t_end": 324.0,
+      "cl_target": 0.06441935914777934,
+      "requested_w": 0.0,
+      "range_km": 709.628033912818,
+      "speed_mps": 1999.8731318557177,
+      "height_m": 30313.576330376603,
+      "gamma_rad": 0.0011834482731750745,
+      "reason": null
+    },
+    {
+      "t": 324.0,
+      "cl_before": 0.06441935914777934,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2072.791384636346,
+        1172.129693345995
+      ],
+      "t_end": 336.0,
+      "cl_target": 0.06941935914777934,
+      "requested_w": 0.0,
+      "range_km": 733.4064474692045,
+      "speed_mps": 1982.5196083433575,
+      "height_m": 30404.392645742853,
+      "gamma_rad": 0.005578788440066555,
+      "reason": null
+    },
+    {
+      "t": 336.0,
+      "cl_before": 0.06941935914777934,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2005.4227426773639,
+        1042.5012118932373
+      ],
+      "t_end": 348.0,
+      "cl_target": 0.07441935914777935,
+      "requested_w": 0.0,
+      "range_km": 756.9726509624469,
+      "speed_mps": 1965.3792504325559,
+      "height_m": 30608.088331609186,
+      "gamma_rad": 0.008876794831269812,
+      "reason": null
+    },
+    {
+      "t": 348.0,
+      "cl_before": 0.07441935914777935,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2005.4227426773639,
+        1042.5012118932373
+      ],
+      "t_end": 360.0,
+      "cl_target": 0.07941935914777935,
+      "requested_w": 0.0,
+      "range_km": 780.3389817717066,
+      "speed_mps": 1948.119448820523,
+      "height_m": 30860.633308505876,
+      "gamma_rad": 0.012204531070147392,
+      "reason": null
+    },
+    {
+      "t": 360.0,
+      "cl_before": 0.07941935914777935,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2005.4227426773639,
+        1042.5012118932373
+      ],
+      "t_end": 372.0,
+      "cl_target": 0.08441935914777936,
+      "requested_w": 0.0,
+      "range_km": 803.5083983759532,
+      "speed_mps": 1932.8523868032055,
+      "height_m": 31126.602349886743,
+      "gamma_rad": 0.009685911852658474,
+      "reason": null
+    },
+    {
+      "t": 372.0,
+      "cl_before": 0.08441935914777936,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        2005.4227426773639,
+        1042.5012118932373
+      ],
+      "t_end": 384.0,
+      "cl_target": 0.08941935914777936,
+      "requested_w": 0.0,
+      "range_km": 826.4727311903313,
+      "speed_mps": 1913.7930389982864,
+      "height_m": 31397.986035723134,
+      "gamma_rad": 0.013141177403224055,
+      "reason": null
+    },
+    {
+      "t": 384.0,
+      "cl_before": 0.08941935914777936,
+      "requested_action": 18,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1946.6411930126405,
+        1042.8267148500304
+      ],
+      "t_end": 396.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 849.2222337292179,
+      "speed_mps": 1897.1450013846757,
+      "height_m": 31672.195801604397,
+      "gamma_rad": 0.010207906384135062,
+      "reason": null
+    },
+    {
+      "t": 396.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1946.6411930126405,
+        1042.8267148500304
+      ],
+      "t_end": 408.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 871.7824273640005,
+      "speed_mps": 1881.1553175615747,
+      "height_m": 31842.177743245604,
+      "gamma_rad": 0.0058108184041626345,
+      "reason": null
+    },
+    {
+      "t": 408.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1946.6411930126405,
+        1042.8267148500304
+      ],
+      "t_end": 420.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 894.1336200690738,
+      "speed_mps": 1862.9318832130657,
+      "height_m": 31975.43202317804,
+      "gamma_rad": 0.0057641876294391705,
+      "reason": null
+    },
+    {
+      "t": 420.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1946.6411930126405,
+        1042.8267148500304
+      ],
+      "t_end": 432.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 916.2726249165082,
+      "speed_mps": 1845.610277002838,
+      "height_m": 32084.75264622958,
+      "gamma_rad": 0.003961295957192509,
+      "reason": null
+    },
+    {
+      "t": 432.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.448844503457,
+        1045.6077435979225
+      ],
+      "t_end": 444.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 938.2135392395481,
+      "speed_mps": 1829.8917233157422,
+      "height_m": 32119.270402868337,
+      "gamma_rad": -0.0012706847166905773,
+      "reason": null
+    },
+    {
+      "t": 444.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.448844503457,
+        1045.6077435979225
+      ],
+      "t_end": 456.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 959.9643006011164,
+      "speed_mps": 1812.236297525455,
+      "height_m": 32054.74165385836,
+      "gamma_rad": -0.0023114608626843124,
+      "reason": null
+    },
+    {
+      "t": 456.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.448844503457,
+        1045.6077435979225
+      ],
+      "t_end": 468.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 981.4994263881234,
+      "speed_mps": 1794.7299344570567,
+      "height_m": 31994.56849842516,
+      "gamma_rad": -0.0025267298639200094,
+      "reason": null
+    },
+    {
+      "t": 468.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.448844503457,
+        1045.6077435979225
+      ],
+      "t_end": 480.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1002.8272359037509,
+      "speed_mps": 1777.7771538010174,
+      "height_m": 31927.499444846148,
+      "gamma_rad": -0.0040730024931477,
+      "reason": null
+    },
+    {
+      "t": 480.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1952.6279705377199,
+        1041.9781284472874
+      ],
+      "t_end": 492.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1023.9436266251178,
+      "speed_mps": 1759.326624130004,
+      "height_m": 31853.953865146694,
+      "gamma_rad": -0.002774689944612865,
+      "reason": null
+    },
+    {
+      "t": 492.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1952.6279705377199,
+        1041.9781284472874
+      ],
+      "t_end": 504.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1044.8527518508013,
+      "speed_mps": 1742.1956440761483,
+      "height_m": 31770.488712523667,
+      "gamma_rad": -0.0038611410753863914,
+      "reason": null
+    },
+    {
+      "t": 504.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1952.6279705377199,
+        1041.9781284472874
+      ],
+      "t_end": 516.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1065.5501092279658,
+      "speed_mps": 1725.421892818789,
+      "height_m": 31695.783539732492,
+      "gamma_rad": -0.0049011901653020174,
+      "reason": null
+    },
+    {
+      "t": 516.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1952.6279705377199,
+        1041.9781284472874
+      ],
+      "t_end": 528.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1086.0454781566527,
+      "speed_mps": 1708.271866564601,
+      "height_m": 31615.959362566082,
+      "gamma_rad": -0.004559096882298115,
+      "reason": null
+    },
+    {
+      "t": 528.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1955.9201203385362,
+        1043.663360195896
+      ],
+      "t_end": 540.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1106.3405267060234,
+      "speed_mps": 1690.9283846199507,
+      "height_m": 31524.713996106504,
+      "gamma_rad": -0.004085161101746504,
+      "reason": null
+    },
+    {
+      "t": 540.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1955.9201203385362,
+        1043.663360195896
+      ],
+      "t_end": 552.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1126.4300201775698,
+      "speed_mps": 1673.98171327301,
+      "height_m": 31442.471831125316,
+      "gamma_rad": -0.0042259644101687805,
+      "reason": null
+    },
+    {
+      "t": 552.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1955.9201203385362,
+        1043.663360195896
+      ],
+      "t_end": 564.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1146.3208662499733,
+      "speed_mps": 1657.591577219021,
+      "height_m": 31346.89206728442,
+      "gamma_rad": -0.0053586133600361805,
+      "reason": null
+    },
+    {
+      "t": 564.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1955.9201203385362,
+        1043.663360195896
+      ],
+      "t_end": 576.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1166.018636923131,
+      "speed_mps": 1641.5925379569767,
+      "height_m": 31225.80245638983,
+      "gamma_rad": -0.006839204079066795,
+      "reason": null
+    },
+    {
+      "t": 576.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1957.7751675871834,
+        1045.456477342788
+      ],
+      "t_end": 588.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1185.5282235249285,
+      "speed_mps": 1625.9289135593972,
+      "height_m": 31071.114533527933,
+      "gamma_rad": -0.008464265502611474,
+      "reason": null
+    },
+    {
+      "t": 588.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1957.7751675871834,
+        1045.456477342788
+      ],
+      "t_end": 600.0,
+      "cl_target": 0.09191935914777936,
+      "requested_w": 0.0,
+      "range_km": 1204.850995441017,
+      "speed_mps": 1610.4273071447897,
+      "height_m": 30895.600294624903,
+      "gamma_rad": -0.009851485029756323,
+      "reason": null
+    },
+    {
+      "t": 600.0,
+      "cl_before": 0.09191935914777936,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1957.7751675871834,
+        1045.456477342788
+      ],
+      "t_end": 612.0,
+      "cl_target": 0.09691935914777937,
+      "requested_w": 0.0,
+      "range_km": 1223.9731631158786,
+      "speed_mps": 1593.3139948247908,
+      "height_m": 30744.69856439996,
+      "gamma_rad": -0.008345158886680765,
+      "reason": null
+    },
+    {
+      "t": 612.0,
+      "cl_before": 0.09691935914777937,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1957.7751675871834,
+        1045.456477342788
+      ],
+      "t_end": 624.0,
+      "cl_target": 0.10191935914777937,
+      "requested_w": 0.0,
+      "range_km": 1242.8868322095452,
+      "speed_mps": 1574.1835297397417,
+      "height_m": 30637.138122548324,
+      "gamma_rad": -0.0030823976774671975,
+      "reason": null
+    },
+    {
+      "t": 624.0,
+      "cl_before": 0.10191935914777937,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.9263246359585,
+        1043.3129602024048
+      ],
+      "t_end": 636.0,
+      "cl_target": 0.10691935914777938,
+      "requested_w": 0.0,
+      "range_km": 1261.5742503416725,
+      "speed_mps": 1555.372946233997,
+      "height_m": 30617.76760691922,
+      "gamma_rad": 0.0010468294043467794,
+      "reason": null
+    },
+    {
+      "t": 636.0,
+      "cl_before": 0.10691935914777938,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.9263246359585,
+        1043.3129602024048
+      ],
+      "t_end": 648.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1280.0422470028532,
+      "speed_mps": 1537.7148103420423,
+      "height_m": 30649.696658610166,
+      "gamma_rad": 0.0015053561347725948,
+      "reason": null
+    },
+    {
+      "t": 648.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.9263246359585,
+        1043.3129602024048
+      ],
+      "t_end": 660.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1298.3078980891235,
+      "speed_mps": 1521.424299648029,
+      "height_m": 30653.351685483496,
+      "gamma_rad": -0.0016081250797107213,
+      "reason": null
+    },
+    {
+      "t": 660.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.9263246359585,
+        1043.3129602024048
+      ],
+      "t_end": 672.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1316.3811063253984,
+      "speed_mps": 1505.0614490481637,
+      "height_m": 30596.143224453655,
+      "gamma_rad": -0.003979241891927438,
+      "reason": null
+    },
+    {
+      "t": 672.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1945.8469193496871,
+        1046.4047941058109
+      ],
+      "t_end": 684.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1334.2498831212076,
+      "speed_mps": 1487.111494016427,
+      "height_m": 30536.79321221061,
+      "gamma_rad": -0.002102204297632672,
+      "reason": null
+    },
+    {
+      "t": 684.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1945.8469193496871,
+        1046.4047941058109
+      ],
+      "t_end": 696.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1351.9129974704445,
+      "speed_mps": 1471.1902034137843,
+      "height_m": 30486.987923664114,
+      "gamma_rad": -0.004155352680017791,
+      "reason": null
+    },
+    {
+      "t": 696.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1945.8469193496871,
+        1046.4047941058109
+      ],
+      "t_end": 708.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1369.3785331062036,
+      "speed_mps": 1453.943275265446,
+      "height_m": 30431.76969628913,
+      "gamma_rad": -0.0027022994628412107,
+      "reason": null
+    },
+    {
+      "t": 708.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1945.8469193496871,
+        1046.4047941058109
+      ],
+      "t_end": 720.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1386.647413888447,
+      "speed_mps": 1437.459298359174,
+      "height_m": 30372.619126305217,
+      "gamma_rad": -0.003088237234857983,
+      "reason": null
+    },
+    {
+      "t": 720.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1947.2997268619438,
+        1045.5942320743593
+      ],
+      "t_end": 732.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1403.7178866021238,
+      "speed_mps": 1421.2872784539586,
+      "height_m": 30303.469014731367,
+      "gamma_rad": -0.005058201511625566,
+      "reason": null
+    },
+    {
+      "t": 732.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1947.2997268619438,
+        1045.5942320743593
+      ],
+      "t_end": 744.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1420.5986075405888,
+      "speed_mps": 1405.6758473968875,
+      "height_m": 30197.51104352719,
+      "gamma_rad": -0.007534220253991992,
+      "reason": null
+    },
+    {
+      "t": 744.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1947.2997268619438,
+        1045.5942320743593
+      ],
+      "t_end": 756.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1437.2973273341672,
+      "speed_mps": 1390.7796522020276,
+      "height_m": 30039.64854462103,
+      "gamma_rad": -0.011149298475029809,
+      "reason": null
+    },
+    {
+      "t": 756.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1947.2997268619438,
+        1045.5942320743593
+      ],
+      "t_end": 768.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1453.8185065440116,
+      "speed_mps": 1375.9138631961916,
+      "height_m": 29837.384834409153,
+      "gamma_rad": -0.013065030812319028,
+      "reason": null
+    },
+    {
+      "t": 768.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.5771344399152,
+        1044.0279300789732
+      ],
+      "t_end": 780.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1470.165366033631,
+      "speed_mps": 1361.6676521084664,
+      "height_m": 29597.03329394424,
+      "gamma_rad": -0.016373766740638094,
+      "reason": null
+    },
+    {
+      "t": 780.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.5771344399152,
+        1044.0279300789732
+      ],
+      "t_end": 792.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1486.3424438335157,
+      "speed_mps": 1347.2274048853767,
+      "height_m": 29316.682621659158,
+      "gamma_rad": -0.017235371730807435,
+      "reason": null
+    },
+    {
+      "t": 792.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.5771344399152,
+        1044.0279300789732
+      ],
+      "t_end": 804.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1502.3439733288187,
+      "speed_mps": 1332.2258523711048,
+      "height_m": 29054.314573608863,
+      "gamma_rad": -0.015224950780938329,
+      "reason": null
+    },
+    {
+      "t": 804.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1948.5771344399152,
+        1044.0279300789732
+      ],
+      "t_end": 816.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1518.165549657917,
+      "speed_mps": 1316.8790674993995,
+      "height_m": 28837.48975553057,
+      "gamma_rad": -0.011882497639001231,
+      "reason": null
+    },
+    {
+      "t": 816.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.6677733986858,
+        1045.3388721625197
+      ],
+      "t_end": 828.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1533.8042905898699,
+      "speed_mps": 1301.4484464780571,
+      "height_m": 28675.954736186715,
+      "gamma_rad": -0.008543879181598987,
+      "reason": null
+    },
+    {
+      "t": 828.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.6677733986858,
+        1045.3388721625197
+      ],
+      "t_end": 840.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1549.2578255412473,
+      "speed_mps": 1285.8730952956485,
+      "height_m": 28576.96996458953,
+      "gamma_rad": -0.004838741245316458,
+      "reason": null
+    },
+    {
+      "t": 840.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.6677733986858,
+        1045.3388721625197
+      ],
+      "t_end": 852.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1564.5308479687017,
+      "speed_mps": 1271.1359275374134,
+      "height_m": 28503.140014990193,
+      "gamma_rad": -0.004918057316073187,
+      "reason": null
+    },
+    {
+      "t": 852.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1949.6677733986858,
+        1045.3388721625197
+      ],
+      "t_end": 864.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1579.6284787596699,
+      "speed_mps": 1256.9360339846814,
+      "height_m": 28439.96617029697,
+      "gamma_rad": -0.004948017339277629,
+      "reason": null
+    },
+    {
+      "t": 864.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.107175701476,
+        1045.7223460627497
+      ],
+      "t_end": 876.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1594.5592490973079,
+      "speed_mps": 1242.652309933424,
+      "height_m": 28370.107688891305,
+      "gamma_rad": -0.004319793027982955,
+      "reason": null
+    },
+    {
+      "t": 876.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.107175701476,
+        1045.7223460627497
+      ],
+      "t_end": 888.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1609.3202280398682,
+      "speed_mps": 1228.615209092161,
+      "height_m": 28313.169188199416,
+      "gamma_rad": -0.004010539781619908,
+      "reason": null
+    },
+    {
+      "t": 888.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.107175701476,
+        1045.7223460627497
+      ],
+      "t_end": 900.0,
+      "cl_target": 0.11191935914777938,
+      "requested_w": 0.0,
+      "range_km": 1623.9198748748663,
+      "speed_mps": 1215.6431247140788,
+      "height_m": 28230.56723647959,
+      "gamma_rad": -0.007598811575603774,
+      "reason": null
+    },
+    {
+      "t": 900.0,
+      "cl_before": 0.11191935914777938,
+      "requested_action": 24,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.107175701476,
+        1045.7223460627497
+      ],
+      "t_end": 912.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1638.3712239973593,
+      "speed_mps": 1203.8447005600062,
+      "height_m": 28072.43631114434,
+      "gamma_rad": -0.014206568314811532,
+      "reason": null
+    },
+    {
+      "t": 912.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.990141667519,
+        1046.4965745716806
+      ],
+      "t_end": 924.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1652.68425342165,
+      "speed_mps": 1192.4863617334263,
+      "height_m": 27829.812248401053,
+      "gamma_rad": -0.01901226856868308,
+      "reason": null
+    },
+    {
+      "t": 924.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.990141667519,
+        1046.4965745716806
+      ],
+      "t_end": 936.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1666.8607142819158,
+      "speed_mps": 1180.8336012197112,
+      "height_m": 27549.476741604234,
+      "gamma_rad": -0.019139417704903797,
+      "reason": null
+    },
+    {
+      "t": 936.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.990141667519,
+        1046.4965745716806
+      ],
+      "t_end": 948.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1680.8944214663948,
+      "speed_mps": 1168.4812678985452,
+      "height_m": 27309.440270459734,
+      "gamma_rad": -0.014779962615087938,
+      "reason": null
+    },
+    {
+      "t": 948.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.990141667519,
+        1046.4965745716806
+      ],
+      "t_end": 960.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1694.7812687133203,
+      "speed_mps": 1156.0868360356803,
+      "height_m": 27132.924902855506,
+      "gamma_rad": -0.01067902517768053,
+      "reason": null
+    },
+    {
+      "t": 960.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.1859353515438,
+        1048.2373985400852
+      ],
+      "t_end": 972.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1708.5243846785954,
+      "speed_mps": 1144.4574634236262,
+      "height_m": 26990.145877082614,
+      "gamma_rad": -0.010721234685592697,
+      "reason": null
+    },
+    {
+      "t": 972.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.1859353515438,
+        1048.2373985400852
+      ],
+      "t_end": 984.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1722.1351856611327,
+      "speed_mps": 1133.9329543925776,
+      "height_m": 26821.409754616307,
+      "gamma_rad": -0.014232120317890293,
+      "reason": null
+    },
+    {
+      "t": 984.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.1859353515438,
+        1048.2373985400852
+      ],
+      "t_end": 996.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1735.6263763384463,
+      "speed_mps": 1124.6191524032542,
+      "height_m": 26593.19883946381,
+      "gamma_rad": -0.020185261928286402,
+      "reason": null
+    },
+    {
+      "t": 996.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.1859353515438,
+        1048.2373985400852
+      ],
+      "t_end": 1008.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1749.0136331177314,
+      "speed_mps": 1116.6470638118192,
+      "height_m": 26269.49420856164,
+      "gamma_rad": -0.027456417288634793,
+      "reason": null
+    },
+    {
+      "t": 1008.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.7317249349467,
+        1044.8737766450088
+      ],
+      "t_end": 1020.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1762.2940279595377,
+      "speed_mps": 1105.8956248681463,
+      "height_m": 25936.50393118252,
+      "gamma_rad": -0.02077791297157788,
+      "reason": null
+    },
+    {
+      "t": 1020.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.7317249349467,
+        1044.8737766450088
+      ],
+      "t_end": 1032.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1775.4336043770213,
+      "speed_mps": 1092.993896642021,
+      "height_m": 25737.89162451857,
+      "gamma_rad": -0.00910902219557971,
+      "reason": null
+    },
+    {
+      "t": 1032.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.7317249349467,
+        1044.8737766450088
+      ],
+      "t_end": 1044.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1788.4206091422893,
+      "speed_mps": 1080.471745506937,
+      "height_m": 25665.17768774841,
+      "gamma_rad": -0.003409603143495217,
+      "reason": null
+    },
+    {
+      "t": 1044.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.7317249349467,
+        1044.8737766450088
+      ],
+      "t_end": 1056.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1801.2671192093906,
+      "speed_mps": 1069.579827554811,
+      "height_m": 25610.872443292,
+      "gamma_rad": -0.006354610088499604,
+      "reason": null
+    },
+    {
+      "t": 1056.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.6051927732397,
+        1042.5236281174189
+      ],
+      "t_end": 1068.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1813.9953001957867,
+      "speed_mps": 1060.8049508834358,
+      "height_m": 25475.97857032554,
+      "gamma_rad": -0.015687880960918364,
+      "reason": null
+    },
+    {
+      "t": 1068.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.6051927732397,
+        1042.5236281174189
+      ],
+      "t_end": 1080.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1826.6292526921463,
+      "speed_mps": 1054.038471454552,
+      "height_m": 25207.100360132114,
+      "gamma_rad": -0.026843616046890985,
+      "reason": null
+    },
+    {
+      "t": 1080.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.6051927732397,
+        1042.5236281174189
+      ],
+      "t_end": 1092.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1839.1908281818983,
+      "speed_mps": 1049.327639973616,
+      "height_m": 24786.48130220767,
+      "gamma_rad": -0.04031227989889708,
+      "reason": null
+    },
+    {
+      "t": 1092.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.6051927732397,
+        1042.5236281174189
+      ],
+      "t_end": 1104.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1851.7007055201066,
+      "speed_mps": 1046.0563279625007,
+      "height_m": 24205.095093261327,
+      "gamma_rad": -0.05097590228548808,
+      "reason": null
+    },
+    {
+      "t": 1104.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.713152467306,
+        1041.9150340606477
+      ],
+      "t_end": 1116.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1864.165439026268,
+      "speed_mps": 1041.8009564664794,
+      "height_m": 23585.076900704717,
+      "gamma_rad": -0.048213415941311545,
+      "reason": null
+    },
+    {
+      "t": 1116.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.713152467306,
+        1041.9150340606477
+      ],
+      "t_end": 1128.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1876.5911795115187,
+      "speed_mps": 1039.759007999767,
+      "height_m": 22943.27829574035,
+      "gamma_rad": -0.05479576746762401,
+      "reason": null
+    },
+    {
+      "t": 1128.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.713152467306,
+        1041.9150340606477
+      ],
+      "t_end": 1140.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1888.9974103385962,
+      "speed_mps": 1038.4550532669145,
+      "height_m": 22229.433138603217,
+      "gamma_rad": -0.05724787089532719,
+      "reason": null
+    },
+    {
+      "t": 1140.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1951.713152467306,
+        1041.9150340606477
+      ],
+      "t_end": 1152.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1901.3872829187883,
+      "speed_mps": 1036.6840313165376,
+      "height_m": 21528.104901977356,
+      "gamma_rad": -0.052810703980324614,
+      "reason": null
+    },
+    {
+      "t": 1152.0,
+      "cl_before": 0.11691935914777939,
+      "requested_action": 12,
+      "chosen_plan": [
+        0.05343094671179784,
+        0.09294697432218739,
+        0.11184361137892308,
+        0.11637520532701577,
+        0.0,
+        0.00101731203847281,
+        0.00478818284366608,
+        0.010220363614114639
+      ],
+      "prediction": [
+        1950.8046493068784,
+        1029.5675810727037
+      ],
+      "t_end": 1155.0,
+      "cl_target": 0.11691935914777939,
+      "requested_w": 0.0,
+      "range_km": 1904.4822774068439,
+      "speed_mps": 1036.5902913115506,
+      "height_m": 21361.77339064905,
+      "gamma_rad": -0.054377274026314794,
+      "reason": "NOT_CERTIFIED"
+    }
+  ],
+  "started": "2026-12-02T04:50:59.434906+00:00",
+  "ended": "2026-12-02T05:04:11.104333+00:00",
+  "initial_snapshot_hash": "f4cd8756bef46b991e825eceff789ce2d81cfd16a5c3924658c003f15710b414",
+  "files": {
+    "attempts/c19_Q11_bb1c5f6e3b/certification.jsonl.gz": "c88e7316a06116e760eef533e328082ecd67e286c444729775b780eda152e9bc",
+    "attempts/c19_Q11_bb1c5f6e3b/controller.jsonl.gz": "8b3ab947f43ef7ae4e3b61a47aa051302c141dc247fcb105f7e599e03fbeaaac"
+  }
+}
