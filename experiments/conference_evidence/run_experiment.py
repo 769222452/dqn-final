@@ -165,6 +165,7 @@ def run_case(plan_path: Path, case_id: str, out_root: Path, max_decisions: int |
                     stop = "EXECUTION_REFUSED:" + exc.reason
                     break
                 row = {"step": k, "t_start_s": info["t_start_s"], "t_end_s": env.t,
+                       "state_end": env.x.tolist(),
                        "action": action, "requested_action": int(np.argmax(pref)),
                        "CL_cmd": info["CL_cmd"], "executed_CL_mean": info["executed_CL_mean"],
                        "range_m": info["range_m"], "pre_context": info["pre_context"],
@@ -196,6 +197,7 @@ def run_case(plan_path: Path, case_id: str, out_root: Path, max_decisions: int |
         channels = {k: sum(r["channel"] == k for r in rows) for k in sorted({r["channel"] for r in rows})}
         summary = {"case_id": case_id, "group": case["group"], "scenario_id": case["scenario_id"],
                    "training_seed": case["training_seed"], "stop": stop, "t_end_s": float(env.t),
+                   "terminal_state": env.x.tolist(),
                    "completed": stop == "SUCCESS" and abs(env.t - 1200.0) < 1e-6,
                    "range_km": float(env.x[3] / 1000), "wall_s": time.perf_counter() - started,
                    "steps": len(rows), "channels": channels, "fixed_geometry_verified": fixed_verified,

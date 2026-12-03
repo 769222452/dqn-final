@@ -35,13 +35,23 @@ def _exact_boundary(steps: list[dict], summary: dict, t: float) -> dict:
         return {"time_s": t, "state": None, "range_km": None, "status": "STOPPED_BEFORE_BOUNDARY"}
     found = []
     for row in steps:
-        for time_key, context_key in (("t_start_s", "pre_context"), ("t_end_s", "post_context")):
-            if abs(row[time_key] - t) < 1e-8:
-                state = row.get(context_key, {}).get("x")
-                if state is not None:
-                    if len(state) != 4:
-                        raise ValueError("INVALID_BOUNDARY_STATE")
-                    found.append(state)
+        if abs(row["t_start_s"] - t) < 1e-8:
+            state = row.get("pre_context", {}).get("x")
+            if state is not None:
+                if len(state) != 4:
+                    raise ValueError("INVALID_BOUNDARY_STATE")
+                found.append(state)
+        if abs(row["t_end_s"] - t) < 1e-8:
+            # Historical commit() logs post_context at t_start. Trust it as an
+            # end state only if its own timestamp agrees with the end time.
+            state = row.get("state_end")
+            post = row.get("post_context", {})
+            if state is None and post.get("t") is not None and abs(post["t"] - t) < 1e-8:
+                state = post.get("x")
+            if state is not None:
+                if len(state) != 4:
+                    raise ValueError("INVALID_BOUNDARY_STATE")
+                found.append(state)
         if abs(row["t_end_s"] - t) < 1e-8 and row.get("range_m") is not None:
             found.append([None, None, None, row["range_m"]])
     if not found and summary.get("t_end_s") == t and summary.get("range_km") is not None:

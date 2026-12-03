@@ -31,6 +31,17 @@ def test_exact_boundary_uses_post_state_and_rejects_extrapolation():
     assert _exact_boundary(steps, {"t_end_s": 90}, 300)["range_km"] is None
 
 
+def test_historical_stale_post_context_is_not_an_end_state():
+    steps = _steps(90)
+    for row in steps:
+        row["post_context"] = dict(row["pre_context"])
+    at_90 = _exact_boundary(steps, {"t_end_s": 90, "range_km": 90}, 90)
+    assert at_90["status"] == "RANGE_ONLY" and at_90["state"] is None
+    steps[-1]["state_end"] = [40000., 2400., -.01, 90000.]
+    at_90 = _exact_boundary(steps, {"t_end_s": 90, "range_km": 90}, 90)
+    assert at_90["status"] == "STATE_RECORDED" and at_90["state"][3] == 90000.
+
+
 def test_missing_cases_remain_in_denominator(tmp_path):
     plan = make_plan("pilot")
     plan_path = tmp_path / "plan.json"
