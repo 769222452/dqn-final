@@ -39,7 +39,7 @@ class ParentPolicy:
 
 def legacy_parent(cfg: dict, morph: bool, experiment_id: str | None = None) -> ParentPolicy:
     options = action_manifest(cfg, morph)
-    baseline = options[-1].action_id
+    baseline = next(action.action_id for action in options if action.legacy)
     manifest = dict(
         schema="v4r-parent/1", stages=[], morph=bool(morph),
         macro=cfg["macro"], start_rule=cfg["start_rule"],
@@ -50,10 +50,24 @@ def legacy_parent(cfg: dict, morph: bool, experiment_id: str | None = None) -> P
     return ParentPolicy(manifest, lambda observation: baseline)
 
 
+def initial_parent(cfg: dict, morph: bool, experiment_id: str | None = None) -> ParentPolicy:
+    """New experiment only: improve on an unchanged strong initial controller."""
+    from .profiles import is_pcinit
+    parent = legacy_parent(cfg, morph, experiment_id)
+    if not is_pcinit(cfg) or not morph:
+        return parent
+    from .pcinit import SPEC
+    baseline = next(a.action_id for a in action_manifest(cfg, morph) if a.name == 'STRONG_PC')
+    manifest = deepcopy(parent.manifest)
+    manifest['initializer'] = dict(schema='v4r-strong-pc-initializer/1', controller=deepcopy(SPEC))
+    return ParentPolicy(manifest, lambda observation: baseline)
+
+
 def parent_from_manifest(cfg: dict, manifest: dict) -> ParentPolicy:
     """Reload the complete frozen stage chain; reject semantic/hash mismatches."""
     from .learning import staged_parent
-    parent = legacy_parent(cfg, bool(manifest["morph"]), manifest.get("experiment_id"))
+    factory = initial_parent if 'initializer' in manifest else legacy_parent
+    parent = factory(cfg, bool(manifest["morph"]), manifest.get("experiment_id"))
     for stage in manifest["stages"]:
         parent = staged_parent(parent, stage, cfg)
     if parent.manifest != manifest:

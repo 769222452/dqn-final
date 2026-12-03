@@ -38,7 +38,10 @@ def action_manifest(cfg: dict, morph: bool) -> list[MacroAction]:
         for w in (w_levels if morph else (0.0,)):
             rows.append(MacroAction(len(rows), f"r={r:.2f},w={w:.1f}", r, w))
     rows.append(MacroAction(len(rows), "LEGACY_RULE", None, None))
-    if len(rows) != (31 if morph else 6):
+    from .profiles import is_pcinit
+    if is_pcinit(cfg) and morph:
+        rows.append(MacroAction(len(rows), "STRONG_PC", None, None))
+    if len(rows) != ((32 if is_pcinit(cfg) else 31) if morph else 6):
         raise AssertionError("Unexpected V4R action dictionary size")
     return rows
 
@@ -49,6 +52,12 @@ def manifest_json(cfg: dict, morph: bool) -> list[dict]:
 
 def low_level_action(env, action: MacroAction, cfg: dict) -> int:
     """Calculate a fresh 12 s command from the state reached by the last step."""
+    if action.name == 'STRONG_PC':
+        from .profiles import is_pcinit
+        from .pcinit import pc_action
+        if not is_pcinit(cfg) or not env.morph:
+            raise ValueError('STRONG_PC macro is restricted to the independent PC-init profile')
+        return pc_action(env)
     if action.legacy:
         start = dict(cfg["start_rule"], kind="pfb", morph=env.morph)
         return int(policy.initial_action(start, env.features(extra=True)))

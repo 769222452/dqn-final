@@ -10,14 +10,19 @@ import numpy as np
 DAY = 'v4r_24h_full_physics'
 MORPH_NOLA = 'v4r_morph_no_lookahead_24h'
 TRUST = 'v4r_trust_no_lookahead_24h'
+PCINIT = 'v4r_pcinit_no_lookahead_24h'
+
+
+def is_pcinit(cfg):
+    return cfg['v4r'].get('profile') == PCINIT
 
 
 def is_trust(cfg):
-    return cfg['v4r'].get('profile') == TRUST
+    return cfg['v4r'].get('profile') in (TRUST, PCINIT)
 
 
 def morph_only(cfg):
-    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST)
+    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT)
 
 
 def training_modes(cfg):
@@ -37,6 +42,8 @@ def method_specs(cfg):
 
 
 def profile_files(cfg):
+    if is_pcinit(cfg):
+        return ('experiments/v4r/PROTOCOL_PCINIT.md', 'configs/v4r_pcinit_no_lookahead.yaml')
     if is_trust(cfg):
         return ('experiments/v4r/PROTOCOL_TRUST.md', 'configs/v4r_trust_no_lookahead.yaml')
     if morph_only(cfg):
@@ -46,9 +53,9 @@ def profile_files(cfg):
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY, MORPH_NOLA, TRUST):
+    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name in (DAY, MORPH_NOLA, TRUST)
+    return name in (DAY, MORPH_NOLA, TRUST, PCINIT)
 
 
 def test_count(cfg):
@@ -57,6 +64,12 @@ def test_count(cfg):
 
 def validate_day(cfg):
     from target_rl import config
+    if is_pcinit(cfg):
+        from .pcinit import expected_config
+        if cfg != expected_config():
+            raise ValueError('PC-init profile differs from its frozen independent protocol')
+        validate_day(config.load(config.ROOT/'configs/v4r_trust_no_lookahead.yaml'))
+        return
     if is_trust(cfg):
         from .trust_learning import expected_config
         if cfg != expected_config():
@@ -147,9 +160,10 @@ def coverage(rows):
 def workload(cfg):
     if is_trust(cfg):
         rounds = len(cfg['v4r']['trust']['decision_times_s'])
-        return dict(profile=TRUST, macro_boundaries=25, actions_morph=31, actions_fixed=6,
-                    states_per_batch_max=128, alternative_suffixes_per_batch_morph=3840,
-                    alternative_suffixes_per_batch_fixed=0, maximum_alternative_suffixes=3840*rounds,
+        count = 32 if is_pcinit(cfg) else 31
+        return dict(profile=cfg['v4r']['profile'], macro_boundaries=25, actions_morph=count, actions_fixed=6,
+                    states_per_batch_max=128, alternative_suffixes_per_batch_morph=128*(count-1),
+                    alternative_suffixes_per_batch_fixed=0, maximum_alternative_suffixes=128*(count-1)*rounds,
                     parent_action_checks=128*rounds, baseline_suffixes=128*rounds,
                     prefix_flights=128*rounds, gate_full_flights_reference=1024*rounds,
                     final_test_flights=640, test_cases_per_method=128, methods=5,

@@ -28,7 +28,7 @@ from .contracts import actor_contract, expected_work, split_manifest, validate
 from .identity import normalize_runtime_environment
 from .learning import fit_stage, staged_parent
 from .resources import limits, memory_preflight, parent_resident_bytes, thread_report
-from .rollout import legacy_parent, parent_from_manifest
+from .rollout import legacy_parent, initial_parent, parent_from_manifest
 from .scheduler import dispatch
 from .store import V4RStore
 from .profiles import is_day, test_count, method_specs, profile_files, morph_only, is_trust
@@ -116,7 +116,8 @@ def doctor(cfg, out, cpu_budget, workers, *, require_clean=False):
                 provisional_identity=manifest['id'], config=cfg,
                 dependencies=manifest['dependencies'], split_manifest=splits,
                 integrity_files=count, resource_limits=resource,
-                worker_request=workers, action_counts=dict(morph=31, fixed=6),
+                worker_request=workers, action_counts={name:len(action_manifest(cfg,morph))
+                    for name,morph in (('morph',True),('fixed',False))},
                 workload=expected_work(cfg), threadpool=pools,
                 codegen=dict(enabled=codegen.enabled(), compiler=toolchain,
                              require_compiled=codegen.require_compiled()),
@@ -434,7 +435,7 @@ def _consumed_tables(labels, parent, manifest, cfg, seed, morph, index, schedule
 
 def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, budget):
     """Resume one fit seed and geometry permission; rejected rounds still count."""
-    parent = legacy_parent(cfg, morph, manifest['id'])
+    parent = initial_parent(cfg, morph, manifest['id'])
     store = V4RStore(out/'training', manifest, cfg, morph)
     acceptance = splits['splits']['acceptance']
     training = splits['splits']['train']
@@ -721,6 +722,9 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
         suite += ('tests/test_v4r_morph_nola.py',)
     if is_trust(cfg):
         suite += ('tests/test_v4r_trust.py',)
+    from .profiles import is_pcinit
+    if is_pcinit(cfg):
+        suite += ('tests/test_v4r_pcinit.py',)
     def test_operation():
         env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
                    CF_RUNTIME='configs/runtime_v4r_full.json', TARGET_RL_LIBRARY='F8D2000B',
@@ -797,6 +801,13 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
                                    budget, flight_operation, check_flight, after_step)
         rows['morph' if morph else 'fixed'] = result
     extra = {}
+    if is_pcinit(cfg):
+        from .pcinit_checks import check_pc_continuation, verify_pc_continuation
+        folder = out/'engineering'/'pc_continuation'
+        extra['pc_continuation'] = _engineering_step(
+            out, manifest, 'pc_continuation', budget,
+            lambda: check_pc_continuation(folder, manifest, cfg, dev_cases[0]),
+            lambda row: verify_pc_continuation(folder, row), after_step)
     if is_trust(cfg):
         from .trust_checks import check_continuation, verify_continuation
         folder = out/'engineering'/'trust_continuation'

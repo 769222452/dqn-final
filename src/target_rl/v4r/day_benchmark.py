@@ -11,9 +11,9 @@ from target_rl.plan_identity import IdentityMismatch, content_hash
 from .benchmark import _run_batch
 from .flights import prefix_snapshots
 from .resources import limits, memory_preflight, parent_resident_bytes
-from .rollout import legacy_parent
+from .rollout import legacy_parent, initial_parent
 from .store import V4RStore
-from .profiles import training_modes, method_specs
+from .profiles import training_modes, method_specs, is_pcinit
 
 
 def calibrate(out, manifest, cfg, cases, workers, cpu_budget, budget, *, verify_only=False):
@@ -23,7 +23,7 @@ def calibrate(out, manifest, cfg, cases, workers, cpu_budget, budget, *, verify_
     all_loads = []
     for morph in (True, False):
         mode = 'morph' if morph else 'fixed'
-        parent = legacy_parent(cfg, morph, manifest['id'])
+        parent = initial_parent(cfg, morph, manifest['id'])
         store = V4RStore(out, manifest, cfg, morph)
         case = cases[0]
         times = [0., 576., 1152.]
@@ -38,9 +38,10 @@ def calibrate(out, manifest, cfg, cases, workers, cpu_budget, budget, *, verify_
             finally:
                 budget.add(time.monotonic()-started, 1)
         snapshots = [store.read_snapshot(case, t, parent) for t in times]
+        primary = 'initial_parent' if is_pcinit(cfg) and morph else 'legacy'
         templates = [dict(kind='benchmark', snapshot=snapshots[0], action_id=None,
                           day_method=method, case=case, stratum=method)
-                     for method in ('legacy', 'strong_pc')]
+                     for method in (primary, 'strong_pc')]
         templates += [dict(kind='benchmark', snapshot=s, action_id=0,
                            day_method='suffix', case=case, stratum=f'suffix_{int(t)}')
                       for s, t in zip(snapshots, times)]
@@ -77,7 +78,7 @@ def calibrate(out, manifest, cfg, cases, workers, cpu_budget, budget, *, verify_
         efficiency = min(1., seconds/(workers*measured['wall_s']))
         suffix = [r for r in measured['outcomes'] if r['day_method']=='suffix']
         modes[mode] = dict(
-            full_worker_s=max(r['wall_s'] for r in groups['legacy']),
+            full_worker_s=max(r['wall_s'] for r in groups[primary]),
             pc_worker_s=max(r['wall_s'] for r in groups['strong_pc']),
             pc_optimizer_worker_s=max(r['optimization_wall_s'] for r in groups['strong_pc']),
             suffix_worker_s_per_sim_s=max(r['wall_s']/r['requested_remaining_s'] for r in suffix),
@@ -106,7 +107,8 @@ def forecast(cfg, benchmark, workers):
         if efficiency <= 0 or workers < 1:
             raise ValueError('Invalid measured throughput')
         denom = workers*efficiency
-        action_count = 31 if mode == 'morph' else 6
+        from .actions import action_manifest
+        action_count = len(action_manifest(cfg, mode == 'morph'))
         by_mode[mode] = dict(
             # Up to 640 s mean remaining includes the preregistered revisit shift.
             labels_s=states*remaining*(action_count+1)*m['suffix_worker_s_per_sim_s']/denom,
