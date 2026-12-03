@@ -98,7 +98,15 @@ def build_flight(folder, label, initial_offset=None, config=None):
     env = CertifiedFlightEnvironment(plant, controller, physical, oracle, safety, event_sink=event_sink,
                                      artifact_sink=artifact_sink, ood_physics_fallback=config['ood_physics_fallback'])
     guard = env.lookahead_guard
-    assert guard is not None and guard.budget == 30. and guard.horizon == 30. and guard.max_evaluations == 12
+    # The separately versioned V4R no-lookahead study explicitly disables this
+    # guard. Keep all original guard-budget assertions when it is enabled.
+    enabled = safety.get('lookahead_enabled', True)
+    if not isinstance(enabled, bool):
+        raise ValueError('lookahead_enabled must be an explicit boolean')
+    if enabled:
+        assert guard is not None and guard.budget == 30. and guard.horizon == 30. and guard.max_evaluations == 12
+    else:
+        assert guard is None
     assert env.cl_actions == CL_ACTIONS
     assert controller.metadata['model_sha256'] == config['model_sha256']
     if initial_offset is not None:

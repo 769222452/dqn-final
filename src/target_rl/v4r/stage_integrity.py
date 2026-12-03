@@ -121,14 +121,11 @@ def verify_evaluation(out, manifest, cfg, test_cases, marker):
     if len(ids) != ntest or len(set(ids)) != ntest:
         raise IdentityMismatch('Frozen independent-test list has changed')
     expected = {}
-    for morph in (False, True):
-        mode = 'morph' if morph else 'fixed'
-        expected[f'legacy_{mode}'] = (morph, legacy_parent(cfg, morph, manifest['id']).identity)
-        expected[f'strong_pc_{mode}'] = (morph, None)
-        for seed in cfg['v4r']['training_seeds']:
-            name = f'rl_{mode}_s{seed}'
-            expected[name] = (morph,
-                              load_frozen_policy(out, manifest, cfg, seed, morph).identity)
+    from .profiles import method_specs
+    for name, morph, kind, seed in method_specs(cfg):
+        identity = (legacy_parent(cfg, morph, manifest['id']).identity if kind == 'legacy' else
+                    load_frozen_policy(out, manifest, cfg, seed, morph).identity if kind == 'rl' else None)
+        expected[name] = (morph, identity)
     if set(marker) != set(expected):
         raise IdentityMismatch('Evaluation stage marker has an incomplete method set')
     rows = {}

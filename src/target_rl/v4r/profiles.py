@@ -1,19 +1,47 @@
-"""Explicit workload protocols; the day workload never changes the physics."""
+"""Versioned workloads and the explicitly authorized no-lookahead experiment."""
 from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+import json
 
 import numpy as np
 
 DAY = 'v4r_24h_full_physics'
+MORPH_NOLA = 'v4r_morph_no_lookahead_24h'
+
+
+def morph_only(cfg):
+    return cfg['v4r'].get('profile') == MORPH_NOLA
+
+
+def training_modes(cfg):
+    return (True,) if morph_only(cfg) else (True, False)
+
+
+def method_specs(cfg):
+    """(name, morph permission, kind, seed); never label an untrained fixed rule RL."""
+    result = []
+    for morph in (False, True):
+        mode = 'morph' if morph else 'fixed'
+        result += [(f'legacy_{mode}', morph, 'legacy', None),
+                   (f'strong_pc_{mode}', morph, 'strong_pc', None)]
+        if morph in training_modes(cfg):
+            result += [(f'rl_{mode}_s{s}', morph, 'rl', s) for s in cfg['v4r']['training_seeds']]
+    return result
+
+
+def profile_files(cfg):
+    if morph_only(cfg):
+        return ('experiments/v4r/PROTOCOL_MORPH_NOLA.md', 'configs/v4r_morph_no_lookahead.yaml')
+    return ('experiments/v4r/PROTOCOL_24H.md', 'configs/v4r_24h_full_physics.yaml')
 
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY):
+    if name not in ('full', DAY, MORPH_NOLA):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name == DAY
+    return name in (DAY, MORPH_NOLA)
 
 
 def test_count(cfg):
@@ -24,6 +52,16 @@ def validate_day(cfg):
     from target_rl import config
     baseline = deepcopy(config.load(config.ROOT/'configs/v4r_full.yaml'))
     actual = deepcopy(cfg)
+    if morph_only(cfg):
+        expected_path = 'configs/runtime_v4r_morph_no_lookahead.json'
+        if actual['chain']['runtime'] != expected_path:
+            raise ValueError('No-lookahead profile requires its own runtime identity')
+        reference = json.loads((config.ROOT/baseline['chain']['runtime']).read_text(encoding='utf-8'))
+        reference['safety_options']['lookahead_enabled'] = False
+        runtime = json.loads((config.ROOT/expected_path).read_text(encoding='utf-8'))
+        if runtime != reference:
+            raise ValueError('Only lookahead_enabled may differ in the no-lookahead runtime')
+        actual['chain']['runtime'] = baseline['chain']['runtime']
     a, b = actual.pop('v4r'), baseline.pop('v4r')
     actual['experiment']['tag'] = baseline['experiment']['tag']
     if actual != baseline:
@@ -86,6 +124,16 @@ def coverage(rows):
 
 
 def workload(cfg):
+    if morph_only(cfg):
+        return dict(profile=MORPH_NOLA, macro_boundaries=25, actions_morph=31, actions_fixed=6,
+                    states_per_batch_max=64, alternative_suffixes_per_batch_morph=1920,
+                    alternative_suffixes_per_batch_fixed=0, maximum_alternative_suffixes=5760,
+                    parent_action_checks=192, baseline_suffixes=192, prefix_flights=192,
+                    gate_full_flights_reference=2048, final_test_flights=640,
+                    test_cases_per_method=128, methods=5, independent_training_seeds=1,
+                    ensemble_members=5, rounds_per_mode_max=3, training_modes=['morph'],
+                    fixed_rl_training='DEFERRED', lookahead_enabled=False,
+                    note='User-authorized independent no-lookahead protocol; fixed classical controls retained; not a lookahead ablation or full-safety equivalence claim.')
     return dict(profile=DAY, macro_boundaries=25, actions_morph=31, actions_fixed=6,
                 states_per_batch_max=64, alternative_suffixes_per_batch_morph=1920,
                 alternative_suffixes_per_batch_fixed=320, maximum_alternative_suffixes=6720,

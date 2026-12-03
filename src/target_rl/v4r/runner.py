@@ -31,7 +31,7 @@ from .resources import limits, memory_preflight, parent_resident_bytes, thread_r
 from .rollout import legacy_parent, parent_from_manifest
 from .scheduler import dispatch
 from .store import V4RStore
-from .profiles import is_day, test_count
+from .profiles import is_day, test_count, method_specs, profile_files, morph_only
 
 
 ROOT = config.ROOT
@@ -79,10 +79,10 @@ def make_identity(cfg, splits, resources, *, require_clean=True):
                     text=PROTOCOL.read_text(encoding='utf-8'))
     extras = ['experiments/v4r/PROTOCOL.md', 'requirements-v4r-lock.txt', cfg['v4r']['region_file']]
     if is_day(cfg):
-        day_protocol = 'experiments/v4r/PROTOCOL_24H.md'
+        day_protocol, day_config = profile_files(cfg)
         protocol['workload_profile'] = dict(name=cfg['v4r']['profile'],
             text=(ROOT/day_protocol).read_text(encoding='utf-8'), day=cfg['v4r']['day'])
-        extras += [day_protocol, 'configs/v4r_24h_full_physics.yaml']
+        extras += [day_protocol, day_config]
     manifest = build_experiment_identity(
         cfg, dict(morph=actor_contract(cfg)['action_morph'],
                   fixed=actor_contract(cfg)['action_fixed']),
@@ -708,8 +708,11 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
                      'tests/test_v4r_consumption_replay.py')
     if is_day(cfg):
         suite += ('tests/test_v4r_day.py', 'tests/test_v4r_aero_kernels.py')
+    if morph_only(cfg):
+        suite += ('tests/test_v4r_morph_nola.py',)
     def test_operation():
         env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
+                   CF_RUNTIME='configs/runtime_v4r_full.json', TARGET_RL_LIBRARY='F8D2000B',
                    PYTHONPATH=str(ROOT/'src'))
         test = subprocess.run([sys.executable, '-m', 'pytest', '-q', *suite], cwd=ROOT,
                               env=env, capture_output=True, text=True, encoding='utf-8',
@@ -727,6 +730,8 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
     if (not isinstance(cert, CertifiedFlightEnvironment) or not cert.oracle_enabled or
             len(cert.db.candidates) != 2091):
         raise RuntimeError('Engineering used an incomplete or noncertified physical chain')
+    if morph_only(cfg) and cert.lookahead_guard is not None:
+        raise RuntimeError('No-lookahead experiment unexpectedly enabled the lookahead guard')
     def ocp_operation():
         from .actions import low_level_action
         from .flights import new_flight
@@ -783,6 +788,7 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
     return dict(tests=test['stdout'].strip().splitlines()[-1],
                 certified_environment_class=type(cert).__name__,
                 all_candidates=len(cert.db.candidates), oracle_enabled=cert.oracle_enabled,
+                lookahead_enabled=getattr(cert, 'lookahead_guard', None) is not None,
                 controlled_ocp=controlled,
                 complete_flights=rows)
 
@@ -896,13 +902,10 @@ def run_evaluate(out, manifest, cfg, splits, workers, budget):
     if len(test_ids) != ntest or len(set(test_ids)) != ntest:
         raise ValueError('Independent V4R test denominator changed')
     methods = []
-    for morph in (False, True):
-        suffix = 'morph' if morph else 'fixed'
-        methods.append((f'legacy_{suffix}', morph, legacy_parent(cfg, morph, manifest['id'])))
-        methods.append((f'strong_pc_{suffix}', morph, None))
-        for seed in cfg['v4r']['training_seeds']:
-            methods.append((f'rl_{suffix}_s{seed}', morph,
-                            load_frozen_policy(out, manifest, cfg, seed, morph)))
+    for name, morph, kind, seed in method_specs(cfg):
+        parent = (legacy_parent(cfg, morph, manifest['id']) if kind == 'legacy' else
+                  load_frozen_policy(out, manifest, cfg, seed, morph) if kind == 'rl' else None)
+        methods.append((name, morph, parent))
     result = {}
     for name, morph, parent in methods:
         path = out/'evaluation'/f'{name}.json'

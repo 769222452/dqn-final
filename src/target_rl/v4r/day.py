@@ -12,7 +12,7 @@ from target_rl.plan_identity import IdentityMismatch, _write_once, content_hash,
 from . import runner as R
 from .contracts import validate, split_manifest, expected_work
 from .day_benchmark import calibrate, forecast
-from .profiles import assignments, coverage
+from .profiles import assignments, coverage, training_modes, method_specs
 from .resources import limits, thread_report
 from .rollout import legacy_parent
 
@@ -87,8 +87,9 @@ def _completed_count(out, morph):
 
 def remaining_plan(out, budget, estimate):
     """Conservative preview only; each actual round still passes admission."""
-    completed = {m:_completed_count(out, m=='morph') for m in ('fixed','morph')}
-    pending = [(m,i) for i in range(3) for m in ('morph','fixed') if i >= completed[m]]
+    modes = [m for m in ('morph','fixed') if m in estimate['mode_rounds']]
+    completed = {m:_completed_count(out, m=='morph') for m in modes}
+    pending = [(m,i) for i in range(3) for m in modes if i >= completed[m]]
     reserved = max(budget.reserve_s, estimate['final_test_estimate_s']+budget.drain_s+budget.report_s)
     available = min(budget.soft_s, budget.wall_limit-reserved)-budget.elapsed()
     predicted = []
@@ -100,7 +101,7 @@ def remaining_plan(out, budget, estimate):
         available -= cost
     return dict(completed_rounds=completed, remaining_rounds=len(pending),
                 conservatively_fitting_next_rounds=predicted, test_and_drain_reserved_s=reserved,
-                full_final_case_reference=768,
+                full_final_case_reference=estimate.get('final_test_flights',768),
                 remaining_maximum_estimated_s=sum(estimate['mode_rounds'][m]['total_s']
                                                 for m,_ in pending)+estimate['final_test_estimate_s'],
                 note='Conservative preview, no cache/rejection discount and no long-tail guarantee')
@@ -111,7 +112,7 @@ def train_day(out, manifest, cfg, splits, workers, budget, estimate):
     decisions = []
     stopped = None
     for index in range(3):
-        for morph in (True, False):
+        for morph in training_modes(cfg):
             mode = 'morph' if morph else 'fixed'
             done = R._round_path(out, 17, morph, index).exists()
             admission = budget.admission(estimate['mode_rounds'][mode]['total_s'],
@@ -132,7 +133,7 @@ def train_day(out, manifest, cfg, splits, workers, budget, estimate):
         if stopped:
             break
     budget.phase = 'freeze'
-    for morph in (False, True):
+    for morph in training_modes(cfg):
         mode = 'morph' if morph else 'fixed'
         count = _completed_count(out, morph)
         # Completed rounds only: validate frozen labels and gates without new flight.
@@ -146,9 +147,9 @@ def train_day(out, manifest, cfg, splits, workers, budget, estimate):
 
 
 def verify_training(out, manifest, cfg, splits, workers, budget, row):
-    if set(row['result']) != {'fixed', 'morph'}:
+    if set(row['result']) != {'morph' if m else 'fixed' for m in training_modes(cfg)}:
         raise IdentityMismatch('Day training has an incomplete policy set')
-    for morph in (False, True):
+    for morph in training_modes(cfg):
         mode = 'morph' if morph else 'fixed'
         expected = row['result'][mode]
         n = expected['rounds']
@@ -172,6 +173,8 @@ def incomplete_report(out, manifest, cfg, splits, status, reason):
         policy = R.load_frozen_policy(out, manifest, cfg, 17, morph) if frozen.exists() else None
         for name, parent in [(f'legacy_{mode}', legacy_parent(cfg, morph, manifest['id'])),
                              (f'strong_pc_{mode}', None), (f'rl_{mode}_s17', policy)]:
+            if name not in {s[0] for s in method_specs(cfg)}:
+                continue
             completed = {}
             if name.startswith('rl_') and policy is None:
                 methods[name] = dict(planned=128, completed=0, not_completed=128, policy_frozen=False)
@@ -191,7 +194,7 @@ def incomplete_report(out, manifest, cfg, splits, status, reason):
     from .day_report import attempt_inventory
     record = dict(status=status, reason=reason, experiment_id=manifest['id'], methods=methods,
                   physical_attempts=attempt_inventory(out),
-                  completed_rounds={m:_completed_count(out,m=='morph') for m in ('fixed','morph')},
+                  completed_rounds={('morph' if m else 'fixed'):_completed_count(out,m) for m in training_modes(cfg)},
                   report_note='INCOMPLETE: no full-denominator success rate or method comparison')
     # Version by contents so a later verified resume cannot overwrite prior evidence.
     _write_once(out/'day_status'/(content_hash(record)+'.json'), record)

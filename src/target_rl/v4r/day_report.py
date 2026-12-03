@@ -10,7 +10,7 @@ import numpy as np
 from target_rl.plan_identity import IdentityMismatch, _write_once, content_hash, file_sha256
 from .report import _summarize, _write_text_once, _plots
 from .stage_integrity import verify_evaluation
-from .profiles import workload
+from .profiles import workload, method_specs, morph_only
 
 
 def attempt_inventory(out):
@@ -57,12 +57,15 @@ def paired(methods, cases, left, right, bootstraps):
 def build_day_report(out, manifest, cfg, cases, evaluation, training, estimate):
     out = Path(out)
     methods = verify_evaluation(out, manifest, cfg, cases, evaluation)
-    if len(methods) != 6:
-        raise IdentityMismatch('Day requires all six methods')
+    if set(methods) != {s[0] for s in method_specs(cfg)}:
+        raise IdentityMismatch('Day requires its complete frozen method set')
     summary = {name: _summarize(rows, 128) for name, rows in methods.items()}
     contrasts = [('rl_morph_s17', 'strong_pc_morph'), ('rl_morph_s17', 'rl_fixed_s17'),
                  ('rl_fixed_s17', 'legacy_fixed'), ('rl_morph_s17', 'legacy_morph'),
                  ('rl_fixed_s17', 'strong_pc_fixed'), ('legacy_morph', 'legacy_fixed')]
+    if morph_only(cfg):
+        contrasts = [('rl_morph_s17', 'strong_pc_morph'), ('rl_morph_s17', 'legacy_morph'),
+                     ('legacy_morph', 'legacy_fixed'), ('strong_pc_morph', 'strong_pc_fixed')]
     comparisons = [paired(methods, cases, a, b, cfg['experiment']['bootstrap']) for a, b in contrasts]
     path = out/'V4R_DAY_REPORT.json'
     if path.exists():
@@ -88,12 +91,14 @@ def build_day_report(out, manifest, cfg, cases, evaluation, training, estimate):
                      'day_wall_seconds','day_coverage','day_learning')})
     actual_work = attempt_inventory(out)
     budget=json.loads((out/'budget_state.json').read_text(encoding='utf-8'))
-    figures=_plots(out, summary, comparisons[:2], [17])
+    figures=_plots(out, summary, comparisons[:2], [17], morph_only=morph_only(cfg))
+    nmethods = len(methods)
     lines=['# V4R 24小时独立协议结果','',
            f'源码：{manifest["source"]["commit"]}；身份：{manifest["id"]}。',
            f'训练状态：{training["status"]}。每权限最多3轮，实际见下表；未采纳时保留父策略。',
            '本次为1个独立训练种子（17），每次拟合5个网络；不等于原五种子全实验。',
-           '独立测试：64个新扰动场景×2原目标×6方法，128案例/方法；全部768项完成。','',
+           f'独立测试：64个新扰动场景×2原目标×{nmethods}方法，128案例/方法；全部{128*nmethods}项完成。',
+           ('本次按用户要求关闭30秒前视保护，固定构型RL训练暂缓；所有方法使用同一关闭前视的认证链。其余审计、后置校正和真实OCP保留。本结果不是前视消融，也不代表启用前视时的性能。' if morph_only(cfg) else '30秒前视保护保留。'),'',
            '| 方法 | 命中/128 | 平均回报 | 航程绝对误差 km（飞完） | 末速绝对误差 m/s（飞完） | 真实越限 | 其他失败 | 平均切换 | 总计算 s |',
            '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
     for name,r in summary.items():
@@ -137,6 +142,7 @@ def build_day_report(out, manifest, cfg, cases, evaluation, training, estimate):
                 source_commit=manifest['source']['commit'], training=training, rounds=rounds,
                 method_summaries=summary, comparisons=comparisons, test_cases=128,
                 test_scenarios=64, independent_training_seeds=1, ensemble_members=5,
+                lookahead_enabled=not morph_only(cfg), fixed_rl_training='DEFERRED' if morph_only(cfg) else 'INCLUDED',
                 timing_seconds=timing, budget_at_report=budget, forecast=estimate,
                 planned_work=workload(cfg), actual_work=actual_work,
                 files=dict(figures, **{'V4R_DAY_REPORT_ZH.md':file_sha256(out/'V4R_DAY_REPORT_ZH.md')}))

@@ -13,6 +13,7 @@ from .flights import prefix_snapshots
 from .resources import limits, memory_preflight, parent_resident_bytes
 from .rollout import legacy_parent
 from .store import V4RStore
+from .profiles import training_modes, method_specs
 
 
 def calibrate(out, manifest, cfg, cases, workers, cpu_budget, budget, *, verify_only=False):
@@ -111,10 +112,13 @@ def forecast(cfg, benchmark, workers):
             # reuse saves work but is never required for this per-round admission.
             gates_s=4*256*m['full_worker_s']/denom, fit_misc_s=60.)
         by_mode[mode]['total_s'] = safety*sum(by_mode[mode].values())
-        final += safety*128*(2*m['full_worker_s']+m['pc_worker_s'])/denom
+        ordinary = 1 + int((mode == 'morph') in training_modes(cfg))
+        final += safety*128*(ordinary*m['full_worker_s']+m['pc_worker_s'])/denom
+    by_mode = {k:v for k,v in by_mode.items() if (k == 'morph') in training_modes(cfg)}
     return dict(schema='v4r-day-forecast/1', actual_workers=workers,
                 based_on='current target calibration, full evidence enabled',
                 mode_rounds=by_mode, final_test_estimate_s=final,
+                final_test_flights=128*len(method_specs(cfg)),
                 reference_maximum_s=sum(x['total_s']*3 for x in by_mode.values())+final,
                 assumptions=dict(safety_factor=safety, parent_cache_discount=0,
                                  early_rejection_discount=0, extreme_tail_bound=False),

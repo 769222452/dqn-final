@@ -110,7 +110,7 @@ def _summarize(outcomes, expected_cases=1024):
                 total_wall_s=float(sum(row['wall_s'] for row in rows)))
 
 
-def _plots(out, summary, comparisons, seeds):
+def _plots(out, summary, comparisons, seeds, *, morph_only=False):
     """Create compact, deterministic figures from the frozen independent test."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
@@ -119,6 +119,8 @@ def _plots(out, summary, comparisons, seeds):
     names = [('legacy_fixed', 'Rule\nfixed'), ('strong_pc_fixed', 'PC\nfixed'),
              ('rl_fixed', 'API\nfixed'), ('legacy_morph', 'Rule\nmorph'),
              ('strong_pc_morph', 'PC\nmorph'), ('rl_morph', 'API\nmorph')]
+    if morph_only:
+        names = [(key, display) for key, display in names if key != 'rl_fixed']
     fig = Figure(figsize=(9, 3.7), facecolor='white')
     FigureCanvasAgg(fig)
     axes = fig.subplots(1, 2)
@@ -161,7 +163,8 @@ def _plots(out, summary, comparisons, seeds):
         axis.plot([low, high], [position, position], color='#178A8D', linewidth=2.4)
         axis.scatter(center, position, color='#205081', s=56, zorder=3)
     axis.axvline(0, color='#788896', linewidth=1, linestyle='--')
-    axis.set_yticks([0, 1], ['API morph − PC morph', 'API morph − API fixed'])
+    axis.set_yticks([0, 1], ['API morph − PC morph',
+                           'API morph − Rule morph' if morph_only else 'API morph − API fixed'])
     axis.invert_yaxis()
     axis.set_xlabel('Paired hit-rate difference / percentage points')
     axis.set_xlim(min(0, *(100 * x for item in comparisons for x in
