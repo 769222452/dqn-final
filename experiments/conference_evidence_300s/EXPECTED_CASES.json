@@ -1,0 +1,22 @@
+{
+  "schema_version": "conference-protocol/1",
+  "status": "DRAFT",
+  "protocol_id": "project_latest_prefix_observation_draft",
+  "base_commit": "1a3ace45946f0a0b25e680cc051ba9382d30c669",
+  "original_task_duration_s": 1200,
+  "observation_window_end_s": 300,
+  "analysis_kind": "prefix_observation",
+  "groups": {
+    "C_F": "Non-learning comparator, verified fixed geometry; identity not yet assigned",
+    "C_M": "Same non-learning comparator, morph permitted; identity not yet assigned",
+    "R_F": "Counterfactual-advantage policy iteration, fixed geometry; no matching evidence assigned",
+    "R_M": "Same learning definition, morph permitted; no complete identified group assigned"
+  },
+  "cases": [],
+  "reason": "No preregistered four-group per-case manifest in this historical base. Existing directory inventory does not define the denominator.",
+  "primary_comparisons": ["R_M-R_F", "R_M-C_M"],
+  "multiplicity": "Bonferroni two-primary family: 97.5% interval each; descriptive auxiliary 95%",
+  "bootstrap": {"kind": "crossed seed/scenario paired percentile", "resamples": 10000, "seed": 0},
+  "failure_imputation": null,
+  "independent_300s_task_status": "NOT_READY"
+}

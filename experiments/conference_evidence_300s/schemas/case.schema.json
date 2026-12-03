@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Historical per-case evidence, null means unavailable",
+  "type": "object",
+  "required": ["schema_version", "protocol_id", "method_id", "morph_mode", "source_commit", "experiment_identity", "physics_asset_hash", "aerodynamic_database_hash", "execution_contract_hash", "policy_hash", "scenario_id", "training_seed", "ensemble_member_count", "original_task_id", "original_task_duration_s", "observation_window_end_s", "analysis_kind", "data_manifest_hash", "observation_available", "observation_window_completed", "observation_window_validity", "original_mission_completed", "original_terminal_time_s", "completion_category", "raw_stop_reason", "range_at_observation_km", "actual_geometry_record_validation", "source_evidence", "null_reasons"],
+  "properties": {
+    "schema_version": {"const": "conference-evidence/1"},
+    "protocol_id": {"type": "string"},
+    "method_id": {"type": "string"},
+    "scenario_id": {"type": "string"},
+    "training_seed": {"type": ["integer", "null"]},
+    "ensemble_member_count": {"type": ["integer", "null"], "minimum": 1},
+    "original_task_duration_s": {"type": "number", "exclusiveMinimum": 0},
+    "observation_window_end_s": {"type": "number", "exclusiveMinimum": 0},
+    "analysis_kind": {"enum": ["prefix_observation", "independent_task_results"]},
+    "observation_available": {"type": "boolean"},
+    "observation_window_completed": {"type": "boolean"},
+    "original_mission_completed": {"type": ["boolean", "null"]},
+    "original_terminal_time_s": {"type": ["number", "null"]},
+    "range_at_observation_km": {"type": ["number", "null"]},
+    "observation_window_validity": {"enum": ["VERIFIED", "UNVERIFIED", "BLOCKED"]},
+    "source_evidence": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["path", "sha256", "bytes"], "properties": {"path": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "bytes": {"type": "integer", "minimum": 0}}}},
+    "null_reasons": {"type": "object"}
+  },
+  "$comment": "File integrity, finite numbers, time semantics, source evidence, and pair comparability need semantic checks in addition to schema validation. Missing hashes cannot be filled with current asset hashes."
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Conference evidence protocol, not a flight configuration",
+  "type": "object",
+  "required": ["schema_version", "status", "protocol_id", "original_task_duration_s", "observation_window_end_s", "analysis_kind", "cases"],
+  "properties": {
+    "schema_version": {"const": "conference-protocol/1"},
+    "status": {"enum": ["DRAFT", "FROZEN"]},
+    "protocol_id": {"type": "string", "minLength": 1},
+    "original_task_duration_s": {"type": "number", "exclusiveMinimum": 0},
+    "observation_window_end_s": {"type": "number", "exclusiveMinimum": 0},
+    "analysis_kind": {"enum": ["prefix_observation", "independent_task_results"]},
+    "cases": {"type": "array", "items": {"type": "object", "required": ["method_id", "scenario_id", "training_seed"], "properties": {"method_id": {"type": "string"}, "scenario_id": {"type": "string"}, "training_seed": {"type": ["integer", "null"]}}}}
+  },
+  "$comment": "Additional cross-field and completeness checks are implemented in common.validate_inventory. No directory-derived formal denominator."
+}
