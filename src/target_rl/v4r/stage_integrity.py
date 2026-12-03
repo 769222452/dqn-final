@@ -13,6 +13,7 @@ from .report import (_paired_effects, _summarize, validate_evaluation_outcomes)
 from .rollout import legacy_parent
 from .store import V4RStore, _complete_gzip
 from .validation import validate_payload
+from .profiles import test_count
 
 
 def _read(path):
@@ -116,7 +117,8 @@ def verify_evaluation(out, manifest, cfg, test_cases, marker):
 
     out = Path(out)
     ids = [case['case_id'] for case in test_cases]
-    if len(ids) != 1024 or len(set(ids)) != 1024:
+    ntest = test_count(cfg)
+    if len(ids) != ntest or len(set(ids)) != ntest:
         raise IdentityMismatch('Frozen independent-test list has changed')
     expected = {}
     for morph in (False, True):
@@ -132,7 +134,7 @@ def verify_evaluation(out, manifest, cfg, test_cases, marker):
     rows = {}
     for name, (morph, policy_hash) in expected.items():
         relative = f'evaluation/{name}.json'
-        if marker[name] != {'cases': 1024, 'path': relative}:
+        if marker[name] != {'cases': ntest, 'path': relative}:
             raise IdentityMismatch('Evaluation stage marker points to a different method: '+name)
         record = _read(out/relative)
         raw = {key: value for key, value in record.items() if key != 'sha256'}

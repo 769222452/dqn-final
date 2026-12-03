@@ -68,6 +68,8 @@ def main():
                  through=args.through, max_wall_hours=args.max_wall_hours,
                  max_core_hours=args.max_core_hours, max_disk_gb=args.max_disk_gb)
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if result.get('status') in ('BUDGET_INFEASIBLE', 'INCOMPLETE', 'ENGINEERING_EXCEPTION'):
+        raise SystemExit(2)
 
 
 if __name__ == '__main__':

@@ -111,9 +111,51 @@ class AeroDatabase:
         """Coefficient curves over the alpha nodes at one Mach: [geometry, alpha_node, (CL, CD)]."""
         self.check(mach)
         i = int(np.clip(np.searchsorted(self.M, mach, side='right')-1, 0, len(self.M)-2))
-        c = self.c if indices is None else self.c[np.atleast_1d(indices)]
+        # Slice the one Mach interval before any advanced geometry indexing.
+        # A full-order view is safe only after checking values, not just length.
+        c = self.c[:, :, i]
+        if indices is not None:
+            indices = np.atleast_1d(indices)
+            if not (indices.dtype.kind in 'iu' and
+                    np.array_equal(indices, np.arange(len(self.ids)))):
+                c = c[indices]
         d = mach-self.M[i]
-        return ((c[:, 0, i]*d+c[:, 1, i])*d+c[:, 2, i])*d+c[:, 3, i]
+        return ((c[:, 0]*d+c[:, 1])*d+c[:, 2])*d+c[:, 3]
+
+    def _fixed_alpha(self, mach, cl_des, k):
+        """Exact one-row inverse; retain the original global monotonicity check.
+
+        Only used with the full ordered library. Reuse an existing full-query
+        cache entry, otherwise memoize the scalar inverse independently. No
+        approximate keys, changed iteration count or candidate pruning.
+        """
+        key = (float(mach), float(cl_des))
+        full_hit = self.__dict__.get('_equal_lift_cache', {}).get(key)
+        if full_hit is not None:
+            return full_hit[0][k]
+        cache = self.__dict__.setdefault('_fixed_alpha_cache', {})
+        fixed_key = (key, k)
+        if fixed_key in cache:
+            return cache[fixed_key]
+        y = self.curves(mach, self.candidates)
+        if not np.all(np.diff(y[..., 0], axis=1) > 0):
+            raise ValueError('Nonmonotone interpolated lift curve: branch-wise inversion required')
+        pc = PchipInterpolator(self.A, y[[k]], axis=1, extrapolate=False)
+        lo, hi = np.full(1, self.A[0]), np.full(1, self.A[-1])
+        rows = np.arange(1)
+        for _ in range(38):
+            mid = (lo+hi)/2
+            j = np.clip(np.searchsorted(self.A, mid, side='right')-1, 0, len(self.A)-2)
+            c = pc.c[:, j, rows, 0]
+            d = mid-self.A[j]
+            lift = ((c[0]*d+c[1])*d+c[2])*d+c[3]
+            lo = np.where(lift < cl_des, mid, lo)
+            hi = np.where(lift >= cl_des, mid, hi)
+        value = ((lo+hi)/2)[0]
+        if len(cache) >= 4096:
+            cache.clear()
+        cache[fixed_key] = value
+        return value
 
     def curves_slice(self, mach, indices, start, stop, channel):
         """Bit-identical to ``curves(mach, indices)[:, start:stop, channel]``.
@@ -208,10 +250,14 @@ class AeroDatabase:
             if not y[0] <= CL_des <= y[-1]:
                 return {'status': 'CL_UNREACHABLE_FIXED', 'geometry_index': None, 'feasible_count': 0,
                         'CL_des': float(CL_des)}
-            alpha, cd, ok = self.equal_lift(mach, CL_des)
-            cl_check, cd_check = self.coefficients_k(k, mach, alpha[k])
+            if self.candidates is None or np.array_equal(self.candidates, np.arange(len(self.ids))):
+                alpha_fixed = self._fixed_alpha(mach, CL_des, k)
+            else:
+                alpha, cd, ok = self.equal_lift(mach, CL_des)
+                alpha_fixed = alpha[k]
+            cl_check, cd_check = self.coefficients_k(k, mach, alpha_fixed)
             return {'status': 'MATCHED', 'geometry_index': k, 'geometry_id': self.ids[k], 'CL_des': float(CL_des),
-                    'alpha_rad': float(alpha[k]), 'CL': cl_check, 'CD': cd_check, 'CL_abs_error': abs(cl_check-CL_des),
+                    'alpha_rad': float(alpha_fixed), 'CL': cl_check, 'CD': cd_check, 'CL_abs_error': abs(cl_check-CL_des),
                     'feasible_count': 1, 'selection': 'FIXED_GEOMETRY'}
         alpha, cd, ok = self.equal_lift(mach, CL_des)
         if not ok.any():

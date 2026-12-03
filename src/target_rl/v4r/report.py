@@ -91,9 +91,9 @@ def validate_evaluation_outcomes(outcomes, case_ids, *, method):
     return outcomes
 
 
-def _summarize(outcomes):
+def _summarize(outcomes, expected_cases=1024):
     rows = list(outcomes.values())
-    if len(rows) != 1024:
+    if len(rows) != expected_cases:
         raise ValueError('Incomplete independent-test denominator')
     categories = Counter(row['failure_category'] for row in rows)
     completed = [row for row in rows if row['reason'] == 'END']

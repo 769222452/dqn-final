@@ -1,0 +1,96 @@
+"""Explicit workload protocols; the day workload never changes the physics."""
+from __future__ import annotations
+
+from collections import Counter
+from copy import deepcopy
+
+import numpy as np
+
+DAY = 'v4r_24h_full_physics'
+
+
+def is_day(cfg):
+    name = cfg['v4r'].get('profile', 'full')
+    if name not in ('full', DAY):
+        raise ValueError('Unknown V4R workload profile: '+str(name))
+    return name == DAY
+
+
+def test_count(cfg):
+    return 128 if is_day(cfg) else 1024
+
+
+def validate_day(cfg):
+    from target_rl import config
+    baseline = deepcopy(config.load(config.ROOT/'configs/v4r_full.yaml'))
+    actual = deepcopy(cfg)
+    a, b = actual.pop('v4r'), baseline.pop('v4r')
+    actual['experiment']['tag'] = baseline['experiment']['tag']
+    if actual != baseline:
+        raise ValueError('Day profile changed inherited physical/control/task configuration')
+    allowed = {'profile', 'training_seeds', 'max_api_rounds', 'pilot_rounds',
+               'scenarios_per_batch', 'splits', 'day'}
+    if {k: v for k, v in a.items() if k not in allowed} != {k: v for k, v in b.items() if k not in allowed}:
+        raise ValueError('Day profile changed learning/action/reward rules')
+    if (a['training_seeds'] != [17] or a['max_api_rounds'] != 3 or
+            a['pilot_rounds'] != 0 or a['scenarios_per_batch'] != 64):
+        raise ValueError('Day workload must be seed 17, three rounds, 64 states')
+    expected = dict(b['splits'], test=[25000, 25063])
+    if a['splits'] != expected:
+        raise ValueError('Day splits differ from the preregistered fresh test manifest')
+    if a['day'] != dict(schema='v4r-day-profile/1', schedule_seed=20261203,
+                       total_wall_hours=24.0, training_soft_hours=18.0,
+                       test_reserve_hours=6.0, drain_reserve_minutes=30.0,
+                       report_reserve_minutes=5.0, cost_safety_factor=1.25,
+                       benchmark_repeats=2, early_reject='integer_bounds_only'):
+        raise ValueError('Day scheduling/budget contract changed; version a new protocol')
+
+
+def assignments(cases, index, cfg):
+    """64 distinct clusters; one target/time per case, never cases x 25 times.
+
+    A fixed shuffle of 128 clusters is visited in halves. Repeat visits swap
+    target and time (one macro step with wrap). The first visit uses mirror
+    pairs covering all 25 boundaries, with mean remaining duration 624 s.
+    """
+    groups = {}
+    for case in cases:
+        groups.setdefault(case['scenario_id'], {})[case['stratum']] = case
+    names = sorted(groups)
+    if len(names) != 128 or any(len(g) != 2 for g in groups.values()):
+        raise ValueError('Day schedule needs 128 paired training scenarios')
+    seed = cfg['v4r']['day']['schedule_seed']
+    names = np.random.default_rng(seed).permutation(names).tolist()
+    visit, half = divmod(int(index), 2)
+    # All 25 times twice,
+    # plus seven mirror pairs, giving 2..4 samples/time and total 64.
+    base = list(range(25))*2 + [j for x in range(7) for j in (x, 24-x)]
+    base = np.random.default_rng([seed, half, 1]).permutation(base)
+    strata = np.random.default_rng([seed, half, 2]).permutation([0]*32+[1]*32)
+    result = []
+    for j, name in enumerate(names[half*64:(half+1)*64]):
+        stratum = ('sampled_fixed_hull_inside', 'sampled_fixed_hull_outside')[(int(strata[j])+visit)%2]
+        t = float(((int(base[j])+visit) % 25)*48)
+        case = groups[name][stratum]
+        result.append(dict(case_id=case['case_id'], scenario_id=name,
+                           target_id=case['target_id'], times=[t]))
+    return result
+
+
+def coverage(rows):
+    return dict(states=sum(len(r['times']) for r in rows),
+                independent_scenarios=len({r['scenario_id'] for r in rows}),
+                times=dict(sorted(Counter(str(t) for r in rows for t in r['times']).items())),
+                strata=dict(Counter(r['case_id'].rsplit('_', 1)[-1] for r in rows)),
+                mean_remaining_s=float(np.mean([1200-t for r in rows for t in r['times']])))
+
+
+def workload(cfg):
+    return dict(profile=DAY, macro_boundaries=25, actions_morph=31, actions_fixed=6,
+                states_per_batch_max=64, alternative_suffixes_per_batch_morph=1920,
+                alternative_suffixes_per_batch_fixed=320, maximum_alternative_suffixes=6720,
+                parent_action_checks=384, baseline_suffixes=384, prefix_flights=384,
+                gate_full_flights_reference=4096, final_test_flights=768,
+                test_cases_per_method=128, methods=6, independent_training_seeds=1,
+                ensemble_members=5, rounds_per_mode_max=3,
+                note='Separate workload; complete physics/actions/gates. Gate reference assumes verified parent reuse; early rejection not discounted.')

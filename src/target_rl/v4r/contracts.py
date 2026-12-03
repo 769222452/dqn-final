@@ -15,6 +15,7 @@ from target_rl.scenario import Target, scenario
 
 from .actions import manifest_json
 from .observation import NAMES_UNITS
+from .profiles import is_day, validate_day, workload
 
 
 SPLIT_NAMES = ("dev", "train", "acceptance", "test")
@@ -53,7 +54,9 @@ def validate(cfg: dict) -> None:
         manifest_json(cfg, morph)
     if cfg["v4r"]["max_api_rounds"] < cfg["v4r"]["pilot_rounds"]:
         raise ValueError("Pilot rounds exceed the full per-seed round limit")
-    if len(cfg["v4r"]["training_seeds"]) != 5 or len(set(cfg["v4r"]["training_seeds"])) != 5:
+    if is_day(cfg):
+        validate_day(cfg)
+    elif len(cfg["v4r"]["training_seeds"]) != 5 or len(set(cfg["v4r"]["training_seeds"])) != 5:
         raise ValueError("V4R requires five distinct full policy training seeds")
 
 
@@ -120,6 +123,9 @@ def split_manifest(cfg: dict) -> dict:
 
 
 def expected_work(cfg: dict) -> dict:
+    if is_day(cfg):
+        validate_day(cfg)
+        return workload(cfg)
     n = int(cfg["v4r"]["scenarios_per_batch"])
     groups = int(cfg["v4r"]["macro_time_groups"])
     rounds = int(cfg["v4r"]["max_api_rounds"])

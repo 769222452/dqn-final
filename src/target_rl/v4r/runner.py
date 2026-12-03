@@ -31,6 +31,7 @@ from .resources import limits, memory_preflight, parent_resident_bytes, thread_r
 from .rollout import legacy_parent, parent_from_manifest
 from .scheduler import dispatch
 from .store import V4RStore
+from .profiles import is_day, test_count
 
 
 ROOT = config.ROOT
@@ -76,13 +77,18 @@ def make_identity(cfg, splits, resources, *, require_clean=True):
                     test_cases_sha256=content_hash(splits['splits']['test']),
                     work=expected_work(cfg),
                     text=PROTOCOL.read_text(encoding='utf-8'))
+    extras = ['experiments/v4r/PROTOCOL.md', 'requirements-v4r-lock.txt', cfg['v4r']['region_file']]
+    if is_day(cfg):
+        day_protocol = 'experiments/v4r/PROTOCOL_24H.md'
+        protocol['workload_profile'] = dict(name=cfg['v4r']['profile'],
+            text=(ROOT/day_protocol).read_text(encoding='utf-8'), day=cfg['v4r']['day'])
+        extras += [day_protocol, 'configs/v4r_24h_full_physics.yaml']
     manifest = build_experiment_identity(
         cfg, dict(morph=actor_contract(cfg)['action_morph'],
                   fixed=actor_contract(cfg)['action_fixed']),
         splits['splits']['train'], splits['splits']['acceptance'],
         protocol=protocol, root=ROOT, resources=resources,
-        extra_paths=['experiments/v4r/PROTOCOL.md', 'requirements-v4r-lock.txt',
-                     cfg['v4r']['region_file']],
+        extra_paths=extras,
         require_clean=require_clean)
     if manifest['dependencies']['candidate_count'] != 2091 or manifest['dependencies']['candidate_mode'] != 'all':
         raise IdentityMismatch('V4R identity did not bind all 2091 source candidates')
@@ -217,7 +223,8 @@ class Budget:
         self._last_checkpoint = now
 
 
-def _dispatch(out, manifest, cfg, parent, morph, jobs, workers, budget, on_result=None):
+def _dispatch(out, manifest, cfg, parent, morph, jobs, workers, budget, on_result=None,
+              reject=None):
     if budget.stop():
         raise InterruptedError('V4R resource or signal checkpoint reached')
     if budget.worker_peak_bytes is None or budget.cpu_budget is None:
@@ -233,8 +240,9 @@ def _dispatch(out, manifest, cfg, parent, morph, jobs, workers, budget, on_resul
     budget.begin(workers, 'dispatch')
     started = time.monotonic()
     try:
+        options = {} if reject is None else dict(reject=reject)
         result = dispatch(out, manifest, cfg, None if parent is None else parent.manifest,
-                          morph, jobs, workers, stop=budget.stop, on_result=on_result)
+                          morph, jobs, workers, stop=budget.stop, on_result=on_result, **options)
     finally:
         budget.add(time.monotonic()-started, workers)
     return result
@@ -272,12 +280,17 @@ def _round_times(index, cfg):
 def _label_batch(out, manifest, cfg, parent, batch, times, workers, budget):
     morph = bool(parent.manifest['morph'])
     store = V4RStore(out, manifest, cfg, morph)
+    # Day supplies case-specific times; full retains the old Cartesian schedule.
+    by_times = times if isinstance(times, dict) else {c['case_id']: times for c in batch}
     prefix = []
     _dispatch(out, manifest, cfg, parent, morph,
-              (dict(kind='prefix', case=case, times=times) for case in batch),
+              (dict(kind='prefix', case=case, times=by_times[case['case_id']]) for case in batch),
               workers, budget, prefix.append)
     # Completion order is irrelevant; result case IDs, never zip order, bind snapshots.
     reached_by_case = {row['case']: row['reached'] for row in prefix}
+    if set(reached_by_case) != {c['case_id'] for c in batch} or any(
+            not set(reached_by_case[c['case_id']]).issubset(by_times[c['case_id']]) for c in batch):
+        raise IdentityMismatch('Prefix results differ from frozen assignments')
     reachable = [(case, t) for case in batch for t in reached_by_case[case['case_id']]]
     _dispatch(out, manifest, cfg, parent, morph,
               (dict(kind='baseline', case=case, t=t) for case, t in reachable),
@@ -290,10 +303,10 @@ def _label_batch(out, manifest, cfg, parent, batch, times, workers, budget):
                for case, t in reachable]
     unreachable = [dict(case_id=case['case_id'], scenario_id=case['scenario_id'],
                         target_id=case['target_id'], t=float(t))
-                   for case in batch for t in times
+                   for case in batch for t in by_times[case['case_id']]
                    if t not in reached_by_case[case['case_id']]]
     return dict(cases=len(batch), reachable_states=len(reachable),
-                unreachable_states=len(batch)*len(times)-len(reachable),
+                unreachable_states=sum(map(len, by_times.values()))-len(reachable),
                 action_labels=result['completed'], times=times,
                 reached=reached, unreachable=unreachable)
 
@@ -302,9 +315,25 @@ def _flight_pairs(out, manifest, cfg, parent, cases, workers, budget, *, evidenc
                   method='policy', morph=None):
     morph = bool(parent.manifest['morph']) if parent is not None else bool(morph)
     rows = []
-    _dispatch(out, manifest, cfg, parent, morph,
-              (dict(kind='flight', case=case, method=method, evidence=evidence) for case in cases),
-              workers, budget, rows.append)
+    missing = list(cases)
+    if is_day(cfg):
+        # Candidate-to-parent reuse has exactly the same frozen policy key.
+        # Revalidate before reusing and avoid launching a pool just for reads.
+        store = V4RStore(out, manifest, cfg, morph)
+        missing = []
+        for case in cases:
+            key = dict(case=case['case_id'], method=method,
+                       policy_hash=None if parent is None else parent.identity,
+                       evidence=bool(evidence), morph=morph)
+            if store.store.read_result('flights', key, content_hash(key)) is None:
+                missing.append(case)
+            else:
+                row = store.read_verified_flight(case, method, parent, evidence=evidence)
+                rows.append(dict(case=case['case_id'], outcome=row['outcome']['result']))
+    if missing:
+        _dispatch(out, manifest, cfg, parent, morph,
+                  (dict(kind='flight', case=case, method=method, evidence=evidence) for case in missing),
+                  workers, budget, rows.append)
     by_case = {row['case']: row['outcome'] for row in rows}
     if set(by_case) != {case['case_id'] for case in cases}:
         raise RuntimeError('V4R full-flight evaluation denominator is incomplete')
@@ -413,15 +442,23 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
     planned_current_parent = []
     for index in range(int(stop_round)):
         path = _round_path(out, seed, morph, index)
-        batch = _selected_batch(training, index, cfg)
-        times = _round_times(index, cfg)
+        if is_day(cfg):
+            from .profiles import assignments, coverage
+            assigned = assignments(training, index, cfg)
+            by_id = {case['case_id']: case for case in training}
+            batch = [by_id[row['case_id']] for row in assigned]
+            times = {row['case_id']: row['times'] for row in assigned}
+        else:
+            batch = _selected_batch(training, index, cfg)
+            times = _round_times(index, cfg)
+            assigned = [dict(case_id=case['case_id'], scenario_id=case['scenario_id'],
+                             target_id=case['target_id'], times=times) for case in batch]
         schedule = dict(schema='v4r-seed-round-schedule/1', experiment_id=manifest['id'],
                         fit_seed=int(seed), morph=bool(morph), index=index,
                         parent_policy_hash=parent.identity,
-                        assignments=[dict(case_id=case['case_id'],
-                                          scenario_id=case['scenario_id'],
-                                          target_id=case['target_id'], times=times)
-                                     for case in batch])
+                        assignments=assigned)
+        if is_day(cfg):
+            schedule['coverage'] = coverage(assigned)
         schedule['sha256'] = content_hash(schedule)
         _write_once(path.with_name(f'schedule_{index:02d}.json'), schedule)
         existing = _read_round(path, manifest['id'], parent.identity)
@@ -442,15 +479,25 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
                     raise IdentityMismatch('Saved V4R gate lacks its validated candidate or train gate: '+str(path))
                 candidate = staged_parent(parent, existing['candidate_stage'], cfg)
                 base_train = _read_flight_pairs(store, training, parent)
-                cand_train = _read_flight_pairs(store, training, candidate)
-                train_gate = _paired_gate(base_train, cand_train, 0.0)
+                if existing['train_gate'].get('status') == 'EARLY_REJECTED_CERTAIN':
+                    from .early_gate import verify_rejection
+                    train_gate = verify_rejection(out/'training', manifest, cfg, parent,
+                                                  candidate, training, base_train, 0.0)
+                else:
+                    cand_train = _read_flight_pairs(store, training, candidate)
+                    train_gate = _paired_gate(base_train, cand_train, 0.0)
                 if train_gate != existing['train_gate']:
                     raise IdentityMismatch('Saved V4R train gate differs from original flights: '+str(path))
                 if existing['acceptance_gate'] is not None:
                     base_accept = _read_flight_pairs(store, acceptance, parent)
-                    cand_accept = _read_flight_pairs(store, acceptance, candidate)
-                    accept_gate = _paired_gate(base_accept, cand_accept,
-                                               float(cfg['v4r']['acceptance_min_gain']))
+                    gain = float(cfg['v4r']['acceptance_min_gain'])
+                    if existing['acceptance_gate'].get('status') == 'EARLY_REJECTED_CERTAIN':
+                        from .early_gate import verify_rejection
+                        accept_gate = verify_rejection(out/'training', manifest, cfg, parent,
+                                                       candidate, acceptance, base_accept, gain)
+                    else:
+                        cand_accept = _read_flight_pairs(store, acceptance, candidate)
+                        accept_gate = _paired_gate(base_accept, cand_accept, gain)
                     if accept_gate != existing['acceptance_gate']:
                         raise IdentityMismatch('Saved V4R acceptance gate differs from original flights: '+str(path))
             if existing['accepted']:
@@ -462,37 +509,61 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
             continue
         if budget.stop():
             raise InterruptedError('V4R stopped before starting the next API round')
+        phase_start = time.monotonic()
+        day_costs = {}
         label_work = _label_batch(out/'training', manifest, cfg, parent, batch,
                                   times, workers, budget)
+        day_costs['prefix_baseline_labels_s'] = time.monotonic()-phase_start
+        phase_start = time.monotonic()
         planned_current_parent.extend(label_work['reached'])
         allowed = [(row['case_id'], row['t']) for row in planned_current_parent]
         labels = store.labels_for_parent(parent, compact=True, allowed_states=allowed)
         consumption = _consumed_tables(labels, parent, manifest, cfg, seed, morph, index,
                                        schedule['sha256'])
         _write_once(path.with_name(f'consumption_{index:02d}.json'), consumption)
+        day_costs['verify_consumption_s'] = time.monotonic()-phase_start
         n_scenarios = len({row['scenario_id'] for row in labels})
         candidate_stage = None
         train_gate = accept_gate = None
         accepted = False
         if n_scenarios >= int(cfg['v4r']['min_labeled_scenarios']):
+            phase_start = time.monotonic()
             candidate_stage = fit_stage(labels, parent, cfg, int(seed)*100+index)
+            day_costs['fit_and_grouped_validation_s'] = time.monotonic()-phase_start
             if candidate_stage['label_hash'] != consumption['label_set_hash']:
                 raise IdentityMismatch('Fitted labels differ from frozen per-seed consumption')
             if candidate_stage['validation']['passed']:
                 candidate = staged_parent(parent, candidate_stage, cfg)
+                phase_start = time.monotonic()
                 base_train = _flight_pairs(out/'training', manifest, cfg, parent,
                                            training, workers, budget)
-                cand_train = _flight_pairs(out/'training', manifest, cfg, candidate,
-                                           training, workers, budget)
-                train_gate = _paired_gate(base_train, cand_train, 0.0)
+                day_costs['parent_train_s'] = time.monotonic()-phase_start
+                phase_start = time.monotonic()
+                if is_day(cfg):
+                    from .early_gate import candidate_gate
+                    train_gate = candidate_gate(out/'training', manifest, cfg, parent, candidate,
+                                                training, base_train, 0.0, workers, budget)
+                else:
+                    cand_train = _flight_pairs(out/'training', manifest, cfg, candidate,
+                                               training, workers, budget)
+                    train_gate = _paired_gate(base_train, cand_train, 0.0)
+                day_costs['candidate_train_s'] = time.monotonic()-phase_start
                 if train_gate['accepted']:
+                    phase_start = time.monotonic()
                     base_accept = _flight_pairs(out/'training', manifest, cfg, parent,
                                                 acceptance, workers, budget)
-                    cand_accept = _flight_pairs(out/'training', manifest, cfg, candidate,
-                                                acceptance, workers, budget)
-                    accept_gate = _paired_gate(base_accept, cand_accept,
-                                               float(cfg['v4r']['acceptance_min_gain']))
+                    day_costs['parent_acceptance_s'] = time.monotonic()-phase_start
+                    phase_start = time.monotonic()
+                    gain = float(cfg['v4r']['acceptance_min_gain'])
+                    if is_day(cfg):
+                        accept_gate = candidate_gate(out/'training', manifest, cfg, parent, candidate,
+                                                     acceptance, base_accept, gain, workers, budget)
+                    else:
+                        cand_accept = _flight_pairs(out/'training', manifest, cfg, candidate,
+                                                    acceptance, workers, budget)
+                        accept_gate = _paired_gate(base_accept, cand_accept, gain)
                     accepted = accept_gate['accepted']
+                    day_costs['candidate_acceptance_s'] = time.monotonic()-phase_start
         reason = ('ACCEPTED' if accepted else
                   'INSUFFICIENT_SCENARIOS' if n_scenarios < cfg['v4r']['min_labeled_scenarios'] else
                   'GROUPED_DECISION_GATE' if not candidate_stage['validation']['passed'] else
@@ -509,6 +580,13 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
                    candidate_stage=candidate_stage,
                    train_gate=train_gate, acceptance_gate=accept_gate,
                    accepted=bool(accepted), reason=reason, completed_at=_now())
+        if is_day(cfg):
+            from .day_diagnostics import coverage as reached_coverage, learning_diagnostics
+            row['day_wall_seconds'] = day_costs
+            row['day_coverage'] = dict(planned=coverage(assigned),
+                                       reached=reached_coverage(label_work['reached']),
+                                       unreachable=reached_coverage(label_work['unreachable']))
+            row['day_learning'] = learning_diagnostics(labels, parent, cfg, candidate_stage)
         row['sha256'] = content_hash(row)
         _write_once(path, row)
         completed.append(row)
@@ -628,6 +706,8 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
                      'tests/test_v4r_attempt_recovery.py',
                      'tests/test_v4r_budget.py',
                      'tests/test_v4r_consumption_replay.py')
+    if is_day(cfg):
+        suite += ('tests/test_v4r_day.py', 'tests/test_v4r_aero_kernels.py')
     def test_operation():
         env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
                    PYTHONPATH=str(ROOT/'src'))
@@ -812,7 +892,8 @@ def run_evaluate(out, manifest, cfg, splits, workers, budget):
 
     test = splits['splits']['test']
     test_ids = [case['case_id'] for case in test]
-    if len(test_ids) != 1024 or len(set(test_ids)) != 1024:
+    ntest = test_count(cfg)
+    if len(test_ids) != ntest or len(set(test_ids)) != ntest:
         raise ValueError('Independent V4R test denominator changed')
     methods = []
     for morph in (False, True):
@@ -853,14 +934,19 @@ def run_evaluate(out, manifest, cfg, splits, workers, budget):
                           outcomes=outcomes, completed_at=_now())
             record['sha256'] = content_hash(record)
             _write_once(path, record)
-        result[name] = dict(cases=1024, path=str(path.relative_to(out)))
-        print(f'V4R independent test: {name} 1024/1024', flush=True)
+        result[name] = dict(cases=ntest, path=str(path.relative_to(out)))
+        print(f'V4R independent test: {name} {ntest}/{ntest}', flush=True)
     return result
 
 
 def run(out, cfg, *, cpu_budget=64, workers='auto', through='report',
         max_wall_hours=None, max_core_hours=None, max_disk_gb=None):
     """Advance automatic gates, always preserving completed stages and raw failures."""
+    if is_day(cfg):
+        from .day import run_day
+        return run_day(out, cfg, cpu_budget=cpu_budget, workers=workers, through=through,
+                       max_wall_hours=max_wall_hours, max_core_hours=max_core_hours,
+                       max_disk_gb=max_disk_gb)
     if through not in STAGES:
         raise ValueError('Unknown V4R stage gate')
     normalize_runtime_environment(cfg)

@@ -205,7 +205,7 @@ def _run_batch(out, label, manifest, cfg, parent, trials, workers, stop,
     if on_load_start:
         on_load_start(workers)
     try:
-        dispatch(out, manifest, cfg, parent.manifest, True, submitted, workers,
+        dispatch(out, manifest, cfg, parent.manifest, bool(parent.manifest.get('morph', True)), submitted, workers,
                  stop=stop, on_result=on_result, on_error=on_error,
                  progress_every=60)
         if set(outcomes) != trial_ids:

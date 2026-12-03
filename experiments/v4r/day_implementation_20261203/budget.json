@@ -1,0 +1,297 @@
+{
+  "schema": "v4r-day-implementation-budget/1",
+  "profile": "v4r_24h_full_physics",
+  "cloud_started": false,
+  "target_throughput_measured_this_revision": false,
+  "runtime_deadlines": {
+    "schema": "v4r-day-profile/1",
+    "schedule_seed": 20261203,
+    "total_wall_hours": 24.0,
+    "training_soft_hours": 18.0,
+    "test_reserve_hours": 6.0,
+    "drain_reserve_minutes": 30.0,
+    "report_reserve_minutes": 5.0,
+    "cost_safety_factor": 1.25,
+    "benchmark_repeats": 2,
+    "early_reject": "integer_bounds_only"
+  },
+  "workload_maximum": {
+    "profile": "v4r_24h_full_physics",
+    "macro_boundaries": 25,
+    "actions_morph": 31,
+    "actions_fixed": 6,
+    "states_per_batch_max": 64,
+    "alternative_suffixes_per_batch_morph": 1920,
+    "alternative_suffixes_per_batch_fixed": 320,
+    "maximum_alternative_suffixes": 6720,
+    "parent_action_checks": 384,
+    "baseline_suffixes": 384,
+    "prefix_flights": 384,
+    "gate_full_flights_reference": 4096,
+    "final_test_flights": 768,
+    "test_cases_per_method": 128,
+    "methods": 6,
+    "independent_training_seeds": 1,
+    "ensemble_members": 5,
+    "rounds_per_mode_max": 3,
+    "note": "Separate workload; complete physics/actions/gates. Gate reference assumes verified parent reuse; early rejection not discounted."
+  },
+  "schedule_coverage": [
+    {
+      "states": 64,
+      "independent_scenarios": 64,
+      "times": {
+        "0.0": 3,
+        "1008.0": 3,
+        "1056.0": 3,
+        "1104.0": 3,
+        "1152.0": 3,
+        "144.0": 3,
+        "192.0": 3,
+        "240.0": 3,
+        "288.0": 3,
+        "336.0": 2,
+        "384.0": 2,
+        "432.0": 2,
+        "48.0": 3,
+        "480.0": 2,
+        "528.0": 2,
+        "576.0": 2,
+        "624.0": 2,
+        "672.0": 2,
+        "720.0": 2,
+        "768.0": 2,
+        "816.0": 2,
+        "864.0": 3,
+        "912.0": 3,
+        "96.0": 3,
+        "960.0": 3
+      },
+      "strata": {
+        "M": 32,
+        "F": 32
+      },
+      "mean_remaining_s": 624.0
+    },
+    {
+      "states": 64,
+      "independent_scenarios": 64,
+      "times": {
+        "0.0": 3,
+        "1008.0": 3,
+        "1056.0": 3,
+        "1104.0": 3,
+        "1152.0": 3,
+        "144.0": 3,
+        "192.0": 3,
+        "240.0": 3,
+        "288.0": 3,
+        "336.0": 2,
+        "384.0": 2,
+        "432.0": 2,
+        "48.0": 3,
+        "480.0": 2,
+        "528.0": 2,
+        "576.0": 2,
+        "624.0": 2,
+        "672.0": 2,
+        "720.0": 2,
+        "768.0": 2,
+        "816.0": 2,
+        "864.0": 3,
+        "912.0": 3,
+        "96.0": 3,
+        "960.0": 3
+      },
+      "strata": {
+        "M": 32,
+        "F": 32
+      },
+      "mean_remaining_s": 624.0
+    },
+    {
+      "states": 64,
+      "independent_scenarios": 64,
+      "times": {
+        "0.0": 3,
+        "1008.0": 3,
+        "1056.0": 3,
+        "1104.0": 3,
+        "1152.0": 3,
+        "144.0": 3,
+        "192.0": 3,
+        "240.0": 3,
+        "288.0": 3,
+        "336.0": 3,
+        "384.0": 2,
+        "432.0": 2,
+        "48.0": 3,
+        "480.0": 2,
+        "528.0": 2,
+        "576.0": 2,
+        "624.0": 2,
+        "672.0": 2,
+        "720.0": 2,
+        "768.0": 2,
+        "816.0": 2,
+        "864.0": 2,
+        "912.0": 3,
+        "96.0": 3,
+        "960.0": 3
+      },
+      "strata": {
+        "F": 32,
+        "M": 32
+      },
+      "mean_remaining_s": 632.25
+    }
+  ],
+  "inherited_reference_source_sha256": "e03862527c08638386212da38161a3a677ed0ebbbd1291ef5a55f5ef71e97e69",
+  "inherited_reference_role": "Earlier uploaded 48-worker audit, not this implementation on target; no new speed discount",
+  "inherited_reference": {
+    "inputs": {
+      "workers": 48,
+      "independent_training_seeds": 1,
+      "ensemble_members_within_each_fit": 5,
+      "rounds_per_mode": 3,
+      "states_per_round": 64,
+      "mean_remaining_simulated_s": 624.0,
+      "label_efficiency": 0.97,
+      "baseline_efficiency": 0.81,
+      "evaluation_efficiency": 0.88,
+      "gate_cases_per_split": 256,
+      "test_cases_per_method": 128,
+      "test_methods_per_mode": 3,
+      "parent_evaluation_cache_verified": true,
+      "whole_flight_speedup_assumed": 1.0,
+      "morph_cost_multiplier": 1.0
+    },
+    "modes": [
+      {
+        "mode": "fixed",
+        "worker_seconds_per_simulated_second": 0.23474362175001198,
+        "full_flight_worker_seconds_reference": 281.6923461000144,
+        "counts": {
+          "states": 192,
+          "alternative_suffixes": 960,
+          "parent_action_checks": 192,
+          "baseline_suffixes": 192,
+          "prefix_flights": 192,
+          "gate_full_flights": 2048,
+          "final_test_flights": 384
+        },
+        "components_h": {
+          "full_action_labels_h": 1.0067355324536595,
+          "suffix_baselines_h": 0.20093281203293206,
+          "prefix_flights_h": 0.46948724350002397,
+          "full_train_and_acceptance_gates_h": 3.7938363111113045,
+          "final_test_common_physics_h": 0.7113443083333695,
+          "fit_and_misc_h": 0.020833333333333332
+        },
+        "total_h": 6.203169540764623
+      },
+      {
+        "mode": "morph",
+        "worker_seconds_per_simulated_second": 0.315792404676791,
+        "full_flight_worker_seconds_reference": 378.9508856121492,
+        "counts": {
+          "states": 192,
+          "alternative_suffixes": 5760,
+          "parent_action_checks": 192,
+          "baseline_suffixes": 192,
+          "prefix_flights": 192,
+          "gate_full_flights": 2048,
+          "final_test_flights": 384
+        },
+        "components_h": {
+          "full_action_labels_h": 6.997351977168207,
+          "suffix_baselines_h": 0.2703079019455659,
+          "prefix_flights_h": 0.631584809353582,
+          "full_train_and_acceptance_gates_h": 5.103715631140057,
+          "final_test_common_physics_h": 0.9569466808387604,
+          "fit_and_misc_h": 0.020833333333333332
+        },
+        "total_h": 13.980740333779506
+      }
+    ],
+    "counts": {
+      "states": 384,
+      "alternative_suffixes": 6720,
+      "parent_action_checks": 384,
+      "baseline_suffixes": 384,
+      "prefix_flights": 384,
+      "gate_full_flights": 4096,
+      "final_test_flights": 768
+    },
+    "components_h": {
+      "full_action_labels_h": 8.004087509621867,
+      "suffix_baselines_h": 0.471240713978498,
+      "prefix_flights_h": 1.101072052853606,
+      "full_train_and_acceptance_gates_h": 8.897551942251361,
+      "final_test_common_physics_h": 1.6682909891721298,
+      "fit_and_misc_h": 0.041666666666666664
+    },
+    "total_reference_h": 20.183909874544128,
+    "unassigned_wall_budget_h": 3.8160901254558723,
+    "includes_strong_PC_optimizer_extra": false,
+    "includes_provisioning_new_engineering_benchmarks": false,
+    "includes_unbounded_OCP_tail": false,
+    "is_confidence_interval_or_runtime_guarantee": false,
+    "is_promise_of_positive_RL_gain": false
+  },
+  "local_full_flight_pairs": {
+    "fixed": {
+      "original_worker_s": 161.98863410000922,
+      "current_worker_s": 57.406367200019304,
+      "single_pair_ratio": 2.8217886273067414,
+      "science_equal": true,
+      "normalized_science_sha256": [
+        "94a72e21e68349e88b298119a00a4de64f8a2cfb996af0c11f8b0af9b6aa6b82",
+        "94a72e21e68349e88b298119a00a4de64f8a2cfb996af0c11f8b0af9b6aa6b82"
+      ],
+      "raw_trace_sha256": [
+        "a733be362cebfe62d2b9098ce71ee7a06c93ccc1f9aebeb4832ed54a57fcba14",
+        "6fbc3ab4262788c5467b9877ad5a2dbf87b03f16c4bdbe88773dac1c3639b22a"
+      ]
+    },
+    "morph": {
+      "original_worker_s": 219.50139200000558,
+      "current_worker_s": 181.7891612999956,
+      "single_pair_ratio": 1.2074503805965404,
+      "science_equal": true,
+      "normalized_science_sha256": [
+        "0524562f4c1971c71282ffbb2d7199cffc6b2de424ab5a7d6b844af1121ca934",
+        "0524562f4c1971c71282ffbb2d7199cffc6b2de424ab5a7d6b844af1121ca934"
+      ],
+      "raw_trace_sha256": [
+        "8b3add45ac026ad30c05d2bf4aefc24eafe3f4906bbe597560df06d4a0d3bad7",
+        "89b581302a4ee03ed16c540c53e512cd45919b8121880deec16e41f7e8f2cf2e"
+      ]
+    }
+  },
+  "local_measurement_limitations": [
+    "Windows local, one pair per mode",
+    "Background unit-regression load was present",
+    "Not a cloud throughput prediction or statistical speedup claim"
+  ],
+  "runtime_admission": "Measured per-mode full/early-mid-late suffix/strong-PC costs, effective allocation and efficiency; safety factor 1.25; no early rejection discount; per-round cold-parent gate reserve",
+  "preserved_physics": [
+    "all2091",
+    "locked fixed F8D_01351",
+    "1200s",
+    "8s transition and lock",
+    "48/12/3s controls",
+    "0.5/0.1s integration/audit",
+    "30s lookahead and wall limits",
+    "true dual OCP fallback",
+    "original disturbances, mismatches, constraints, reward and gates"
+  ],
+  "pending_checks": [
+    "Actual Linux 48-worker calibration and serial/parallel outcomes",
+    "Linux SIGTERM graceful drain and resume test",
+    "Target cgroup/Slurm limits and evidence-grade RSS",
+    "Independent-test/learning outcomes have not been run"
+  ],
+  "guarantees_positive_rl_gain": false,
+  "guarantees_24h_completion_under_unbounded_tails": false
+}

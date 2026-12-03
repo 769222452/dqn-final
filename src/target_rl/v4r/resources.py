@@ -15,17 +15,65 @@ def _read(path):
         return None
 
 
+def _cgroup_dirs(controller):
+    """Visible current cgroup AND its ancestors, using proc mount roots."""
+    memberships = []
+    for row in (_read('/proc/self/cgroup') or '').splitlines():
+        _, controllers, path = row.split(':', 2)
+        if not controllers or controller in controllers.split(','):
+            memberships.append((not controllers, path))
+    found = set()
+    for row in (_read('/proc/self/mountinfo') or '').splitlines():
+        left, sep, right = row.partition(' - ')
+        if not sep:
+            continue
+        fields, fs = left.split(), right.split()
+        if len(fields) < 5 or len(fs) < 3 or fs[0] not in ('cgroup', 'cgroup2'):
+            continue
+        mount_root, mount = Path(fields[3]), Path(fields[4])
+        for unified, group in memberships:
+            if (unified != (fs[0] == 'cgroup2') or
+                    (not unified and controller not in fs[2].split(','))):
+                continue
+            group = Path(group)
+            if group.is_relative_to(mount_root):
+                current = mount/group.relative_to(mount_root)
+            elif str(group) == '/':  # cgroup namespace rooted at this mount
+                current = mount
+            else:
+                continue
+            while current.is_relative_to(mount):
+                found.add((current.as_posix(), unified))
+                if current == mount:
+                    break
+                current = current.parent
+    # Also include visible roots for old/container layouts with limited proc.
+    found.update([('/sys/fs/cgroup', True), ('/sys/fs/cgroup/'+controller, False)])
+    return sorted(found)
+
+
 def _cpu_quota():
-    text = _read('/sys/fs/cgroup/cpu.max')
-    if text:
-        limit, period = text.split()[:2]
-        if limit != 'max':
-            return max(1, int(int(limit) / int(period)))
-    quota = _read('/sys/fs/cgroup/cpu/cpu.cfs_quota_us')
-    period = _read('/sys/fs/cgroup/cpu/cpu.cfs_period_us')
-    if quota and period and int(quota) > 0:
-        return max(1, int(int(quota) / int(period)))
-    return None
+    values = []
+    for path, unified in _cgroup_dirs('cpu'):
+        if unified:
+            text = _read(path+'/cpu.max')
+            if text:
+                limit, period = text.split()[:2]
+                if limit != 'max':
+                    values.append(max(1, int(int(limit)/int(period))))
+        else:
+            quota, period = _read(path+'/cpu.cfs_quota_us'), _read(path+'/cpu.cfs_period_us')
+            if quota and period and int(quota) > 0:
+                values.append(max(1, int(int(quota)/int(period))))
+    return min(values) if values else None
+
+
+def _slurm_cpu():
+    value = os.environ.get('SLURM_CPUS_PER_TASK')
+    if value:
+        return int(value)
+    value = os.environ.get('SLURM_CPUS_ON_NODE')
+    return int(value) if value else None
 
 
 def _memory_available():
@@ -49,10 +97,10 @@ def _memory_available():
             if line.startswith('MemAvailable:'):
                 available = int(line.split()[1]) * 1024
                 break
-    for limit_path, current_path in (
-            ('/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory.current'),
-            ('/sys/fs/cgroup/memory/memory.limit_in_bytes',
-             '/sys/fs/cgroup/memory/memory.usage_in_bytes')):
+    paths = [(p+('/memory.max' if u else '/memory.limit_in_bytes'),
+              p+('/memory.current' if u else '/memory.usage_in_bytes'))
+             for p, u in _cgroup_dirs('memory')]
+    for limit_path, current_path in paths:
         cgroup = _read(limit_path)
         current = _read(current_path)
         if cgroup and cgroup != 'max' and current:
@@ -61,6 +109,16 @@ def _memory_available():
             if cap < 1 << 60:
                 allowance = max(0, cap - int(current))
                 available = allowance if available is None else min(available, allowance)
+    slurm = os.environ.get('SLURM_MEM_PER_NODE')
+    if slurm:
+        cap = int(slurm)*1024*1024
+    elif os.environ.get('SLURM_MEM_PER_CPU') and _slurm_cpu():
+        cap = int(os.environ['SLURM_MEM_PER_CPU'])*1024*1024*_slurm_cpu()
+    else:
+        cap = None
+    if cap is not None:
+        allowance = max(0, cap-int(parent_resident_bytes() or 0))
+        available = allowance if available is None else min(available, allowance)
     return available
 
 
@@ -113,7 +171,7 @@ def limits(out, cpu_budget=64):
     affinity = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else None
     logical = os.cpu_count() or 1
     quota = _cpu_quota()
-    available = min(v for v in (logical, affinity, quota, int(cpu_budget)) if v is not None)
+    available = min(v for v in (logical, affinity, quota, _slurm_cpu(), int(cpu_budget)) if v is not None)
     disk_path = Path(out).resolve()
     while not disk_path.exists():
         if disk_path == disk_path.parent:
@@ -121,6 +179,7 @@ def limits(out, cpu_budget=64):
         disk_path = disk_path.parent
     usage = shutil.disk_usage(disk_path)
     return dict(logical_cpus=logical, affinity_cpus=affinity, cgroup_quota_cpus=quota,
+                slurm_cpus=_slurm_cpu(),
                 cpu_budget=int(cpu_budget), effective_cpu_limit=available,
                 memory_available_bytes=_memory_available(), disk_free_bytes=usage.free,
                 disk_total_bytes=usage.total)
