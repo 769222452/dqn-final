@@ -112,6 +112,8 @@ def test_benchmark_prefix_is_charged_when_stop_occurs_inside(tmp_path, monkeypat
 
     monkeypatch.setattr(B, 'limits', lambda _out, _cpu: dict(
         effective_cpu_limit=1, memory_available_bytes=10**9))
+    # Pair synthetic available RAM with synthetic RSS; this checks stop accounting.
+    monkeypatch.setattr(B, 'parent_resident_bytes', lambda: 50*1024**2)
     monkeypatch.setattr(B, 'legacy_parent', lambda *_args: type('Parent', (), {
         'identity': 'parent', 'manifest': {'parent': True}})())
     monkeypatch.setattr(B, 'V4RStore', lambda *_args: object())
