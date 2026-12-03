@@ -16,7 +16,7 @@ from .mission import Mission
 from .ocp import TwoStageOCP
 from .plant import CompiledPlant
 from .serialization import write_json
-from .surrogate import SurrogateController
+from .surrogate import PhysicalBaseline, SurrogateController
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = 'configs/runtime.json'
@@ -73,7 +73,7 @@ def build_flight(folder, label, initial_offset=None, config=None):
     physical = config['physical']
     safety = deepcopy(config['safety_options'])
     mission = Mission(ROOT, physical['mission'])
-    db = AeroDatabase(ROOT/physical['snapshot'])
+    db = AeroDatabase(ROOT/physical['snapshot'], allowed_ids=physical.get('allowed_geometry_ids'))
     plant = CompiledPlant(mission, db)
     trajectory_path = mission.path(physical['trajectory'])
     controller = SurrogateController.load(ROOT/config['surrogate'], db, mission, physical,
@@ -95,8 +95,14 @@ def build_flight(folder, label, initial_offset=None, config=None):
         for dt, values in arrays.items():
             np.savez_compressed(target/f'audit_dt{dt}.npz', **{k: values[k] for k in ('x', 'samples', 'alpha', 'times')})
 
-    env = CertifiedFlightEnvironment(plant, controller, physical, oracle, safety, event_sink=event_sink,
-                                     artifact_sink=artifact_sink, ood_physics_fallback=config['ood_physics_fallback'])
+    primary_mode = physical.get('primary_controller', 'surrogate')
+    if primary_mode not in ('surrogate', 'physics_baseline'):
+        raise ValueError('Unknown primary controller')
+    primary = (controller if primary_mode == 'surrogate' else
+               PhysicalBaseline(db, mission, controller.control_contract))
+    env = CertifiedFlightEnvironment(plant, primary, physical, oracle, safety, event_sink=event_sink,
+                                     artifact_sink=artifact_sink, ood_physics_fallback=config['ood_physics_fallback'],
+                                     lookahead_controller=controller)
     guard = env.lookahead_guard
     assert guard is not None and guard.budget == 30. and guard.horizon == 30. and guard.max_evaluations == 12
     assert env.cl_actions == CL_ACTIONS

@@ -1,6 +1,7 @@
 """Synthetic fixtures only. Never invoke flight, optimization, or network fitting."""
 import copy
 from pathlib import Path
+import subprocess
 import sys
 
 import pytest
@@ -147,7 +148,13 @@ def test_real_completion_contradiction_still_fails():
 
 
 def test_data_conversion_does_not_execute_production():
-    assert not any(k.startswith(('target_rl','certified_flight','rollout_improvement')) for k in sys.modules)
+    code = ("import sys; import evidence; "
+            "assert not any(k.startswith(('target_rl', 'certified_flight', "
+            "'rollout_improvement')) for k in sys.modules)")
+    result = subprocess.run([sys.executable, "-c", code],
+                            cwd=Path(__file__).resolve().parents[1],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_outside_write_rejected(tmp_path):

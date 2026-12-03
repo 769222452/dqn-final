@@ -35,7 +35,11 @@ class FlightEnvironment:
         self.ocp = SimpleNamespace(plant=plant, db=plant.db, m=plant.mission)
         self.db, self.m, self.cfg = plant.db, plant.mission, config
         self.cl_actions = [float(cl) for cl in config['cl_actions']]
-        self.start = self.db.index['G42']
+        # The historical default remains G42. A separately identified study may
+        # use a different verified snapshot with a declared common start shape.
+        self.start = self.db.index[config.get('start_geometry', 'G42')]
+        if self.db.allowed_indices is not None and self.start not in self.db.allowed_indices:
+            raise ValueError('Start geometry must be in allowed geometry IDs')
         self.control = config.get('control', {})
         if self.control.get('pre_transition_model', 'frozen') not in ('actual', 'frozen'):
             raise ValueError('Unknown preliminary transition model')
@@ -284,15 +288,16 @@ class CertifiedFlightEnvironment(FlightEnvironment):
     """
 
     def __init__(self, plant, controller, config, oracle, safety_options, event_sink=None, artifact_sink=None,
-                 ood_physics_fallback=False):
+                 ood_physics_fallback=False, lookahead_controller=None):
         super().__init__(plant, controller, config, safety_options)
         if self.safety_options.get('constraint_aware_post_enabled', False):
             self.post_corrector = PostCorrector(plant, self.safety_options)
         if self.safety_options.get('lookahead_enabled', False):
-            qualification = LookaheadGuard.qualify(plant, controller, self.safety_options)
+            guard_controller = lookahead_controller if lookahead_controller is not None else controller
+            qualification = LookaheadGuard.qualify(plant, guard_controller, self.safety_options)
             if self.post_corrector is None:
                 raise ValueError('Lookahead requires the qualified post corrector')
-            self.lookahead_guard = LookaheadGuard(plant, controller, config, self.safety_options, self.post_corrector)
+            self.lookahead_guard = LookaheadGuard(plant, guard_controller, config, self.safety_options, self.post_corrector)
             self.lookahead_qualification = qualification
         if oracle.db is not self.db or oracle.m is not self.m:
             raise ValueError('Oracle must use the identical database and mission instances')

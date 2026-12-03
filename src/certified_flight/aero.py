@@ -58,7 +58,7 @@ class DomainExit(ValueError):
 class AeroDatabase:
     """CL and pressure CD of every candidate geometry on a common Mach/alpha grid."""
 
-    def __init__(self, directory: Path, verify=True):
+    def __init__(self, directory: Path, verify=True, allowed_ids=None):
         self.directory = Path(directory).resolve()
         manifest = json.loads((self.directory / 'manifest.json').read_text(encoding='utf-8'))
         if manifest['status'] != 'VERIFIED':
@@ -82,6 +82,12 @@ class AeroDatabase:
         if not self.valid.all() or not np.isfinite(self.values).all() or np.any(self.values[..., 1] <= 0):
             raise ValueError('Incomplete/invalid table: segmented interpolation is required')
         self.index = {name: i for i, name in enumerate(self.ids)}
+        if allowed_ids is None:
+            self.allowed_indices = None
+        else:
+            if not allowed_ids or len(set(allowed_ids)) != len(allowed_ids):
+                raise ValueError('Allowed geometry IDs must be nonempty and unique')
+            self.allowed_indices = np.asarray([self.index[name] for name in allowed_ids], dtype=int)
         # [geometry, polynomial_power, Mach_interval, alpha_node, coefficient]
         self.c = np.moveaxis(PchipInterpolator(self.M, self.values, axis=1, extrapolate=False).c, 2, 0)
         self.ncoef = int(np.prod(self.c.shape[1:]))
@@ -174,6 +180,11 @@ class AeroDatabase:
         Ties within 1e-12 keep the current target geometry.
         """
         alpha, cd, ok = self.equal_lift(mach, CL_des)
+        if self.allowed_indices is not None:
+            allowed = np.zeros(len(self.ids), dtype=bool)
+            allowed[self.allowed_indices] = True
+            ok &= allowed
+            cd = np.where(allowed, cd, np.inf)
         if not ok.any():
             return {'status': 'CL_UNREACHABLE', 'geometry_index': None, 'feasible_count': 0}
         score = cd
