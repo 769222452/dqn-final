@@ -12,7 +12,7 @@ from target_rl.plan_identity import IdentityMismatch, _write_once, content_hash,
 from . import runner as R
 from .contracts import validate, split_manifest, expected_work
 from .day_benchmark import calibrate, forecast
-from .profiles import assignments, coverage, training_modes, method_specs
+from .profiles import assignments, coverage, training_modes, method_specs, is_trust
 from .resources import limits, thread_report
 from .rollout import legacy_parent
 
@@ -89,7 +89,7 @@ def remaining_plan(out, budget, estimate):
     """Conservative preview only; each actual round still passes admission."""
     modes = [m for m in ('morph','fixed') if m in estimate['mode_rounds']]
     completed = {m:_completed_count(out, m=='morph') for m in modes}
-    pending = [(m,i) for i in range(3) for m in modes if i >= completed[m]]
+    pending = [(m,i) for i in range(estimate.get('rounds_max', 3)) for m in modes if i >= completed[m]]
     reserved = max(budget.reserve_s, estimate['final_test_estimate_s']+budget.drain_s+budget.report_s)
     available = min(budget.soft_s, budget.wall_limit-reserved)-budget.elapsed()
     predicted = []
@@ -111,7 +111,7 @@ def train_day(out, manifest, cfg, splits, workers, budget, estimate):
     records = {}
     decisions = []
     stopped = None
-    for index in range(3):
+    for index in range(cfg['v4r']['max_api_rounds']):
         for morph in training_modes(cfg):
             mode = 'morph' if morph else 'fixed'
             done = R._round_path(out, 17, morph, index).exists()
@@ -153,7 +153,7 @@ def verify_training(out, manifest, cfg, splits, workers, budget, row):
         mode = 'morph' if morph else 'fixed'
         expected = row['result'][mode]
         n = expected['rounds']
-        if not 0 <= n <= 3 or _completed_count(out, morph) != n:
+        if not 0 <= n <= cfg['v4r']['max_api_rounds'] or _completed_count(out, morph) != n:
             raise IdentityMismatch('Day completed-round count changed')
         parent, records = R.train_rounds(out, manifest, cfg, splits, 17, morph, n, workers, budget)
         if expected != dict(rounds=n, accepted=sum(x['accepted'] for x in records),
@@ -242,7 +242,7 @@ def run_day(out, cfg, *, cpu_budget, workers, through, max_wall_hours=None,
         _write_once(out/'split_manifest.json', splits)
         _write_once(out/'day_workload.json', dict(work=expected_work(cfg),
                     schedules=[dict(index=i, assignments=assignments(fitting['splits']['train'], i, cfg),
-                                    coverage=coverage(assignments(fitting['splits']['train'], i, cfg))) for i in range(3)]))
+                                    coverage=coverage(assignments(fitting['splits']['train'], i, cfg))) for i in range(cfg['v4r']['max_api_rounds'])]))
         try:
             engineering = _stage_time(out, 'engineering', budget,
                 lambda: R.run_engineering(out, manifest, cfg, splits['splits']['dev'], budget))
@@ -284,6 +284,12 @@ def run_day(out, cfg, *, cpu_budget, workers, through, max_wall_hours=None,
                 verify_training(out, manifest, cfg, fitting, count, budget, training)
             if through == 'train':
                 return dict(stage=through, result=training)
+            if is_trust(cfg) and training['result']['morph']['accepted'] == 0:
+                decision = dict(status='NEEDS_REVISION', experiment_id=manifest['id'],
+                                reason='NO_ACCEPTED_IMPROVEMENT', training=training,
+                                independent_test_opened=False)
+                _write_once(out/'trust_decision.json', decision)
+                return decision
             budget.phase = 'evaluation'
             evaluation = _stage_time(out, 'evaluate', budget, lambda: R.run_evaluate(
                 out, manifest, cfg, splits, count, budget))
@@ -304,6 +310,9 @@ def run_day(out, cfg, *, cpu_budget, workers, through, max_wall_hours=None,
                 R._write_stage(out, 'report', manifest['id'], marker)
             elif old != marker:
                 raise IdentityMismatch('Day report changed')
+            if is_trust(cfg):
+                from .trust_learning import final_decision
+                final_decision(out, manifest, cfg, splits['splits']['test'], evaluation)
             return dict(stage='report', result=report)
         except InterruptedError as exc:
             return incomplete_report(out, manifest, cfg, splits, 'INCOMPLETE', str(exc))

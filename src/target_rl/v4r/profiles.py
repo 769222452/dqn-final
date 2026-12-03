@@ -9,10 +9,15 @@ import numpy as np
 
 DAY = 'v4r_24h_full_physics'
 MORPH_NOLA = 'v4r_morph_no_lookahead_24h'
+TRUST = 'v4r_trust_no_lookahead_24h'
+
+
+def is_trust(cfg):
+    return cfg['v4r'].get('profile') == TRUST
 
 
 def morph_only(cfg):
-    return cfg['v4r'].get('profile') == MORPH_NOLA
+    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST)
 
 
 def training_modes(cfg):
@@ -32,6 +37,8 @@ def method_specs(cfg):
 
 
 def profile_files(cfg):
+    if is_trust(cfg):
+        return ('experiments/v4r/PROTOCOL_TRUST.md', 'configs/v4r_trust_no_lookahead.yaml')
     if morph_only(cfg):
         return ('experiments/v4r/PROTOCOL_MORPH_NOLA.md', 'configs/v4r_morph_no_lookahead.yaml')
     return ('experiments/v4r/PROTOCOL_24H.md', 'configs/v4r_24h_full_physics.yaml')
@@ -39,9 +46,9 @@ def profile_files(cfg):
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY, MORPH_NOLA):
+    if name not in ('full', DAY, MORPH_NOLA, TRUST):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name in (DAY, MORPH_NOLA)
+    return name in (DAY, MORPH_NOLA, TRUST)
 
 
 def test_count(cfg):
@@ -50,6 +57,13 @@ def test_count(cfg):
 
 def validate_day(cfg):
     from target_rl import config
+    if is_trust(cfg):
+        from .trust_learning import expected_config
+        if cfg != expected_config():
+            raise ValueError('Trust profile changed its frozen protocol; version a new experiment')
+        reference = config.load(config.ROOT/'configs/v4r_morph_no_lookahead.yaml')
+        validate_day(reference)
+        return
     baseline = deepcopy(config.load(config.ROOT/'configs/v4r_full.yaml'))
     actual = deepcopy(cfg)
     if morph_only(cfg):
@@ -99,6 +113,13 @@ def assignments(cases, index, cfg):
         raise ValueError('Day schedule needs 128 paired training scenarios')
     seed = cfg['v4r']['day']['schedule_seed']
     names = np.random.default_rng(seed).permutation(names).tolist()
+    if is_trust(cfg):
+        t = float(cfg['v4r']['trust']['decision_times_s'][index])
+        half = int(index) % 2
+        return [dict(case_id=case['case_id'], scenario_id=name,
+                     target_id=case['target_id'], times=[t])
+                for name in names[half*64:(half+1)*64]
+                for _, case in sorted(groups[name].items())]
     visit, half = divmod(int(index), 2)
     # All 25 times twice,
     # plus seven mirror pairs, giving 2..4 samples/time and total 64.
@@ -124,6 +145,17 @@ def coverage(rows):
 
 
 def workload(cfg):
+    if is_trust(cfg):
+        rounds = len(cfg['v4r']['trust']['decision_times_s'])
+        return dict(profile=TRUST, macro_boundaries=25, actions_morph=31, actions_fixed=6,
+                    states_per_batch_max=128, alternative_suffixes_per_batch_morph=3840,
+                    alternative_suffixes_per_batch_fixed=0, maximum_alternative_suffixes=3840*rounds,
+                    parent_action_checks=128*rounds, baseline_suffixes=128*rounds,
+                    prefix_flights=128*rounds, gate_full_flights_reference=1024*rounds,
+                    final_test_flights=640, test_cases_per_method=128, methods=5,
+                    independent_training_seeds=1, ensemble_members=5, rounds_per_mode_max=rounds,
+                    training_modes=['morph'], fixed_rl_training='DEFERRED', lookahead_enabled=False,
+                    note='One new decision time per stage; both targets per scenario; final test stays unopened when no policy is accepted.')
     if morph_only(cfg):
         return dict(profile=MORPH_NOLA, macro_boundaries=25, actions_morph=31, actions_fixed=6,
                     states_per_batch_max=64, alternative_suffixes_per_batch_morph=1920,

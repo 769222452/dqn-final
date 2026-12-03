@@ -31,7 +31,7 @@ from .resources import limits, memory_preflight, parent_resident_bytes, thread_r
 from .rollout import legacy_parent, parent_from_manifest
 from .scheduler import dispatch
 from .store import V4RStore
-from .profiles import is_day, test_count, method_specs, profile_files, morph_only
+from .profiles import is_day, test_count, method_specs, profile_files, morph_only, is_trust
 
 
 ROOT = config.ROOT
@@ -441,6 +441,10 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
     completed = []
     planned_current_parent = []
     for index in range(int(stop_round)):
+        if is_trust(cfg):
+            # Labels from a different clock belong to a different local stage.
+            # Retain them on disk, but do not silently pool them into this fit.
+            planned_current_parent = []
         path = _round_path(out, seed, morph, index)
         if is_day(cfg):
             from .profiles import assignments, coverage
@@ -528,7 +532,12 @@ def train_rounds(out, manifest, cfg, splits, seed, morph, stop_round, workers, b
         accepted = False
         if n_scenarios >= int(cfg['v4r']['min_labeled_scenarios']):
             phase_start = time.monotonic()
-            candidate_stage = fit_stage(labels, parent, cfg, int(seed)*100+index)
+            if is_trust(cfg):
+                from .trust_learning import fit_stage as fit_trust_stage
+                candidate_stage = fit_trust_stage(labels, parent, cfg, int(seed)*100+index,
+                                                 cfg['v4r']['trust']['decision_times_s'][index])
+            else:
+                candidate_stage = fit_stage(labels, parent, cfg, int(seed)*100+index)
             day_costs['fit_and_grouped_validation_s'] = time.monotonic()-phase_start
             if candidate_stage['label_hash'] != consumption['label_set_hash']:
                 raise IdentityMismatch('Fitted labels differ from frozen per-seed consumption')
@@ -710,6 +719,8 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
         suite += ('tests/test_v4r_day.py', 'tests/test_v4r_aero_kernels.py')
     if morph_only(cfg):
         suite += ('tests/test_v4r_morph_nola.py',)
+    if is_trust(cfg):
+        suite += ('tests/test_v4r_trust.py',)
     def test_operation():
         env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
                    CF_RUNTIME='configs/runtime_v4r_full.json', TARGET_RL_LIBRARY='F8D2000B',
@@ -785,12 +796,20 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
         result = _engineering_step(out, manifest, 'flight_morph' if morph else 'flight_fixed',
                                    budget, flight_operation, check_flight, after_step)
         rows['morph' if morph else 'fixed'] = result
+    extra = {}
+    if is_trust(cfg):
+        from .trust_checks import check_continuation, verify_continuation
+        folder = out/'engineering'/'trust_continuation'
+        extra['trust_continuation'] = _engineering_step(
+            out, manifest, 'trust_continuation', budget,
+            lambda: check_continuation(folder, manifest, cfg, dev_cases[0]),
+            lambda row: verify_continuation(folder, row), after_step)
     return dict(tests=test['stdout'].strip().splitlines()[-1],
                 certified_environment_class=type(cert).__name__,
                 all_candidates=len(cert.db.candidates), oracle_enabled=cert.oracle_enabled,
                 lookahead_enabled=getattr(cert, 'lookahead_guard', None) is not None,
                 controlled_ocp=controlled,
-                complete_flights=rows)
+                complete_flights=rows, **extra)
 
 
 def _probe_assignments(dev_cases):

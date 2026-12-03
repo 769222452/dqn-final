@@ -20,6 +20,9 @@ def learning_diagnostics(labels, parent, cfg, stage):
     held = np.flatnonzero(np.isin(d['groups'], stage['validation']['groups']))
     score, mean, spread = scores(stage['members'], d['X'][held], d['a0'][held], stage['beta'])
     selected = choose(score, d['a0'][held], stage['margin'])
+    if 'trust_guard' in stage:
+        from .trust_learning import guarded_choose
+        selected = guarded_choose(stage, d['X'][held], d['a0'][held])
     metrics = _validation_metrics(d, held, selected)
     correlations = []
     for prediction, truth in zip(mean, d['A'][held]):
@@ -36,4 +39,6 @@ def learning_diagnostics(labels, parent, cfg, stage):
         held_action_advantages=dict(positive=int(np.sum(d['A'][held] > 1e-9)),
                                     negative=int(np.sum(d['A'][held] < -1e-9)),
                                     zero=int(np.sum(np.abs(d['A'][held]) <= 1e-9))),
-        note='Margin-selection holdout diagnostics, not an independent deployment evaluation')
+        note=('Outer grouped validation, unused for margin selection; not an independent deployment test'
+              if 'trust_guard' in stage else
+              'Margin-selection holdout diagnostics, not an independent deployment evaluation'))

@@ -96,6 +96,9 @@ def calibrate(out, manifest, cfg, cases, workers, cpu_budget, budget, *, verify_
 def forecast(cfg, benchmark, workers):
     """Conservative planning assumptions, never presented as measured completion."""
     safety = cfg['v4r']['day']['cost_safety_factor']
+    from .profiles import is_trust
+    states = 128 if is_trust(cfg) else 64
+    remaining = max(1200-t for t in cfg['v4r']['trust']['decision_times_s']) if is_trust(cfg) else 640
     by_mode = {}
     final = 0.
     for mode, m in benchmark['modes'].items():
@@ -106,8 +109,8 @@ def forecast(cfg, benchmark, workers):
         action_count = 31 if mode == 'morph' else 6
         by_mode[mode] = dict(
             # Up to 640 s mean remaining includes the preregistered revisit shift.
-            labels_s=64*640*(action_count+1)*m['suffix_worker_s_per_sim_s']/denom,
-            prefix_s=math.ceil(64/workers)*m['full_worker_s'],
+            labels_s=states*remaining*(action_count+1)*m['suffix_worker_s_per_sim_s']/denom,
+            prefix_s=math.ceil(states/workers)*m['full_worker_s'],
             # Cold parent plus candidate, train and acceptance. Subsequent parent
             # reuse saves work but is never required for this per-round admission.
             gates_s=4*256*m['full_worker_s']/denom, fit_misc_s=60.)
@@ -119,7 +122,8 @@ def forecast(cfg, benchmark, workers):
                 based_on='current target calibration, full evidence enabled',
                 mode_rounds=by_mode, final_test_estimate_s=final,
                 final_test_flights=128*len(method_specs(cfg)),
-                reference_maximum_s=sum(x['total_s']*3 for x in by_mode.values())+final,
+                rounds_max=cfg['v4r']['max_api_rounds'],
+                reference_maximum_s=sum(x['total_s']*cfg['v4r']['max_api_rounds'] for x in by_mode.values())+final,
                 assumptions=dict(safety_factor=safety, parent_cache_discount=0,
                                  early_rejection_discount=0, extreme_tail_bound=False),
                 is_runtime_guarantee=False, is_RL_gain_guarantee=False)

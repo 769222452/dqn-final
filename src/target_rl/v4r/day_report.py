@@ -10,7 +10,7 @@ import numpy as np
 from target_rl.plan_identity import IdentityMismatch, _write_once, content_hash, file_sha256
 from .report import _summarize, _write_text_once, _plots
 from .stage_integrity import verify_evaluation
-from .profiles import workload, method_specs, morph_only
+from .profiles import workload, method_specs, morph_only, is_trust
 
 
 def attempt_inventory(out):
@@ -95,7 +95,7 @@ def build_day_report(out, manifest, cfg, cases, evaluation, training, estimate):
     nmethods = len(methods)
     lines=['# V4R 24小时独立协议结果','',
            f'源码：{manifest["source"]["commit"]}；身份：{manifest["id"]}。',
-           f'训练状态：{training["status"]}。每权限最多3轮，实际见下表；未采纳时保留父策略。',
+           f'训练状态：{training["status"]}。每权限最多{cfg["v4r"]["max_api_rounds"]}轮，实际见下表；未采纳时保留父策略。',
            '本次为1个独立训练种子（17），每次拟合5个网络；不等于原五种子全实验。',
            f'独立测试：64个新扰动场景×2原目标×{nmethods}方法，128案例/方法；全部{128*nmethods}项完成。',
            ('本次按用户要求关闭30秒前视保护，固定构型RL训练暂缓；所有方法使用同一关闭前视的认证链。其余审计、后置校正和真实OCP保留。本结果不是前视消融，也不代表启用前视时的性能。' if morph_only(cfg) else '30秒前视保护保留。'),'',
@@ -110,10 +110,12 @@ def build_day_report(out, manifest, cfg, cases, evaluation, training, estimate):
     for name,r in training['result'].items():
         lines.append(f'| {name} | {r["rounds"]} | {r["accepted"]} | {r["reasons"]} |')
     lines+=['','## 分层覆盖与学习诊断','',
-            '留出统计用于原有门槛选择，不属于独立测试；每状态完整动作表的动作行不是独立样本。']
+            ('外层整场景留出只作通过/拒绝验证，门槛由内层选择；每状态动作行不是独立样本。'
+             if is_trust(cfg) else
+             '留出统计用于原有门槛选择，不属于独立测试；每状态完整动作表的动作行不是独立样本。')]
     for r in rounds:
         lines.append(f'- {"变构" if r["morph"] else "固定"} 第{r["index"]+1}轮：'
-                     f'计划64状态，可达{r["label_work"]["reachable_states"]}，'
+                     f'计划{r["day_coverage"]["planned"]["states"]}状态，可达{r["label_work"]["reachable_states"]}，'
                      f'不可达{r["label_work"]["unreachable_states"]}；'
                      f'覆盖 {r["day_coverage"]}。')
         if r['day_learning']:

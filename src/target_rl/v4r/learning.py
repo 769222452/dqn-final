@@ -282,9 +282,19 @@ def staged_parent(parent: ParentPolicy, stage: dict, cfg: dict) -> ParentPolicy:
     if not stage["validation"]["passed"]:
         raise ValueError("A stage that failed grouped validation cannot be deployed")
     members = deepcopy(stage["members"])
+    guard = deepcopy(stage.get('trust_guard'))
+    if cfg['v4r'].get('trust') and guard is None:
+        raise ValueError('A trust-profile stage is missing its frozen guard')
+    if guard is not None:
+        from .trust_learning import validate_guard
+        validate_guard(guard, cfg)
     margin, beta = float(stage["margin"]), float(stage["beta"])
     def selector(observation: Observation):
         baseline = parent.choose(observation)
+        if guard is not None:
+            from .trust_learning import support_mask
+            if not support_mask(guard, np.asarray(observation.values, float)[None, :])[0]:
+                return baseline
         score, _, _ = scores(members, np.asarray(observation.values, float)[None, :],
                              np.asarray([baseline]), beta)
         return int(choose(score, np.asarray([baseline]), margin)[0])
