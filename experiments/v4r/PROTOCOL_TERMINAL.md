@@ -67,6 +67,11 @@ Use a distinct source commit and output directory. 48 CPUs, 128 GB, hard 24 h,
 18 h training budget, 6 h final reserve. No automatic requeue. Exit releases the
 allocation. Do not modify the other conversation's running allocation.
 
+The budget estimator derives its state count from the actual workload (256),
+and reserves a theoretical 300 s fitting/miscellaneous allowance per round for
+the shared-action model (previous head model: 60 s). This is a planning estimate,
+not a measured runtime bound. Wall/Slurm limits remain the controlling cap.
+
 ## Development provenance
 
 Before freezing, local wide-head, shared-head and shared-head/outcome-balanced

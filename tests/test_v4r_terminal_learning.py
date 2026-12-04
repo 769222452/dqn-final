@@ -59,6 +59,19 @@ def test_terminal_schedule_all_scenarios_both_targets_no_missing_options():
     assert workload(cfg)['maximum_alternative_suffixes']==256*31*8
 
 
+def test_forecast_counts_full_state_batch_and_reserves_shared_fit_time():
+    from target_rl.v4r.day_benchmark import forecast
+    from target_rl.v4r.hitguard import expected_config as old
+    m=dict(efficiency=.8,full_worker_s=40.,pc_worker_s=45.,suffix_worker_s_per_sim_s=.05)
+    benchmark={'modes':{'morph':m,'fixed':m}}
+    a=forecast(expected_config(),benchmark,48)
+    b=forecast(old(),benchmark,48)
+    assert a['mode_rounds']['morph']['labels_s']==pytest.approx(2*b['mode_rounds']['morph']['labels_s'])
+    assert a['mode_rounds']['morph']['fit_misc_s']==300.
+    assert b['mode_rounds']['morph']['fit_misc_s']==60.
+    assert a['final_test_estimate_s']==b['final_test_estimate_s']
+
+
 def test_terminal_fixture_reloads_and_rejects_legacy_schema():
     cfg=expected_config();p=initial_parent(cfg,True,'engineering-id')
     s=_constant_stage(cfg,p,1152.,24)
