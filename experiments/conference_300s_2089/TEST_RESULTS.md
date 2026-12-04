@@ -19,3 +19,8 @@ Cloud entry must repeat these tests and pass fresh proxy qualification plus both
 
 Budget amendment validation (2026-12-04): **139 passed in 44.29s**.
 The six added tests cover exact consecutive-12 stopping (including reset on acceptance and removal of the 8-round shortcut), rejecting unrelated protocol edits, exact checkpoint/weight/label/history inheritance, keeping an already reached 12-round stop, and rejection of corrupt/incomplete parent checkpoints. The 300-round cap/idempotent resume wrapper test uses a cheap deterministic training stub; production flight code is unchanged.
+
+
+Path-relocation fix: **140 passed in 44.08s**, Windows Python3.11.
+The new regression executes the real repository path guard and LookaheadGuard qualification: the old cross-root artifact path must fail; the byte-identical regular-file copy in the current root must pass; tampered weights must fail verification. No production path check is bypassed.
+Previous cloud job39306151 passed139 tests in185.96s but failed the subsequent real-flight initialization due to an out-of-root qualification symlink. Training never resumed in that job; it exited and released its allocation. This failure motivates the added integration regression and physical artifact copy.

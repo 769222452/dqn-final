@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 BASE=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203
-OPS="$BASE/deployment/conference_300s_2089_cap300_20261204"
-PKG="$BASE/incoming/conference_300s_2089_cap300_20261204"
+OPS="$BASE/deployment/conference_300s_2089_cap300_r2_20261204"
+PKG="$BASE/incoming/conference_300s_2089_cap300_r2_20261204"
 SRC="$PKG/source"
 PY="$BASE/repo/.venv/bin/python"
 RUN="$OPS/run"
@@ -39,12 +39,12 @@ date -Is > "$RUN/started-${SLURM_JOB_ID}.txt"
 cd "$SRC"
 "$PY" -B experiments/conference_300s_2089/resume_budget.py \
   --parent "$BASE/incoming/conference_300s_2089_20261204/source/runs/conference_300s_2089_20261204" \
-  --out "$SRC/runs/conference_300s_2089_cap300_20261204" \
+  --out "$SRC/runs/conference_300s_2089_cap300_r2_20261204" \
   --protocol "$SRC/$PROTOCOL" --scenarios "$SRC/$SCENARIOS" \
   > "$RUN/inheritance-${SLURM_JOB_ID}.json"
 "$PY" -B experiments/conference_300s_2089/run_pipeline.py \
   --protocol "$SRC/$PROTOCOL" --scenarios "$SRC/$SCENARIOS" \
   --source-results "$BASE/deployment/conference_300s_2091_v2_20261203/formal/results/full" \
-  --out "$SRC/runs/conference_300s_2089_cap300_20261204" --workers 48 \
+  --out "$SRC/runs/conference_300s_2089_cap300_r2_20261204" --workers 48 \
   > "$RUN/pipeline-${SLURM_JOB_ID}.log" 2>&1
 date -Is > "$RUN/completed-${SLURM_JOB_ID}.txt"

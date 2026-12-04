@@ -84,3 +84,37 @@ def test_resume_rejects_missing_history(tmp_path):
                   {'identity_sha256': P.object_sha(bound), 'state': state})
     with pytest.raises(ValueError, match='history or mission'):
         B.validated_state(tmp_path)
+
+
+def test_relocated_proxy_passes_real_repository_boundary_and_guard(tmp_path):
+    from types import SimpleNamespace
+    from certified_flight.lookahead import LookaheadGuard
+    from certified_flight.mission import Mission
+    old = tmp_path / 'old_repo/surrogate'
+    new_root = tmp_path / 'new_repo'
+    dest = new_root / 'runs/resumed/surrogate'
+    P.T.save_json(old / 'qualification/AB_metrics.json',
+                  {'status': 'COMPLETE', 'P1_physical_gate_passed': True})
+    P.T.save_json(old / 'qualification/manifest.json',
+                  {'source_sha256': {'old/model': 'model-hash'}, 'config': {'fast_safety': {}}})
+    P.T.save_json(old / 'controller.json', {'model_sha256': 'model-hash'})
+    (old / 'controller.npz').write_bytes(b'unchanged model weights')
+    original = {'surrogate': str(old / 'controller.npz'), 'physical': {'mission': '300s'},
+                'safety_options': {'lookahead_qualification_report': str(old / 'qualification/AB_metrics.json')}}
+    expected = B.copy_proxy(old, dest)
+    mission = Mission.__new__(Mission)
+    mission.root = new_root.resolve()
+    plant = SimpleNamespace(mission=mission)
+    controller = SimpleNamespace(metadata={'model_sha256': 'model-hash'})
+    # Reproduce the exact previous failure, without relaxing the path guard.
+    with pytest.raises(ValueError, match='Path escapes the repository'):
+        LookaheadGuard.qualify(plant, controller, original['safety_options'])
+    relocated = B.relocate_runtime(original, dest / 'controller.npz')
+    result = LookaheadGuard.qualify(plant, controller, relocated['safety_options'])
+    assert result['report'] == 'runs/resumed/surrogate/qualification/AB_metrics.json'
+    assert relocated['physical'] == original['physical']
+    assert original['surrogate'] == str(old / 'controller.npz')
+    B.verify_proxy(dest, expected)
+    (dest / 'controller.npz').write_bytes(b'tampered weights')
+    with pytest.raises(ValueError, match='bytes differ'):
+        B.verify_proxy(dest, expected)

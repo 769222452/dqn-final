@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import os
+import shutil
 import sys
 import uuid
 
@@ -20,6 +21,38 @@ from experiments.conference_300s_2089 import common, policy_stage as P
 
 PARENT_COMMIT = 'd711c2c93bb4f9d7a620f21d33dd211142e1c3ea'
 BASE = 'experiments/conference_300s_2089/'
+
+
+def relocate_runtime(config, model):
+    """Only relocate the two artifact paths; preserve all control settings."""
+    result = deepcopy(config)
+    result['surrogate'] = str(Path(model).absolute())
+    result['safety_options']['lookahead_qualification_report'] = str(
+        Path(model).absolute().parent / 'qualification/AB_metrics.json')
+    return result
+
+
+def copy_proxy(source, destination):
+    """Regular in-repository files are required by Mission.path/LookaheadGuard."""
+    source, destination = Path(source), Path(destination)
+    if any(p.is_symlink() for p in source.rglob('*')) or source.is_symlink():
+        raise ValueError('Parent proxy must contain regular files, not symlinks')
+    shutil.copytree(source, destination)
+    expected = {p.relative_to(source).as_posix(): common.sha256(p)
+                for p in source.rglob('*') if p.is_file()}
+    verify_proxy(destination, expected)
+    return expected
+
+
+def verify_proxy(destination, expected):
+    destination = Path(destination)
+    paths = list(destination.rglob('*'))
+    if destination.is_symlink() or any(p.is_symlink() for p in paths):
+        raise ValueError('Imported proxy must be local regular files')
+    actual = {p.relative_to(destination).as_posix(): common.sha256(p)
+              for p in paths if p.is_file()}
+    if actual != expected:
+        raise ValueError('Copied proxy or qualification bytes differ')
 
 
 def validate_protocol(before, after):
@@ -102,8 +135,9 @@ def verify_inheritance(out, protocol, scenarios):
     if receipt['new_source_commit'] != common.source_revision() or \
             receipt['protocol_sha256'] != common.sha256(protocol):
         raise ValueError('Budget import revision/protocol mismatch')
-    if (out / 'surrogate').resolve() != (parent / 'surrogate').resolve():
-        raise ValueError('Imported proxy path changed')
+    if ROOT.resolve() not in (out / 'surrogate').resolve().parents:
+        raise ValueError('Imported proxy escapes the current source root')
+    verify_proxy(out / 'surrogate', receipt['copied_proxy_sha256'])
     for rel, digest in receipt['parent_artifact_sha256'].items():
         if common.sha256(parent / rel) != digest:
             raise ValueError('Inherited evidence changed: ' + rel)
@@ -119,22 +153,27 @@ def import_run(parent, out, protocol, scenarios):
     validate_parent(parent, protocol, scenarios)
     staging = out.with_name(out.name + '.import-' + uuid.uuid4().hex)
     staging.mkdir(parents=True)
-    (staging / 'surrogate').symlink_to(parent / 'surrogate', target_is_directory=True)
+    copied_proxy = copy_proxy(parent / 'surrogate', staging / 'surrogate')
     spec = P.settings(P.load(protocol))
     receipt = {'schema': 'explicit-budget-inheritance/1',
         'created_utc': datetime.now(timezone.utc).isoformat(), 'parent_output': str(parent),
         'parent_source_commit': PARENT_COMMIT, 'new_source_commit': common.source_revision(),
         'protocol_sha256': common.sha256(protocol), 'new_training': spec, 'runs': [],
-        'parent_artifact_sha256': {},
+        'parent_artifact_sha256': {}, 'copied_proxy_sha256': copied_proxy,
+        'artifact_relocation': {'old_model': str(parent / 'surrogate/controller.npz'),
+                                'new_model': str(out / 'surrogate/controller.npz'),
+                                'qualification_bytes_unchanged': True},
         'evidence_note': 'Inherited records retain original source/identity. Only new checkpoint identity and stop status are amended; no completed iteration is rerun.'}
     # Hash all retained parent data once; exclude only locks and incomplete temp
     # files. Completed proof records/failed branches and interrupted work remain.
     for path in sorted(parent.rglob('*')):
         if path.is_file() and path.suffix not in ('.lock', '.tmp'):
             receipt['parent_artifact_sha256'][path.relative_to(parent).as_posix()] = common.sha256(path)
-    model = parent / 'surrogate/controller.npz'
+    model = staging / 'surrogate/controller.npz'
     for mode in P.MODES:
-        _, identity = P.common_context(protocol, scenarios, model, mode)
+        config, _ = P.common_context(protocol, scenarios, model, mode)
+        config = relocate_runtime(config, out / 'surrogate/controller.npz')
+        identity = common.identity(protocol, scenarios, model, config)
         for seed in P.SEEDS:
             old = parent / 'train' / (mode + '_s%d' % seed)
             if not (old / 'state.json').exists():

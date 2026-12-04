@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 BASE=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203
-OPS="$BASE/deployment/conference_300s_2089_cap300_20261204"
-PKG="$BASE/incoming/conference_300s_2089_cap300_20261204"
+OPS="$BASE/deployment/conference_300s_2089_cap300_r2_20261204"
+PKG="$BASE/incoming/conference_300s_2089_cap300_r2_20261204"
 SRC="$PKG/source"
 PY="$BASE/repo/.venv/bin/python"
 ROOTLESS="$BASE/deployment/rootless_exec_v2.sh"
