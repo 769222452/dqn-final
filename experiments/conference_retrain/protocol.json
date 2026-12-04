@@ -1,0 +1,76 @@
+{
+  "schema": "conference-retrain-protocol/1",
+  "version": "conference-2091-retrain-20261204",
+  "historical_base": "1a3ace45946f0a0b25e680cc051ba9382d30c669",
+  "source_parent": "b7e7f91a4ef7e2901654e48c8d55ac7396872693",
+  "mission_s": 1200,
+  "geometry_count": 2091,
+  "start_geometry": "F8D_01351",
+  "objective": "aligned",
+  "safety_variant": "minimal_first",
+  "seeds": [
+    17,
+    23,
+    41,
+    59,
+    83,
+    97,
+    101
+  ],
+  "modes": [
+    "fixed",
+    "morph"
+  ],
+  "surrogate": {
+    "contexts": 1500,
+    "split_counts": {
+      "train": 1050,
+      "validation": 225,
+      "test": 225
+    },
+    "scenario_split_counts": [
+      15,
+      3,
+      3
+    ],
+    "seed": 20261204,
+    "time_bins": 20
+  },
+  "training": {
+    "iterations": 80,
+    "states": 25,
+    "stride": 48.0,
+    "window": 48.0,
+    "candidates": 14,
+    "patience": 4,
+    "initial_cl": 0.025,
+    "continuation": "open-loop",
+    "min_advantage": 1e-05,
+    "hidden": [
+      16,
+      16
+    ],
+    "members": 5,
+    "overrides": false,
+    "blocks": [],
+    "keep_evidence": true,
+    "use_stop_rule": true,
+    "label_keep": 7,
+    "label_decay": 0.5
+  },
+  "evaluation": {
+    "test_states": 40,
+    "nominal_separate": true,
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 0,
+    "paired_baseline_cl": 0.025,
+    "frozen_before_test": true
+  },
+  "resources": {
+    "cpus": 48,
+    "concurrent_training_runs": 2,
+    "workers_per_training_run": 24,
+    "blas_threads": 1
+  },
+  "failure_policy": "preserve physical failure results; stop pipeline on engineering exceptions or failed surrogate qualification; never alter tolerances from observed test results"
+}
