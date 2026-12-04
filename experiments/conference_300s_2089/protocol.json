@@ -1,0 +1,88 @@
+{
+  "schema": "conference-retrain-protocol/1",
+  "version": "conference-300s-2089-20261204",
+  "historical_base": "1a3ace45946f0a0b25e680cc051ba9382d30c669",
+  "source_parent": "30cd9f55bb54c98c73225febe957785c12ccd7fe",
+  "mission_s": 300,
+  "geometry_count": 2089,
+  "start_geometry": "F8D_01412",
+  "objective": "aligned",
+  "safety_variant": "minimal_first",
+  "seeds": [
+    17,
+    23,
+    41,
+    59,
+    83,
+    97,
+    101
+  ],
+  "modes": [
+    "fixed",
+    "morph"
+  ],
+  "surrogate": {
+    "contexts": 1500,
+    "split_counts": {
+      "train": 1050,
+      "validation": 225,
+      "test": 225
+    },
+    "scenario_split_counts": [
+      15,
+      3,
+      3
+    ],
+    "seed": 20261204,
+    "time_bins": 20
+  },
+  "training": {
+    "iterations": 80,
+    "states": 25,
+    "stride": 48.0,
+    "window": 48.0,
+    "candidates": 14,
+    "patience": 4,
+    "initial_cl": 0.025,
+    "continuation": "open-loop",
+    "min_advantage": 1e-05,
+    "hidden": [
+      16,
+      16
+    ],
+    "members": 5,
+    "overrides": false,
+    "blocks": [],
+    "keep_evidence": true,
+    "use_stop_rule": true,
+    "label_keep": 7,
+    "label_decay": 0.5
+  },
+  "evaluation": {
+    "test_states": 40,
+    "nominal_separate": true,
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 0,
+    "paired_baseline_cl": 0.025,
+    "frozen_before_test": true
+  },
+  "resources": {
+    "cpus": 48,
+    "concurrent_training_runs": 2,
+    "workers_per_training_run": 24,
+    "blas_threads": 1
+  },
+  "failure_policy": "preserve physical failure results; stop pipeline on engineering exceptions or failed surrogate qualification; never alter tolerances from observed test results",
+  "mission_config": "configs/mission_300s.yaml",
+  "task_definition": {
+    "objective": "maximum horizontal range at t=300 s",
+    "previous_1200s_results": "preserved; never reused as policies, teacher targets, or task results",
+    "unchanged": "physical limits, terminal minima, reward scale, CL actions, 12 s decision, 3 s execution, 8 s morph, 30 s guard, true OCP takeover",
+    "RL_time_feature": "t/1200 is a fixed units scale, not a flight endpoint; at 300 s it equals 0.25",
+    "training_state_schedule": "48 s spacing rotating 0/12/24/36 s; bounded by 288 s; 7/6/6/6 states across four iterations"
+  },
+  "excluded_geometry_ids": [
+    "F8D_01351",
+    "F8D_00081"
+  ]
+}
