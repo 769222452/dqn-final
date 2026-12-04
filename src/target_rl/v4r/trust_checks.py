@@ -32,6 +32,11 @@ def _constant_stage(cfg, parent, active_time, action):
     bias=np.zeros(actions); bias[action]=1.
     member=dict(normalizer=dict(mean=[0.]*features,scale=[1.]*features),
                 layers=[dict(weight=np.zeros((features,actions)).tolist(),bias=bias.tolist())])
+    if cfg['v4r'].get('hitguard'):
+        from .hitguard_learning import MEMBER_SCHEMA
+        member.update(schema=MEMBER_SCHEMA, n_actions=actions,
+                      layers=[dict(weight=np.zeros((features,2*actions)).tolist(),
+                                   bias=np.concatenate((bias,np.zeros(actions))).tolist())])
     stage=dict(schema=SCHEMA,parent_policy_hash=parent.identity,
                experiment_id=parent.manifest['experiment_id'],
                action_manifest_hash=content_hash(parent.manifest['action_manifest']),
@@ -43,6 +48,8 @@ def _constant_stage(cfg, parent, active_time, action):
                                 remaining_time_s=1200.-active_time,lower=[-1e10]*features,
                                 upper=[1e10]*features,fitting_groups=['engineering-only']),
                validation=dict(passed=True,groups=['engineering-outer'],candidates=[]))
+    if cfg['v4r'].get('hitguard'):
+        stage['hitguard']=deepcopy(cfg['v4r']['hitguard'])
     stage['sha256']=content_hash(stage)
     return stage
 
