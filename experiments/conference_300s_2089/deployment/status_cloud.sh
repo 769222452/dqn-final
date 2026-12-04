@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 BASE=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203
-OPS="$BASE/deployment/conference_300s_2089_20261204"
-RESULTS="$BASE/incoming/conference_300s_2089_20261204/source/runs/conference_300s_2089_20261204"
+OPS="$BASE/deployment/conference_300s_2089_cap300_20261204"
+RESULTS="$BASE/incoming/conference_300s_2089_cap300_20261204/source/runs/conference_300s_2089_cap300_20261204"
 date -Is
 df -hT "$OPS"
 if ! test -f "$OPS/jobid.txt"; then

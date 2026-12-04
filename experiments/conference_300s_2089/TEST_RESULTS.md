@@ -15,3 +15,7 @@ The copied wrapper tests were adapted to the intentional candidate-set change: 2
 New assertions verify the training, surrogate, evaluation, resource, seed and mode settings match the original protocol exactly; the original absolute-CL training, policy and rollout functions are called directly; exactly the two named geometries are excluded without reindexing; the replacement initial geometry is independently selected by the original rule; and stale or altered candidate-set proxy identities are rejected.
 
 Cloud entry must repeat these tests and pass fresh proxy qualification plus both complete 300 s certified smoke flights before RL. Local unit tests do not establish a successful flight or successful learning result.
+
+
+Budget amendment validation (2026-12-04): **139 passed in 44.29s**.
+The six added tests cover exact consecutive-12 stopping (including reset on acceptance and removal of the 8-round shortcut), rejecting unrelated protocol edits, exact checkpoint/weight/label/history inheritance, keeping an already reached 12-round stop, and rejection of corrupt/incomplete parent checkpoints. The 300-round cap/idempotent resume wrapper test uses a cheap deterministic training stub; production flight code is unchanged.

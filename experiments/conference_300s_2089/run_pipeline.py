@@ -187,9 +187,14 @@ def run(args):
                 base / 'tests', ROOT / 'experiments/conference_retrain/tests', ROOT / 'tests/test_learning.py',
                 ROOT / 'tests/test_certified_flight.py', ROOT / 'tests/test_aoa_objective.py',
                 ROOT / 'tests/test_aoa_surrogate.py'])
-            supervisor.run('surrogate', python + [base / 'surrogate_stage.py',
-                '--protocol', args.protocol, '--source-results', args.source_results,
-                '--out', model.parent, '--workers', 48])
+            if (out / 'INHERITED.json').exists():
+                from experiments.conference_300s_2089.resume_budget import verify_inheritance
+                verify_inheritance(out, args.protocol, args.scenarios)
+                print(now(), 'REUSE_VERIFIED_PROXY_FROM_BUDGET_PARENT', str(model.resolve()), flush=True)
+            else:
+                supervisor.run('surrogate', python + [base / 'surrogate_stage.py',
+                    '--protocol', args.protocol, '--source-results', args.source_results,
+                    '--out', model.parent, '--workers', 48])
             require_qualified(model)
             supervisor.run('certified_smoke', policy + ['smoke'] + options + ['--workers', 2])
             with ThreadPoolExecutor(max_workers=2) as pool:

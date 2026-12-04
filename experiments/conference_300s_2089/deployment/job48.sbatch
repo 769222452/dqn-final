@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=conference-300s-2089
+#SBATCH --job-name=conference-300s-2089-cap300
 #SBATCH --partition=v6_384
 #SBATCH --account=bscc-t6
 #SBATCH --nodes=1
@@ -8,11 +8,11 @@
 #SBATCH --mem=128G
 #SBATCH --time=7-00:00:00
 #SBATCH --no-requeue
-#SBATCH --output=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/deployment/conference_300s_2089_20261204/run/slurm-%j.out
-#SBATCH --error=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/deployment/conference_300s_2089_20261204/run/slurm-%j.err
+#SBATCH --output=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/deployment/conference_300s_2089_cap300_20261204/run/slurm-%j.out
+#SBATCH --error=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/deployment/conference_300s_2089_cap300_20261204/run/slurm-%j.err
 set -euo pipefail
 BASE=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203
-OPS="$BASE/deployment/conference_300s_2089_20261204"
+OPS="$BASE/deployment/conference_300s_2089_cap300_20261204"
 finish() {
   rc=$?
   printf '%s\n' "$rc" > "$OPS/run/exit-${SLURM_JOB_ID}.txt"

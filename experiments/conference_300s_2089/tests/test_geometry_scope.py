@@ -9,8 +9,10 @@ from experiments.conference_300s_retrain import policy_stage as original
 def test_only_library_identity_changes_in_protocol():
     before=json.loads((common.ROOT/'experiments/conference_300s_retrain/protocol.json').read_text(encoding='utf-8'))
     after=json.loads(Path(__file__).parents[1].joinpath('protocol.json').read_text(encoding='utf-8'))
-    for key in ('training','surrogate','evaluation','resources','modes','seeds','mission_s','mission_config','objective','safety_variant','task_definition'):
+    for key in ('surrogate','evaluation','resources','modes','seeds','mission_s','mission_config','objective','safety_variant','task_definition'):
         assert before[key]==after[key],key
+    expected=dict(before['training'],iterations=300,early_stop_no_accept=12,clean_sweep_stop=False)
+    assert after['training']==expected
     assert after['geometry_count']==2089
     assert after['start_geometry']=='F8D_01412'
 

@@ -156,17 +156,31 @@ def settings(protocol):
     if protocol['mission_s'] != MISSION_S or protocol['mission_config'] != 'configs/mission_300s.yaml':
         raise ValueError('Independent 300 s mission identity required')
     cfg = dict(protocol["training"])
-    required = {"iterations": 80, "states": 25, "stride": 48., "window": 48., "candidates": 14,
+    required = {"iterations": 300, "states": 25, "stride": 48., "window": 48., "candidates": 14,
                 "initial_cl": .025, "continuation": "open-loop", "min_advantage": 1e-5,
                 "patience": 4, "hidden": [16, 16], "members": 5, "overrides": False,
                 "blocks": [], "keep_evidence": True, "use_stop_rule": True,
-                "label_keep": 7, "label_decay": .5}
+                "label_keep": 7, "label_decay": .5,
+                "early_stop_no_accept": 12, "clean_sweep_stop": False}
     for key, value in required.items():
         if cfg.get(key) != value:
             raise ValueError("Frozen historical training setting differs: " + key)
     if tuple(protocol["seeds"]) != SEEDS or tuple(protocol["modes"]) != MODES:
         raise ValueError("Seed/mode protocol differs")
     return cfg
+
+
+def no_accept_stop(history, patience=None):
+    """User-amended stopping rule; scan radius still uses the original patience=4."""
+    if len(history) >= 12 and not any(r['accepted'] for r in history[-12:]):
+        return 'no candidate accepted in 12 iterations'
+    return None
+
+
+def training_identity(identity, seed, mode, spec):
+    return {"schema": "conference-retrain-policy/1", "experiment": identity,
+            "seed": seed, "mode": mode, "training": spec,
+            "training_initial_state": "nominal", "candidate_acceptance": "historical_exact_nominal_return"}
 
 
 def common_context(protocol_path, scenarios_path, model, mode):
@@ -191,9 +205,7 @@ def train_one(protocol_path, scenarios_path, model, out, seed, mode, workers):
     require_smoke(out, identity, mode)
     run = Path(out) / "train" / (mode + "_s%d" % seed)
     run.mkdir(parents=True, exist_ok=True)
-    bound = {"schema": "conference-retrain-policy/1", "experiment": identity,
-             "seed": seed, "mode": mode, "training": spec,
-             "training_initial_state": "nominal", "candidate_acceptance": "historical_exact_nominal_return"}
+    bound = training_identity(identity, seed, mode, spec)
     bind(run / "identity.json", bound)
     complete = run / "TRAIN_COMPLETE.json"
     state_path = run / "state.json"
@@ -210,7 +222,7 @@ def train_one(protocol_path, scenarios_path, model, out, seed, mode, workers):
         if checkpoint != {"identity_sha256": object_sha(bound), "state": state}:
             raise ValueError("Training checkpoint identity/content differs")
     started = time.perf_counter()
-    previous, original_save = T.run_jobs, T.save_json
+    previous, original_save, original_stop = T.run_jobs, T.save_json, T.stop_reason
     def checkpointed_save(path, value):
         # The immutable copy is committed first. Interruption before the mutable
         # state write leaves the previous valid checkpoint available for resume.
@@ -225,6 +237,7 @@ def train_one(protocol_path, scenarios_path, model, out, seed, mode, workers):
         original_save(path, value)
     _ACTIVE, T.run_jobs = (cfg, identity), configured_jobs
     T.save_json = checkpointed_save
+    T.stop_reason = no_accept_stop
     try:
         while state["iteration"] < spec["iterations"] and not state.get("converged"):
             preserve_partial_iteration(run, state["iteration"])
@@ -251,7 +264,7 @@ def train_one(protocol_path, scenarios_path, model, out, seed, mode, workers):
                      "elapsed_s": time.perf_counter() - started})
         raise
     finally:
-        T.run_jobs, T.save_json, _ACTIVE = previous, original_save, None
+        T.run_jobs, T.save_json, T.stop_reason, _ACTIVE = previous, original_save, original_stop, None
 
 
 FEATURE_DEFINITION = {"all_features": list(FEATURE_NAMES), "inputs": STATE_INPUTS,

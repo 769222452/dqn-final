@@ -90,15 +90,15 @@ def test_train_starts_constant_and_preserves_absolute_budget(inputs, monkeypatch
         return state
     monkeypatch.setattr(P.T, "train", fake_train)
     receipt = P.train_one(protocol, scenarios, model, out, 17, "morph", 24)
-    assert receipt["iteration"] == 80 and len(calls) == 80
-    assert receipt["accepted_iterations"] == 26
+    assert receipt["iteration"] == 300 and len(calls) == 300
+    assert receipt["accepted_iterations"] == 100
     assert all(x["iterations"] == 1 and x["keep_evidence"] and x["initial_cl"] == .025 for x in calls)
     state = P.load(out / "train/morph_s17/state.json")
     assert state["chain"] == [P.constant_stage(.025)]
-    assert len(list((out / "train/morph_s17/checkpoints").glob("*.json"))) == 80
+    assert len(list((out / "train/morph_s17/checkpoints").glob("*.json"))) == 300
     P.train_one(protocol, scenarios, model, out, 17, "morph", 24)
-    assert len(calls) == 80
-    state["iteration"] = 79
+    assert len(calls) == 300
+    state["iteration"] = 299
     P.T.save_json(out / "train/morph_s17/state.json", state)
     with pytest.raises(ValueError, match="receipt differs"):
         P.train_one(protocol, scenarios, model, out, 17, "morph", 24)
@@ -141,7 +141,7 @@ def make_finished(inputs):
         for seed in P.SEEDS:
             run = out / "train" / (mode + "_s%d" % seed)
             bound = {"experiment": identity, "seed": seed, "mode": mode}
-            state = {"iteration": 80, "chain": [P.constant_stage(.025)]}
+            state = {"iteration": 300, "chain": [P.constant_stage(.025)]}
             P.T.save_json(run / "identity.json", bound)
             P.T.save_json(run / "state.json", state)
             P.T.save_json(run / "TRAIN_COMPLETE.json", {"state_sha256": P.sha(run / "state.json"),
