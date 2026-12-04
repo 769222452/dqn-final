@@ -50,13 +50,21 @@ def validate_guard(guard, cfg):
 
 
 def guarded_choose(stage, x, a0):
-    score, _, _ = L.scores(stage['members'], x, a0, stage['beta'])
-    choice = L.choose(score, a0, stage['margin'])
+    if stage.get('hitguard'):
+        from . import hitguard_learning as H
+        score, _, _, hit_mean, _ = H.scores(stage['members'], x, a0, stage['beta'])
+        choice = H.choose(score, hit_mean, a0, stage['margin'])
+    else:
+        score, _, _ = L.scores(stage['members'], x, a0, stage['beta'])
+        choice = L.choose(score, a0, stage['margin'])
     return np.where(support_mask(stage['trust_guard'], x), choice, a0)
 
 
 def fit_stage(labels, parent, cfg, fit_seed, active_time, *, steps=3000):
-    d = L.dataset(labels, parent, cfg)
+    model = L
+    if cfg['v4r'].get('hitguard'):
+        from . import hitguard_learning as model
+    d = model.dataset(labels, parent, cfg)
     spec = cfg['v4r']['trust']
     if len(np.unique(d['groups'])) < cfg['v4r']['min_labeled_scenarios']:
         raise ValueError('Insufficient independent scenarios for time-local stage')
@@ -76,18 +84,37 @@ def fit_stage(labels, parent, cfg, fit_seed, active_time, *, steps=3000):
                  upper=(x.max(axis=0)+pad).tolist(),
                  fitting_groups=np.unique(d['groups'][fitting]).tolist())
     validate_guard(guard, cfg)
-    members = L.fit_ensemble(d, fitting, fit_seed, cfg, steps=steps)
+    members = model.fit_ensemble(d, fitting, fit_seed, cfg, steps=steps)
     stage = dict(members=members, beta=float(cfg['v4r']['score_beta']), trust_guard=guard)
+    if cfg['v4r'].get('hitguard'):
+        stage['hitguard'] = deepcopy(cfg['v4r']['hitguard'])
     candidates = []
     for margin in cfg['v4r']['margins']:
         stage['margin'] = float(margin)
         choice = guarded_choose(stage, d['X'][tuning], d['a0'][tuning])
-        candidates.append(dict(margin=float(margin), metrics=L._validation_metrics(d, tuning, choice)))
-    winner = max(candidates, key=lambda r:(r['metrics']['scenario_mean_advantage'], r['margin']))
+        metrics = L._validation_metrics(d, tuning, choice)
+        if 'H' in d:
+            metrics['net_hit_change'] = int(d['H'][tuning, choice].sum())
+        candidates.append(dict(margin=float(margin), metrics=metrics))
+    admissible = [r for r in candidates if r['metrics'].get('net_hit_change', 0) >= 0]
+    if not admissible:
+        # A finite bound above the largest tuning score gives a deterministic parent fallback.
+        score = model.scores(stage['members'], d['X'][tuning], d['a0'][tuning], stage['beta'])[0]
+        stage['margin'] = float(max(cfg['v4r']['margins']) + np.max(np.abs(score)) + 1.0)
+        choice = guarded_choose(stage, d['X'][tuning], d['a0'][tuning])
+        metrics = L._validation_metrics(d, tuning, choice)
+        metrics['net_hit_change'] = int(d['H'][tuning, choice].sum())
+        fallback = dict(margin=stage['margin'], metrics=metrics, fallback='NO_NONHARMFUL_TUNING_MARGIN')
+        candidates.append(fallback)
+        admissible = [fallback]
+    winner = max(admissible, key=lambda r:(r['metrics']['scenario_mean_advantage'], r['margin']))
     stage['margin'] = winner['margin']
     choice = guarded_choose(stage, d['X'][outer], d['a0'][outer])
     metrics = L._validation_metrics(d, outer, choice)
     passed = metrics['scenario_mean_advantage'] > 0.0 and metrics['selected_nonparent'] > 0
+    if 'H' in d:
+        metrics['net_hit_change'] = int(d['H'][outer, choice].sum())
+        passed = passed and metrics['net_hit_change'] >= 0 and 'fallback' not in winner
     stage.update(schema=L.SCHEMA, parent_policy_hash=parent.identity,
                  experiment_id=parent.manifest.get('experiment_id'),
                  action_manifest_hash=content_hash(parent.manifest['action_manifest']),

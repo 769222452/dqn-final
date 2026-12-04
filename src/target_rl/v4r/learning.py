@@ -124,6 +124,9 @@ def _normalizer(x):
 
 
 def _predict(member, x, a0):
+    if member.get('schema') == 'v4r-return-hit-member/1':
+        from .hitguard_learning import _predict as predict_both
+        return predict_both(member, x, a0)[:, 0]
     xx = (np.asarray(x, float) - member["normalizer"]["mean"]) / member["normalizer"]["scale"]
     y = xx
     for index, layer in enumerate(member["layers"]):
@@ -282,6 +285,12 @@ def staged_parent(parent: ParentPolicy, stage: dict, cfg: dict) -> ParentPolicy:
     if not stage["validation"]["passed"]:
         raise ValueError("A stage that failed grouped validation cannot be deployed")
     members = deepcopy(stage["members"])
+    hitguard = stage.get('hitguard')
+    if hitguard != cfg['v4r'].get('hitguard'):
+        raise ValueError('Stage hit supervision differs from the frozen experiment')
+    if any((member.get('schema') == 'v4r-return-hit-member/1') != bool(hitguard)
+           for member in members):
+        raise ValueError('Stage ensemble head schema differs from the experiment')
     guard = deepcopy(stage.get('trust_guard'))
     if cfg['v4r'].get('trust') and guard is None:
         raise ValueError('A trust-profile stage is missing its frozen guard')
@@ -289,8 +298,13 @@ def staged_parent(parent: ParentPolicy, stage: dict, cfg: dict) -> ParentPolicy:
         from .trust_learning import validate_guard
         validate_guard(guard, cfg)
     margin, beta = float(stage["margin"]), float(stage["beta"])
+    frozen_hit_stage = deepcopy(stage) if hitguard is not None else None
     def selector(observation: Observation):
         baseline = parent.choose(observation)
+        if hitguard is not None:
+            from .trust_learning import guarded_choose
+            return int(guarded_choose(frozen_hit_stage, np.asarray(observation.values, float)[None, :],
+                                      np.asarray([baseline]))[0])
         if guard is not None:
             from .trust_learning import support_mask
             if not support_mask(guard, np.asarray(observation.values, float)[None, :])[0]:

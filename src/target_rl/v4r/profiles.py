@@ -12,6 +12,11 @@ MORPH_NOLA = 'v4r_morph_no_lookahead_24h'
 TRUST = 'v4r_trust_no_lookahead_24h'
 PCINIT = 'v4r_pcinit_no_lookahead_24h'
 EARLY = 'v4r_pcinit_early_no_lookahead_24h'
+HITGUARD = 'v4r_pcinit_hitguard_no_lookahead_24h'
+
+
+def is_hitguard(cfg):
+    return cfg['v4r'].get('profile') == HITGUARD
 
 
 def is_early(cfg):
@@ -19,15 +24,15 @@ def is_early(cfg):
 
 
 def is_pcinit(cfg):
-    return cfg['v4r'].get('profile') in (PCINIT, EARLY)
+    return cfg['v4r'].get('profile') in (PCINIT, EARLY, HITGUARD)
 
 
 def is_trust(cfg):
-    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY)
+    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY, HITGUARD)
 
 
 def morph_only(cfg):
-    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY)
+    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD)
 
 
 def training_modes(cfg):
@@ -47,6 +52,8 @@ def method_specs(cfg):
 
 
 def profile_files(cfg):
+    if is_hitguard(cfg):
+        return ('experiments/v4r/PROTOCOL_HITGUARD.md', 'configs/v4r_pcinit_hitguard_no_lookahead.yaml')
     if is_early(cfg):
         return ('experiments/v4r/PROTOCOL_EARLY.md', 'configs/v4r_pcinit_early_no_lookahead.yaml')
     if is_pcinit(cfg):
@@ -60,9 +67,9 @@ def profile_files(cfg):
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY):
+    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY)
+    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD)
 
 
 def test_count(cfg):
@@ -71,6 +78,12 @@ def test_count(cfg):
 
 def validate_day(cfg):
     from target_rl import config
+    if is_hitguard(cfg):
+        from .hitguard import expected_config
+        if cfg != expected_config():
+            raise ValueError('Hitguard profile differs from its frozen independent protocol')
+        validate_day(config.load(config.ROOT/'configs/v4r_pcinit_early_no_lookahead.yaml'))
+        return
     if is_early(cfg):
         from .pcinit_early import expected_config
         if cfg != expected_config():

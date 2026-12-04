@@ -722,11 +722,13 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
         suite += ('tests/test_v4r_morph_nola.py',)
     if is_trust(cfg):
         suite += ('tests/test_v4r_trust.py',)
-    from .profiles import is_pcinit, is_early
+    from .profiles import is_pcinit, is_early, is_hitguard
     if is_pcinit(cfg):
         suite += ('tests/test_v4r_pcinit.py',)
     if is_early(cfg):
         suite += ('tests/test_v4r_early.py',)
+    if is_hitguard(cfg):
+        suite += ('tests/test_v4r_hitguard_learning.py', 'tests/test_v4r_hitguard_integration.py')
     def test_operation():
         env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
                    CF_RUNTIME='configs/runtime_v4r_full.json', TARGET_RL_LIBRARY='F8D2000B',
