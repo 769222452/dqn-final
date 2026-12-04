@@ -34,6 +34,16 @@ support improvement against both the original rule and the strong PC.
 A single fitting seed establishes feasibility only; publication confirmation
 requires a separately frozen multi-seed study and fresh independent evaluation.
 
+Target preparation permits at most 2,000,000 rejection draws per seed/stratum
+in this profile. The initial engineering attempt exhausted the inherited
+200,000-draw limit for seed 34042, stratum M, before any training or evaluation.
+Metadata-only diagnosis found its first valid target at draw 211,207.
+Continue the same seeded random stream and retain the first target satisfying
+the original region, stratum and edge-margin conditions. Keep every seed and
+both strata. This preparation extension preserves all previously found targets;
+older experiment profiles retain their 200,000-draw cap. Target preparation
+does not evaluate any policy or reveal future flight outcomes.
+
 The full 2091-shape database, P2 dynamics and integration, 1200-second task,
 8-second morph transition/lock, 3-second execution, 12-second feedback,
 independent audit, postcorrection, true OCP fallback, disturbances, reward,
@@ -48,4 +58,4 @@ engineering failure. Required validation covers dual-head gradient correctness,
 parent subtraction, policy serialization and the actual certified execution
 entry before training.
 
-Entry: `python -m target_rl.v4r run --config configs/v4r_pcinit_hitguard_no_lookahead.yaml --out runs/v4r_hitguard_20261204 --cpu-budget 48 --workers 48 --through report --max-wall-hours 24 --resume`
+Entry: `python -m target_rl.v4r run --config configs/v4r_pcinit_hitguard_no_lookahead.yaml --out runs/v4r_hitguard_ready_20261204 --cpu-budget 48 --workers 48 --through report --max-wall-hours 24 --resume`

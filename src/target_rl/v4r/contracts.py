@@ -15,7 +15,7 @@ from target_rl.scenario import Target, scenario
 
 from .actions import manifest_json
 from .observation import NAMES_UNITS
-from .profiles import is_day, validate_day, workload
+from .profiles import is_day, is_hitguard, validate_day, workload
 
 
 SPLIT_NAMES = ("dev", "train", "acceptance", "test")
@@ -82,13 +82,14 @@ def _target(seed: int, stratum: str, name: str, r: dict, cfg: dict) -> Target:
     whole, fixed = np.asarray(r["region"], float), np.asarray(r["fixed_hull"], float)
     lower, upper = whole.min(axis=0), whole.max(axis=0)
     rng = np.random.default_rng([int(seed), 23, int(stratum == "F"), 0])
-    for count in range(0, 200000, 4096):
-        samples = rng.uniform(lower, upper, size=(min(4096, 200000-count), 2))
+    limit = cfg['v4r']['hitguard']['target_max_draws'] if is_hitguard(cfg) else 200000
+    for count in range(0, limit, 4096):
+        samples = rng.uniform(lower, upper, size=(min(4096, limit-count), 2))
         accepted = _inside_batch(whole, samples) & (_inside_batch(fixed, samples) == (stratum == "F"))
         for p in samples[accepted]:
             if edge_depth(p, r, cfg) >= float(cfg["targets"]["v2"]["margin"]):
                 return Target(name, round(float(p[0]), 3), round(float(p[1]), 3))
-    raise RuntimeError('no v2 target found')
+    raise RuntimeError(f'no v2 target found: seed={seed}, stratum={stratum}, draws={limit}')
 
 
 def split_cases(cfg: dict, split: str) -> list[dict]:

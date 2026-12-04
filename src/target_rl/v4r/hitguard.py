@@ -13,5 +13,6 @@ def expected_config():
         hit_loss_weight=1.0,
         hit_mean_floor=0.0,
         choose_margin_requires_nonnegative_hit_gain=True,
+        target_max_draws=2000000,
     )
     return cfg
