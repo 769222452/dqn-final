@@ -13,7 +13,7 @@ import numpy as np
 from target_rl.plan_identity import content_hash
 
 from .actions import action_manifest
-from .observation import NAMES_UNITS, Observation
+from .observation import names_units, NAMES_UNITS, Observation
 from .rollout import ParentPolicy
 
 
@@ -55,7 +55,7 @@ def dataset(labels: list[dict], parent: ParentPolicy, cfg: dict) -> dict:
         if base_id not in range(n_actions):
             raise ValueError("Invalid parent action ID")
         obs = first["observation"]
-        if set(obs) != {name for name, _ in NAMES_UNITS}:
+        if set(obs) != {name for name, _ in names_units(cfg)}:
             raise ValueError("Actor observation schema differs from training schema")
         for row in rows:
             if (row["observation"] != obs or int(row["baseline_action_id"]) != base_id or
@@ -66,7 +66,7 @@ def dataset(labels: list[dict], parent: ParentPolicy, cfg: dict) -> dict:
             raise ValueError("Nonfinite advantages or a nonzero parent action")
         keys.append(key)
         groups.append(key[0])
-        X.append([float(obs[name]) for name, _ in NAMES_UNITS])
+        X.append([float(obs[name]) for name, _ in names_units(cfg)])
         A.append(adv)
         base.append(base_id)
     return dict(keys=keys, X=np.asarray(X, float), A=np.asarray(A, float),
@@ -124,6 +124,9 @@ def _normalizer(x):
 
 
 def _predict(member, x, a0):
+    if member.get('schema') == 'v4r-action-return-hit-terminal-member/1':
+        from .terminal_learning import _predict as predict_terminal
+        return predict_terminal(member, x, a0)[:, 0]
     if member.get('schema') == 'v4r-return-hit-member/1':
         from .hitguard_learning import _predict as predict_both
         return predict_both(member, x, a0)[:, 0]
@@ -258,7 +261,7 @@ def fit_stage(labels, parent: ParentPolicy, cfg, fit_seed, *, steps=3000):
     stage = dict(schema=SCHEMA, parent_policy_hash=parent.identity,
                  experiment_id=parent.manifest.get("experiment_id"),
                  action_manifest_hash=content_hash(parent.manifest["action_manifest"]),
-                 observation_names_units=[list(row) for row in NAMES_UNITS],
+                 observation_names_units=[list(row) for row in names_units(cfg)],
                  macro=deepcopy(cfg["macro"]), start_rule=deepcopy(cfg["start_rule"]),
                  label_continuation=cfg["v4r"]["label_continuation"],
                  reward=deepcopy(cfg["reward"]), label_hash=d["label_hash"],
@@ -279,7 +282,7 @@ def staged_parent(parent: ParentPolicy, stage: dict, cfg: dict) -> ParentPolicy:
             stage["macro"] != cfg["macro"] or stage["start_rule"] != cfg["start_rule"] or
             stage["reward"] != cfg["reward"] or
             stage["label_continuation"] != cfg["v4r"]["label_continuation"] or
-            stage["observation_names_units"] != [list(row) for row in NAMES_UNITS] or
+            stage["observation_names_units"] != [list(row) for row in names_units(cfg)] or
             stage["experiment_id"] != parent.manifest.get("experiment_id")):
         raise ValueError("V4R stage is incompatible with its frozen parent or experiment")
     if not stage["validation"]["passed"]:
@@ -288,7 +291,11 @@ def staged_parent(parent: ParentPolicy, stage: dict, cfg: dict) -> ParentPolicy:
     hitguard = stage.get('hitguard')
     if hitguard != cfg['v4r'].get('hitguard'):
         raise ValueError('Stage hit supervision differs from the frozen experiment')
-    if any((member.get('schema') == 'v4r-return-hit-member/1') != bool(hitguard)
+    terminal_guard = stage.get('terminal_guard')
+    if terminal_guard != cfg['v4r'].get('terminal_guard'):
+        raise ValueError('Stage terminal supervision differs from experiment')
+    expected_member = 'v4r-action-return-hit-terminal-member/1' if terminal_guard else 'v4r-return-hit-member/1'
+    if any((member.get('schema') == expected_member) != bool(hitguard)
            for member in members):
         raise ValueError('Stage ensemble head schema differs from the experiment')
     guard = deepcopy(stage.get('trust_guard'))

@@ -203,6 +203,8 @@ class V4RStore:
                             'action_id', 'baseline_action_id', 'observation', 'advantage')
                     terminal = ('G', 'hit', 'reason', 't_end', 'range_km', 'V_end',
                                 'failure_category')
+                    if self.cfg['v4r'].get('terminal_guard'):
+                        terminal = terminal + ('dD_km', 'dV_mps')
                     compact_row = ({key: row[key] for key in keep} |
                                    {'t': float(state['t']),
                                     'baseline': {key: row['baseline'][key] for key in terminal},

@@ -14,7 +14,7 @@ from target_rl.region import edge_depth
 from target_rl.scenario import Target, scenario
 
 from .actions import manifest_json
-from .observation import NAMES_UNITS
+from .observation import names_units, NAMES_UNITS
 from .profiles import is_day, is_hitguard, validate_day, workload
 
 
@@ -142,7 +142,7 @@ def expected_work(cfg: dict) -> dict:
 
 
 def actor_contract(cfg: dict) -> dict:
-    return dict(schema="v4r-actor-contract/1", observation=[list(row) for row in NAMES_UNITS],
+    return dict(schema="v4r-actor-contract/1", observation=[list(row) for row in names_units(cfg)],
                 action_morph=manifest_json(cfg, True), action_fixed=manifest_json(cfg, False),
                 reward=cfg["reward"], macro=cfg["macro"],
                 continuation=cfg["v4r"]["label_continuation"])

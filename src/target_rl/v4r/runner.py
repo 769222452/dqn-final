@@ -730,6 +730,8 @@ def run_engineering(out, manifest, cfg, dev_cases, budget, *, after_step=None):
     if is_hitguard(cfg):
         suite += ('tests/test_v4r_hitguard_learning.py', 'tests/test_v4r_hitguard_integration.py',
                   'tests/test_v4r_hitguard_targets.py', 'tests/test_v4r_hitguard_fixture.py')
+    if cfg['v4r'].get('terminal_guard'):
+        suite += ('tests/test_v4r_terminal_learning.py', 'tests/test_v4r_action_learning.py')
     def test_operation():
         env = dict(os.environ, TARGET_RL_CONFIG='configs/v4r_full.yaml',
                    CF_RUNTIME='configs/runtime_v4r_full.json', TARGET_RL_LIBRARY='F8D2000B',

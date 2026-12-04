@@ -10,7 +10,7 @@ import numpy as np
 from target_rl import config
 from target_rl.plan_identity import content_hash
 from . import learning as L
-from .observation import NAMES_UNITS
+from .observation import names_units, NAMES_UNITS
 
 
 def expected_config():
@@ -42,7 +42,7 @@ def validate_guard(guard, cfg):
     if spec is None or guard.get('schema') != 'v4r-time-support/1':
         raise ValueError('Time-local stage requires the trust experiment profile')
     lo, hi = np.asarray(guard['lower'], float), np.asarray(guard['upper'], float)
-    if (lo.shape != (len(NAMES_UNITS),) or hi.shape != lo.shape or
+    if (lo.shape != (len(names_units(cfg)),) or hi.shape != lo.shape or
             not np.isfinite(lo).all() or not np.isfinite(hi).all() or np.any(lo > hi) or
             guard['active_time_s'] not in spec['decision_times_s'] or
             guard['remaining_time_s'] != cfg['mission']['duration_s']-guard['active_time_s']):
@@ -50,7 +50,10 @@ def validate_guard(guard, cfg):
 
 
 def guarded_choose(stage, x, a0):
-    if stage.get('hitguard'):
+    if stage.get('terminal_guard'):
+        from .terminal_learning import choose_terminal
+        choice = choose_terminal(stage, x, a0)
+    elif stage.get('hitguard'):
         from . import hitguard_learning as H
         score, _, _, hit_mean, _ = H.scores(stage['members'], x, a0, stage['beta'])
         choice = H.choose(score, hit_mean, a0, stage['margin'])
@@ -62,7 +65,9 @@ def guarded_choose(stage, x, a0):
 
 def fit_stage(labels, parent, cfg, fit_seed, active_time, *, steps=3000):
     model = L
-    if cfg['v4r'].get('hitguard'):
+    if cfg['v4r'].get('terminal_guard'):
+        from . import terminal_learning as model
+    elif cfg['v4r'].get('hitguard'):
         from . import hitguard_learning as model
     d = model.dataset(labels, parent, cfg)
     spec = cfg['v4r']['trust']
@@ -88,6 +93,8 @@ def fit_stage(labels, parent, cfg, fit_seed, active_time, *, steps=3000):
     stage = dict(members=members, beta=float(cfg['v4r']['score_beta']), trust_guard=guard)
     if cfg['v4r'].get('hitguard'):
         stage['hitguard'] = deepcopy(cfg['v4r']['hitguard'])
+    if cfg['v4r'].get('terminal_guard'):
+        stage['terminal_guard'] = deepcopy(cfg['v4r']['terminal_guard'])
     candidates = []
     for margin in cfg['v4r']['margins']:
         stage['margin'] = float(margin)
@@ -118,7 +125,7 @@ def fit_stage(labels, parent, cfg, fit_seed, active_time, *, steps=3000):
     stage.update(schema=L.SCHEMA, parent_policy_hash=parent.identity,
                  experiment_id=parent.manifest.get('experiment_id'),
                  action_manifest_hash=content_hash(parent.manifest['action_manifest']),
-                 observation_names_units=[list(r) for r in NAMES_UNITS],
+                 observation_names_units=[list(r) for r in names_units(cfg)],
                  macro=deepcopy(cfg['macro']), start_rule=deepcopy(cfg['start_rule']),
                  label_continuation=cfg['v4r']['label_continuation'], reward=deepcopy(cfg['reward']),
                  label_hash=d['label_hash'], fit_seed=int(fit_seed),

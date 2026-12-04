@@ -5,7 +5,7 @@ import numpy as np
 
 from target_rl.plan_identity import content_hash, _write_once, file_sha256, IdentityMismatch
 from .learning import SCHEMA, staged_parent
-from .observation import NAMES_UNITS
+from .observation import names_units, NAMES_UNITS
 from .rollout import legacy_parent, run_from_snapshot
 from .flights import prefix_snapshots
 from .store import V4RStore
@@ -28,7 +28,7 @@ def continuation_times(cfg):
 
 
 def _constant_stage(cfg, parent, active_time, action):
-    features=len(NAMES_UNITS); actions=len(parent.manifest['action_manifest'])
+    features=len(names_units(cfg)); actions=len(parent.manifest['action_manifest'])
     bias=np.zeros(actions); bias[action]=1.
     member=dict(normalizer=dict(mean=[0.]*features,scale=[1.]*features),
                 layers=[dict(weight=np.zeros((features,actions)).tolist(),bias=bias.tolist())])
@@ -37,10 +37,13 @@ def _constant_stage(cfg, parent, active_time, action):
         member.update(schema=MEMBER_SCHEMA, n_actions=actions,
                       layers=[dict(weight=np.zeros((features,2*actions)).tolist(),
                                    bias=np.concatenate((bias,np.zeros(actions))).tolist())])
+    if cfg['v4r'].get('terminal_guard'):
+        from .action_learning import engineering_member
+        member=engineering_member(features,action)
     stage=dict(schema=SCHEMA,parent_policy_hash=parent.identity,
                experiment_id=parent.manifest['experiment_id'],
                action_manifest_hash=content_hash(parent.manifest['action_manifest']),
-               observation_names_units=[list(r) for r in NAMES_UNITS],macro=deepcopy(cfg['macro']),
+               observation_names_units=[list(r) for r in names_units(cfg)],macro=deepcopy(cfg['macro']),
                start_rule=deepcopy(cfg['start_rule']),reward=deepcopy(cfg['reward']),
                label_continuation=cfg['v4r']['label_continuation'],label_hash='engineering-synthetic',
                fit_seed=17,margin=.01,beta=1.,members=[deepcopy(member) for _ in range(5)],
@@ -50,6 +53,8 @@ def _constant_stage(cfg, parent, active_time, action):
                validation=dict(passed=True,groups=['engineering-outer'],candidates=[]))
     if cfg['v4r'].get('hitguard'):
         stage['hitguard']=deepcopy(cfg['v4r']['hitguard'])
+    if cfg['v4r'].get('terminal_guard'):
+        stage['terminal_guard']=deepcopy(cfg['v4r']['terminal_guard'])
     stage['sha256']=content_hash(stage)
     return stage
 

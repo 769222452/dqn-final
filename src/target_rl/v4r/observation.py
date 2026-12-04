@@ -44,16 +44,38 @@ NAMES_UNITS = (
 )
 
 
+PC_NAMES_UNITS = tuple(("pc_plan_"+name, "1") for name in ("r0","r1","r2","w0","w1","w2")) + (
+    ("pc_plan_valid", "0_or_1"), ("pc_replan_remaining", "s"))
+
+
+def names_units(cfg=None):
+    if cfg is None:
+        from target_rl import config
+        cfg = config.load()
+    return NAMES_UNITS + (PC_NAMES_UNITS if cfg.get('v4r',{}).get('terminal_guard') else ())
+
+
+def pc_values(state, t):
+    """Controller-owned current plan, never hidden future truth or terminal labels."""
+    if state is None:
+        return (.8,.8,.8,0.,0.,0.,0.,0.)
+    u = tuple(map(float,state['joint']['u']))
+    if len(u)!=6 or not np.isfinite(u).all():
+        raise ValueError('Invalid observable PC plan')
+    return u+(1.,max(0.,float(state['joint']['next_cycle'])-float(t)))
+
+
 @dataclass(frozen=True)
 class Observation:
     values: tuple[float, ...]
+    layout: tuple = NAMES_UNITS
 
     @property
     def names(self) -> tuple[str, ...]:
-        return tuple(name for name, _ in NAMES_UNITS)
+        return tuple(name for name, _ in self.layout)
 
     def as_dict(self) -> dict:
-        return {name: value for (name, _), value in zip(NAMES_UNITS, self.values)}
+        return {name: value for (name, _), value in zip(self.layout, self.values)}
 
 
 def observe(env) -> Observation:
@@ -90,6 +112,9 @@ def observe(env) -> Observation:
         env.pred[0] - env.target.range_km, env.pred[1] - env.target.speed_mps,
         float(env.pred_valid), env.t - env.last_pred_t,
     )
-    if len(values) != len(NAMES_UNITS) or not np.isfinite(values).all():
+    layout = names_units()
+    if len(layout) > len(NAMES_UNITS):
+        values += pc_values(getattr(env, '_v4r_pc_state', None), env.t)
+    if len(values) != len(layout) or not np.isfinite(values).all():
         raise ValueError("V4R observation has missing or nonfinite measurements")
-    return Observation(tuple(map(float, values)))
+    return Observation(tuple(map(float, values)), layout)

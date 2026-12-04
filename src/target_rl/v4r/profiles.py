@@ -13,10 +13,14 @@ TRUST = 'v4r_trust_no_lookahead_24h'
 PCINIT = 'v4r_pcinit_no_lookahead_24h'
 EARLY = 'v4r_pcinit_early_no_lookahead_24h'
 HITGUARD = 'v4r_pcinit_hitguard_no_lookahead_24h'
+TERMINAL = 'v4r_terminal_no_lookahead_24h'
+
+def is_terminal(cfg):
+    return cfg['v4r'].get('profile') == TERMINAL
 
 
 def is_hitguard(cfg):
-    return cfg['v4r'].get('profile') == HITGUARD
+    return cfg['v4r'].get('profile') in (HITGUARD, TERMINAL)
 
 
 def is_early(cfg):
@@ -24,15 +28,15 @@ def is_early(cfg):
 
 
 def is_pcinit(cfg):
-    return cfg['v4r'].get('profile') in (PCINIT, EARLY, HITGUARD)
+    return cfg['v4r'].get('profile') in (PCINIT, EARLY, HITGUARD, TERMINAL)
 
 
 def is_trust(cfg):
-    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY, HITGUARD)
+    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY, HITGUARD, TERMINAL)
 
 
 def morph_only(cfg):
-    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD)
+    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL)
 
 
 def training_modes(cfg):
@@ -52,6 +56,8 @@ def method_specs(cfg):
 
 
 def profile_files(cfg):
+    if is_terminal(cfg):
+        return ('experiments/v4r/PROTOCOL_TERMINAL.md', 'configs/v4r_terminal_no_lookahead.yaml')
     if is_hitguard(cfg):
         return ('experiments/v4r/PROTOCOL_HITGUARD.md', 'configs/v4r_pcinit_hitguard_no_lookahead.yaml')
     if is_early(cfg):
@@ -67,9 +73,9 @@ def profile_files(cfg):
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD):
+    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD)
+    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL)
 
 
 def test_count(cfg):
@@ -78,6 +84,12 @@ def test_count(cfg):
 
 def validate_day(cfg):
     from target_rl import config
+    if is_terminal(cfg):
+        from .terminal_guard import expected_config
+        if cfg != expected_config():
+            raise ValueError('Terminal-guard profile differs from frozen protocol')
+        validate_day(config.load(config.ROOT/'configs/v4r_pcinit_hitguard_no_lookahead.yaml'))
+        return
     if is_hitguard(cfg):
         from .hitguard import expected_config
         if cfg != expected_config():
@@ -155,9 +167,10 @@ def assignments(cases, index, cfg):
     if is_trust(cfg):
         t = float(cfg['v4r']['trust']['decision_times_s'][index])
         half = int(index) % 2
+        selected = names if is_terminal(cfg) else names[half*64:(half+1)*64]
         return [dict(case_id=case['case_id'], scenario_id=name,
                      target_id=case['target_id'], times=[t])
-                for name in names[half*64:(half+1)*64]
+                for name in selected
                 for _, case in sorted(groups[name].items())]
     visit, half = divmod(int(index), 2)
     # All 25 times twice,
@@ -187,11 +200,12 @@ def workload(cfg):
     if is_trust(cfg):
         rounds = len(cfg['v4r']['trust']['decision_times_s'])
         count = 32 if is_pcinit(cfg) else 31
+        states = 256 if is_terminal(cfg) else 128
         return dict(profile=cfg['v4r']['profile'], macro_boundaries=25, actions_morph=count, actions_fixed=6,
-                    states_per_batch_max=128, alternative_suffixes_per_batch_morph=128*(count-1),
-                    alternative_suffixes_per_batch_fixed=0, maximum_alternative_suffixes=128*(count-1)*rounds,
-                    parent_action_checks=128*rounds, baseline_suffixes=128*rounds,
-                    prefix_flights=128*rounds, gate_full_flights_reference=1024*rounds,
+                    states_per_batch_max=states, alternative_suffixes_per_batch_morph=states*(count-1),
+                    alternative_suffixes_per_batch_fixed=0, maximum_alternative_suffixes=states*(count-1)*rounds,
+                    parent_action_checks=states*rounds, baseline_suffixes=states*rounds,
+                    prefix_flights=states*rounds, gate_full_flights_reference=1024*rounds,
                     final_test_flights=640, test_cases_per_method=128, methods=5,
                     independent_training_seeds=1, ensemble_members=5, rounds_per_mode_max=rounds,
                     training_modes=['morph'], fixed_rl_training='DEFERRED', lookahead_enabled=False,
