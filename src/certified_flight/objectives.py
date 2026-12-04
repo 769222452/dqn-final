@@ -63,9 +63,9 @@ def objective_runtime_config(config, objective, surrogate=None, qualification=No
         meta = json.loads((root/surrogate).with_suffix('.json').read_text(encoding='utf-8'))
         out['surrogate'] = str(surrogate)
         out['model_sha256'] = meta['model_sha256']
-        out['safety_options']['lookahead_qualification_report'] = str(
+        out['safety_options']['lookahead_qualification_report'] = Path(
             qualification or Path(surrogate).parent.with_name(
-                'lookahead_'+Path(surrogate).parent.name.removeprefix('surrogate_'))/'AB_metrics.json')
+                'lookahead_'+Path(surrogate).parent.name.removeprefix('surrogate_'))/'AB_metrics.json').as_posix()
     elif objective != 'v16':
         raise ValueError('The V16 surrogate was fitted to the v16 objective; pass the refitted surrogate')
     return out

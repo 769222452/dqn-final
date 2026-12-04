@@ -51,7 +51,7 @@ class Features:
         return float(c['x'][1]/self.atm.speed_of_sound(c['x'][0]))
 
     def physical(self, c):
-        return np.array([c['x'][0], c['x'][1], c['x'][2], c['alpha_prev'], 1200-c['t']], float)
+        return np.array([c['x'][0], c['x'][1], c['x'][2], c['alpha_prev'], self.m.data['duration_s']-c['t']], float)
 
     def vector(self, c):
         """Scaled flight state and command plus CL/CD fingerprints of both endpoint geometries."""
@@ -61,7 +61,7 @@ class Features:
         self.db.check(M, c['alpha_prev'])
         x = c['x']
         base = [(x[0]-40000)/10000, (x[1]-2400)/800, x[2]/.1, c['alpha_prev']/.1,
-                (1200-c['t'])/1200, c['CL_des']/.1, c['fraction'], c['rate']*8, M/8]
+                (self.m.data['duration_s']-c['t'])/self.m.data['duration_s'], c['CL_des']/.1, c['fraction'], c['rate']*8, M/8]
         y = self.db.curves(M, [c['source'], c['target']])
         fingerprints = PchipInterpolator(self.db.A, y, axis=1)(self.angles)/self.coefficient_scale
         return np.r_[base, fingerprints.ravel()]

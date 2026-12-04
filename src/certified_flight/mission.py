@@ -32,7 +32,7 @@ class Mission:
 
     def _validate(self):
         d = self.data
-        if d["schema"] != "mission/1" or d["duration_s"] != 1200:
+        if d["schema"] != "mission/1" or d["duration_s"] not in (300, 1200):
             raise ValueError("Unexpected mission schema/duration")
         if round(d["duration_s"] / d["decision_dt_s"]) != d["duration_s"] / d["decision_dt_s"]:
             raise ValueError("Nonintegral number of decisions")

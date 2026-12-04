@@ -61,7 +61,7 @@ def alternatives(a0, t, sweep=0):
     return [a for a in (a0-k, a0+k) if 0 <= a <= MAX_ACTION]
 
 
-def block_alternatives(t, sweep, schedule, blocks):
+def block_alternatives(t, sweep, schedule, blocks, mission_s=MISSION_S):
     """Coordinated alternatives (opt-in): shift pi's nominal actions by delta at B consecutive decisions.
 
     For B > 1 only: {decision time: action} for the decisions t, t+12, ..., t+12(B-1) inside the mission,
@@ -74,7 +74,7 @@ def block_alternatives(t, sweep, schedule, blocks):
     for B in blocks:
         if B <= 1:
             continue
-        ts = [t+DECISION_S*j for j in range(B) if t+DECISION_S*j <= MISSION_S-DECISION_S+1e-9]
+        ts = [t+DECISION_S*j for j in range(B) if t+DECISION_S*j <= mission_s-DECISION_S+1e-9]
         k = 1 if (int((t+1e-9)//RADIUS_BLOCK_S)+sweep) % 2 == 0 else 2
         for delta in (-k, k):
             acts = {int(round(u)): schedule[int(round(u))]+delta for u in ts}
@@ -127,7 +127,7 @@ def branch_job(args):
                                  valid=s2 == 'DONE', stop=s2, wall_s=time.perf_counter()-tick))
             if blocks and sched is None:
                 raise ValueError('coordinated block alternatives require open-loop continuation')
-            for B, delta, block in (block_alternatives(t_b, sweep, sched, blocks) if blocks else []):
+            for B, delta, block in (block_alternatives(t_b, sweep, sched, blocks, env.m.data['duration_s']) if blocks else []):
                 tick = time.perf_counter()
                 branch = certifier.fork(folder/f't{int(t_b):04d}_B{B}_d{delta:+d}')
                 pol = ChainPolicy(chain, branch.env, override=block, schedule=sched)
@@ -157,7 +157,10 @@ def candidate_job(args):
         tick = time.perf_counter()
         G, stop, acts = certified_fly(certifier, pi)
         counts = np.bincount(acts, minlength=len(CL_ACTIONS))
-        return dict(steps=len(acts), G=G, stop=stop, success=bool(stop == 'DONE' and env.t >= MISSION_S-1e-6),
+        return dict(steps=len(acts), G=G, stop=stop,
+                    success=bool(stop == 'DONE' and env.last_outcome == 'SUCCESS' and
+                                 abs(env.t-env.m.data['duration_s']) < 1e-6),
+                    mission_s=float(env.m.data['duration_s']), t_end_s=float(env.t),
                     range_km=float(env.x[3]/1000),
                     decisions_changed=int(sum(a != INITIAL_ACTION for _, a in pi.decisions)), decisions=len(pi.decisions),
                     switches=int(sum(a != b for a, b in zip(acts, acts[1:]))), action_counts=counts.tolist(),

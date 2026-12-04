@@ -102,7 +102,7 @@ class LookaheadGuard:
         for key in QUALIFIED_KEYS:
             if options.get(key) != frozen.get(key):
                 raise ValueError('Qualified correction settings changed: '+key)
-        return dict(report=str(path.relative_to(plant.mission.root)), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        return dict(report=path.relative_to(plant.mission.root).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
     def forecast(self, context, alpha, policy, deadline):
         """Forecast from the current 3 s plan endpoint; never mutate caller state.
@@ -112,7 +112,7 @@ class LookaheadGuard:
         """
         from .environment import FlightEnvironment
         initial = audit_controls(self.plant, context, alpha)
-        result = dict(policy=policy, horizon_s=min(self.horizon, 1200-context['t']-3), accepted_witness=False,
+        result = dict(policy=policy, horizon_s=max(0., min(self.horizon, self.plant.mission.data['duration_s']-context['t']-3)), accepted_witness=False,
                       safe_duration_s=0., risk=[], stop_reason=None, min_margin=None, q_peak_pa=None, load_peak_g=None,
                       height_min_m=None, universal_infeasibility_proven=False)
         if self.options.get('lookahead_save_witness', False):

@@ -87,15 +87,15 @@ def run_jobs(jobs, workers, costs=None):
 
 
 # ----------------------------------------------------------------------------------------------- schedule
-def state_times(iteration, states, stride):
+def state_times(iteration, states, stride, mission_s=MISSION_S):
     """Branched decision times; the offset rotates by one decision per iteration."""
     offset = DECISION_S*(iteration % int(stride/DECISION_S))
-    return [offset+stride*j for j in range(states) if offset+stride*j <= MISSION_S-DECISION_S+1e-9]
+    return [offset+stride*j for j in range(states) if offset+stride*j <= mission_s-DECISION_S+1e-9]
 
 
-def state_cost(t):
+def state_cost(t, mission_s=MISSION_S):
     """Certified steps of one branch job: prefix t/3 plus two continuations."""
-    return t/3 + 2*(MISSION_S-t)/3
+    return t/3 + 2*(mission_s-t)/3
 
 
 def margin_grid(n):
@@ -172,11 +172,13 @@ def prune(idir, keep):
 def train(out, seed=17, iterations=40, workers=14, states=25, stride=48., window=48., candidates=14, patience=None,
           min_advantage=1e-5, continuation='open-loop', inputs=STATE_INPUTS, overrides=False, initial_cl=.04,
           label_decay=LABEL_DECAY, label_keep=LABEL_KEEP, use_stop_rule=True, keep_evidence=False, hidden=HIDDEN,
-          log=print, blocks=()):
+          log=print, blocks=(), mission_s=MISSION_S):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     if stride % DECISION_S or stride <= 0 or states < 1:
         raise ValueError('stride must be a positive multiple of 12 s')
+    if mission_s not in (300., 1200.):
+        raise ValueError('Unsupported mission duration')
     if continuation not in ('open-loop', 'closed-loop'):
         raise ValueError(continuation)
     if initial_cl not in CL_ACTIONS:
@@ -192,6 +194,9 @@ def train(out, seed=17, iterations=40, workers=14, states=25, stride=48., window
     st = load_json(path) if path.exists() else dict(
         seed=seed, iteration=0, G=None, schedule=None, policy_version=0, labels_current=[], label_archive=[],
         chain=[constant_stage(initial_cl)] if initial_cl != .04 else [], history=[], settings=[])
+    if st.get('mission_s', MISSION_S) != mission_s and path.exists():
+        raise ValueError('Checkpoint belongs to a different mission duration')
+    st['mission_s'] = mission_s
     if st.get('converged'):
         log(f"already converged at iteration {st['converged']['iteration']}: {st['converged']['reason']}")
         return st
@@ -212,7 +217,7 @@ def train(out, seed=17, iterations=40, workers=14, states=25, stride=48., window
         rec = dict(iteration=i)
         if idir.exists():                 # leftovers of an interrupted attempt are never mixed in
             shutil.rmtree(idir, ignore_errors=True)
-        times = state_times(i, states, stride)
+        times = state_times(i, states, stride, mission_s)
         sweep = i//patience               # the neighbour radius (1 or 2) alternates per sweep
 
         # 1. labels
@@ -228,9 +233,9 @@ def train(out, seed=17, iterations=40, workers=14, states=25, stride=48., window
         sched = st['schedule'] if continuation == 'open-loop' else None
         jobs = [('branch', (str(idir/f'branch_t{int(t):04d}'), st['chain'], [t], sweep, sched)
                  + ((blocks,) if blocks else ())) for t in times]
-        costs = [state_cost(t)*(1+len(blocks)) for t in times]
+        costs = [state_cost(t, mission_s)*(1+len(blocks)) for t in times]
         if st['G'] is None:               # closed loop: the initial return is flown alongside the branches
-            res = run_jobs(jobs+[('candidate', (str(idir/'initial'), st['chain']))], workers, costs+[400.])
+            res = run_jobs(jobs+[('candidate', (str(idir/'initial'), st['chain']))], workers, costs+[mission_s/3.])
             init = res.pop()
             if 'error' in init or not init['success']:
                 raise RuntimeError(f'initial policy failed: {init}')
