@@ -11,18 +11,23 @@ DAY = 'v4r_24h_full_physics'
 MORPH_NOLA = 'v4r_morph_no_lookahead_24h'
 TRUST = 'v4r_trust_no_lookahead_24h'
 PCINIT = 'v4r_pcinit_no_lookahead_24h'
+EARLY = 'v4r_pcinit_early_no_lookahead_24h'
+
+
+def is_early(cfg):
+    return cfg['v4r'].get('profile') == EARLY
 
 
 def is_pcinit(cfg):
-    return cfg['v4r'].get('profile') == PCINIT
+    return cfg['v4r'].get('profile') in (PCINIT, EARLY)
 
 
 def is_trust(cfg):
-    return cfg['v4r'].get('profile') in (TRUST, PCINIT)
+    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY)
 
 
 def morph_only(cfg):
-    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT)
+    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY)
 
 
 def training_modes(cfg):
@@ -42,6 +47,8 @@ def method_specs(cfg):
 
 
 def profile_files(cfg):
+    if is_early(cfg):
+        return ('experiments/v4r/PROTOCOL_EARLY.md', 'configs/v4r_pcinit_early_no_lookahead.yaml')
     if is_pcinit(cfg):
         return ('experiments/v4r/PROTOCOL_PCINIT.md', 'configs/v4r_pcinit_no_lookahead.yaml')
     if is_trust(cfg):
@@ -53,9 +60,9 @@ def profile_files(cfg):
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT):
+    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name in (DAY, MORPH_NOLA, TRUST, PCINIT)
+    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY)
 
 
 def test_count(cfg):
@@ -64,6 +71,12 @@ def test_count(cfg):
 
 def validate_day(cfg):
     from target_rl import config
+    if is_early(cfg):
+        from .pcinit_early import expected_config
+        if cfg != expected_config():
+            raise ValueError('Early-window profile differs from its frozen independent protocol')
+        validate_day(config.load(config.ROOT/'configs/v4r_pcinit_no_lookahead.yaml'))
+        return
     if is_pcinit(cfg):
         from .pcinit import expected_config
         if cfg != expected_config():
