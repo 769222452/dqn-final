@@ -11,6 +11,22 @@ from .flights import prefix_snapshots
 from .store import V4RStore
 
 
+def continuation_times(cfg):
+    """Use two frozen deployment clocks; preserve the old profile's check pair."""
+    clocks = np.asarray(cfg['v4r']['trust']['decision_times_s'], dtype=float)
+    macro = float(cfg['macro']['duration_s'])
+    duration = float(cfg['mission']['duration_s'])
+    if (clocks.ndim != 1 or len(clocks) < 2 or not np.isfinite(clocks).all() or
+            len(np.unique(clocks)) != len(clocks) or macro <= 0 or
+            np.any(clocks < 0) or np.any(clocks + macro > duration) or
+            np.any(np.abs(clocks / macro - np.round(clocks / macro)) > 1e-9)):
+        raise ValueError('Continuation check requires two valid frozen macro boundaries')
+    parent_time, changed_time = sorted(clocks.tolist(), reverse=True)[:2]
+    if changed_time + macro > parent_time + 1e-9:
+        raise ValueError('Continuation check macros overlap')
+    return parent_time, changed_time
+
+
 def _constant_stage(cfg, parent, active_time, action):
     features=len(NAMES_UNITS); actions=len(parent.manifest['action_manifest'])
     bias=np.zeros(actions); bias[action]=1.
@@ -41,14 +57,15 @@ def check_continuation(out, manifest, cfg, case):
             raise IdentityMismatch('Continuation check belongs to another experiment')
         return saved
     started=time.perf_counter()
+    parent_time, changed_time = continuation_times(cfg)
     base=legacy_parent(cfg,True,manifest['id'])
-    parent=staged_parent(base,_constant_stage(cfg,base,1152,24),cfg)
-    candidate=staged_parent(parent,_constant_stage(cfg,parent,1104,12),cfg)
+    parent=staged_parent(base,_constant_stage(cfg,base,parent_time,24),cfg)
+    candidate=staged_parent(parent,_constant_stage(cfg,parent,changed_time,12),cfg)
     store=V4RStore(out,manifest,cfg,True)
-    prefix=prefix_snapshots(case,parent,cfg,[0.,1104.],store)
-    if prefix['reached_times'] != [0.,1104.]:
+    prefix=prefix_snapshots(case,parent,cfg,[0.,changed_time],store)
+    if prefix['reached_times'] != [0.,changed_time]:
         raise RuntimeError('Continuation smoke could not reach its predeclared development state')
-    suffix=run_from_snapshot(store.read_snapshot(case,1104.,parent),parent,cfg,override_action_id=12)
+    suffix=run_from_snapshot(store.read_snapshot(case,changed_time,parent),parent,cfg,override_action_id=12)
     full=run_from_snapshot(store.read_snapshot(case,0.,parent),candidate,cfg)
     keys=('G','t_end','range_km','V_end','dD_km','dV_mps','reason','hit',
           'physical_violation','total_failure','n_switches')
@@ -57,7 +74,7 @@ def check_continuation(out, manifest, cfg, case):
     # The predictor sees the candidate policy at the replacement instant. Its
     # parent_action_id metadata differs by design; observations/actions must not.
     def trace(rows):
-        return [{k:r[k] for k in ('t','action_id','observation')} for r in rows if r['t']>=1104.]
+        return [{k:r[k] for k in ('t','action_id','observation')} for r in rows if r['t']>=changed_time]
     if differences or trace(full['choices'])!=trace(suffix['choices']):
         raise RuntimeError('Certified label/deployment continuation mismatch: '+str(differences))
     files={}
@@ -66,7 +83,7 @@ def check_continuation(out, manifest, cfg, case):
     row=dict(status='PASS',schema='v4r-trust-certified-continuation/1',experiment_id=manifest['id'],
               exact_fields=list(keys),result={k:full['result'][k] for k in keys},
               exact_choice_trace_sha256=content_hash(trace(full['choices'])),
-              changed_new_stage_time_s=1104.,frozen_parent_stage_time_s=1152.,
+              changed_new_stage_time_s=changed_time,frozen_parent_stage_time_s=parent_time,
               files=files,wall_s=time.perf_counter()-started,
               note='Synthetic engineering selector, not a trained policy or performance evidence')
     _write_once(out/'check.json',row)

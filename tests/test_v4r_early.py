@@ -65,3 +65,25 @@ def test_earlier_stage_reload_only_changes_its_own_macro_boundary():
     assert restored.choose(at(624.)) == 31
     with pytest.raises(ValueError):
         parent_from_manifest(previous_config(), learned.manifest)
+
+
+def test_certified_continuation_fixtures_use_current_deployment_clocks():
+    from target_rl.v4r.trust_checks import continuation_times
+    for cfg, expected in ((previous_config(), (1152., 1104.)),
+                          (expected_config(), (1152., 1056.))):
+        parent_time, changed_time = continuation_times(cfg)
+        assert (parent_time, changed_time) == expected
+        parent = initial_parent(cfg, True, 'fixture-regression')
+        parent = staged_parent(parent, _constant_stage(cfg, parent, parent_time, 24), cfg)
+        candidate = staged_parent(parent, _constant_stage(cfg, parent, changed_time, 12), cfg)
+        restored = parent_from_manifest(cfg, json.loads(json.dumps(candidate.manifest)))
+        for clock, action in ((changed_time, 12), (parent_time, 24)):
+            obs = Observation(tuple(1200.-clock if i == 3 else 0.
+                                    for i in range(len(NAMES_UNITS))))
+            assert restored.choose(obs) == action
+    # Do not fix the old fixture by accepting an unconfigured deployment time.
+    cfg = expected_config(); parent = initial_parent(cfg, True, 'guard-regression')
+    with pytest.raises(ValueError):
+        staged_parent(parent, _constant_stage(cfg, parent, 1104., 12), cfg)
+    bad = deepcopy(cfg); bad['v4r']['trust']['decision_times_s'] = [1152., 1103.]
+    with pytest.raises(ValueError): continuation_times(bad)
