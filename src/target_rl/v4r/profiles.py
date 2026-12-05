@@ -14,13 +14,17 @@ PCINIT = 'v4r_pcinit_no_lookahead_24h'
 EARLY = 'v4r_pcinit_early_no_lookahead_24h'
 HITGUARD = 'v4r_pcinit_hitguard_no_lookahead_24h'
 TERMINAL = 'v4r_terminal_no_lookahead_24h'
+DECISION = 'v4r_decision_no_lookahead_20261205'
+
+def is_decision(cfg):
+    return cfg['v4r'].get('profile') == DECISION
 
 def is_terminal(cfg):
-    return cfg['v4r'].get('profile') == TERMINAL
+    return cfg['v4r'].get('profile') in (TERMINAL, DECISION)
 
 
 def is_hitguard(cfg):
-    return cfg['v4r'].get('profile') in (HITGUARD, TERMINAL)
+    return cfg['v4r'].get('profile') in (HITGUARD, TERMINAL, DECISION)
 
 
 def is_early(cfg):
@@ -28,15 +32,15 @@ def is_early(cfg):
 
 
 def is_pcinit(cfg):
-    return cfg['v4r'].get('profile') in (PCINIT, EARLY, HITGUARD, TERMINAL)
+    return cfg['v4r'].get('profile') in (PCINIT, EARLY, HITGUARD, TERMINAL, DECISION)
 
 
 def is_trust(cfg):
-    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY, HITGUARD, TERMINAL)
+    return cfg['v4r'].get('profile') in (TRUST, PCINIT, EARLY, HITGUARD, TERMINAL, DECISION)
 
 
 def morph_only(cfg):
-    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL)
+    return cfg['v4r'].get('profile') in (MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL, DECISION)
 
 
 def training_modes(cfg):
@@ -56,6 +60,8 @@ def method_specs(cfg):
 
 
 def profile_files(cfg):
+    if is_decision(cfg):
+        return ('experiments/v4r/PROTOCOL_DECISION.md', 'configs/v4r_decision_no_lookahead.yaml')
     if is_terminal(cfg):
         return ('experiments/v4r/PROTOCOL_TERMINAL.md', 'configs/v4r_terminal_no_lookahead.yaml')
     if is_hitguard(cfg):
@@ -73,9 +79,9 @@ def profile_files(cfg):
 
 def is_day(cfg):
     name = cfg['v4r'].get('profile', 'full')
-    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL):
+    if name not in ('full', DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL, DECISION):
         raise ValueError('Unknown V4R workload profile: '+str(name))
-    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL)
+    return name in (DAY, MORPH_NOLA, TRUST, PCINIT, EARLY, HITGUARD, TERMINAL, DECISION)
 
 
 def test_count(cfg):
@@ -84,6 +90,12 @@ def test_count(cfg):
 
 def validate_day(cfg):
     from target_rl import config
+    if is_decision(cfg):
+        from .decision_profile import expected_config
+        if cfg != expected_config():
+            raise ValueError('Decision profile differs from its frozen protocol')
+        validate_day(config.load(config.ROOT/'configs/v4r_terminal_no_lookahead.yaml'))
+        return
     if is_terminal(cfg):
         from .terminal_guard import expected_config
         if cfg != expected_config():

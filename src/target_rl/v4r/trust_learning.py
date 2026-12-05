@@ -30,6 +30,9 @@ def expected_config():
 
 
 def support_mask(guard, x):
+    if guard.get('schema') == 'v4r-group-nearest-support/1':
+        from .decision_learning import support_mask as nearest_mask
+        return nearest_mask(guard, x)
     x = np.asarray(x, float)
     return (np.isfinite(x).all(axis=1) &
             np.all(x >= np.asarray(guard['lower'])-1e-9, axis=1) &
@@ -38,6 +41,9 @@ def support_mask(guard, x):
 
 
 def validate_guard(guard, cfg):
+    if cfg['v4r'].get('decision_learning'):
+        from .decision_learning import validate_support
+        return validate_support(guard, cfg)
     spec = cfg['v4r'].get('trust')
     if spec is None or guard.get('schema') != 'v4r-time-support/1':
         raise ValueError('Time-local stage requires the trust experiment profile')
@@ -50,7 +56,10 @@ def validate_guard(guard, cfg):
 
 
 def guarded_choose(stage, x, a0):
-    if stage.get('terminal_guard'):
+    if stage.get('decision_learning'):
+        from .decision_learning import choose_stage
+        choice = choose_stage(stage, x, a0)
+    elif stage.get('terminal_guard'):
         from .terminal_learning import choose_terminal
         choice = choose_terminal(stage, x, a0)
     elif stage.get('hitguard'):
@@ -64,6 +73,9 @@ def guarded_choose(stage, x, a0):
 
 
 def fit_stage(labels, parent, cfg, fit_seed, active_time, *, steps=3000):
+    if cfg['v4r'].get('decision_learning'):
+        from .decision_learning import fit_stage as fit_decision
+        return fit_decision(labels, parent, cfg, fit_seed, active_time, steps=steps)
     model = L
     if cfg['v4r'].get('terminal_guard'):
         from . import terminal_learning as model

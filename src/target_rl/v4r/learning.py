@@ -294,6 +294,15 @@ def staged_parent(parent: ParentPolicy, stage: dict, cfg: dict) -> ParentPolicy:
     terminal_guard = stage.get('terminal_guard')
     if terminal_guard != cfg['v4r'].get('terminal_guard'):
         raise ValueError('Stage terminal supervision differs from experiment')
+    decision_learning = stage.get('decision_learning')
+    if decision_learning != cfg['v4r'].get('decision_learning'):
+        raise ValueError('Stage decision learning differs from experiment')
+    if decision_learning:
+        for member in members:
+            if member.get('decision_training') != decision_learning:
+                raise ValueError('Member decision training identity differs from stage')
+        if stage['beta'] not in decision_learning['score_betas'] or stage['margin'] not in decision_learning['margins']:
+            raise ValueError('Decision calibration outside frozen search set')
     expected_member = 'v4r-action-return-hit-terminal-member/1' if terminal_guard else 'v4r-return-hit-member/1'
     if any((member.get('schema') == expected_member) != bool(hitguard)
            for member in members):

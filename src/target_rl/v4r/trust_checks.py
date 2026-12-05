@@ -55,6 +55,19 @@ def _constant_stage(cfg, parent, active_time, action):
         stage['hitguard']=deepcopy(cfg['v4r']['hitguard'])
     if cfg['v4r'].get('terminal_guard'):
         stage['terminal_guard']=deepcopy(cfg['v4r']['terminal_guard'])
+    if cfg['v4r'].get('decision_learning'):
+        stage['decision_learning']=deepcopy(cfg['v4r']['decision_learning'])
+        stage['abstain']=False
+        for m in stage['members']:
+            m['decision_training']=deepcopy(cfg['v4r']['decision_learning'])
+        # An explicit broad engineering-only support fixture exercises the same
+        # deployment path without consulting or fitting any scientific labels.
+        stage['trust_guard']=dict(schema='v4r-group-nearest-support/1',
+            active_time_s=float(active_time),remaining_time_s=1200.-active_time,
+            mean=[0.]*features,scale=[1.]*features,variable=[True]*features,
+            references=[[0.]*features],reference_groups=['engineering-only'],
+            radius=1e10,quantile=cfg['v4r']['decision_learning']['support_quantile'],
+            fit_group_excluded_nearest=[],fitting_groups=['engineering-only'])
     stage['sha256']=content_hash(stage)
     return stage
 
