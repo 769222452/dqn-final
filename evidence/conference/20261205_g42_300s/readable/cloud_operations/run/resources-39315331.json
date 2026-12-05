@@ -1,0 +1,113 @@
+{
+  "affinity": [
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    68,
+    69
+  ],
+  "affinity_count": 48,
+  "cgroup": {
+    "/proc/self/cgroup": "11:cpuset:/slurm/uid_7024509/job_39315331/step_0\n10:devices:/slurm/uid_7024509/job_39315331/step_0/task_0\n9:memory:/slurm/uid_7024509/job_39315331/step_0/task_0\n8:blkio:/system.slice/slurmd.service\n7:cpuacct,cpu:/slurm/uid_7024509/job_39315331/step_0/task_0\n6:net_prio,net_cls:/\n5:pids:/system.slice/slurmd.service\n4:hugetlb:/\n3:freezer:/slurm/uid_7024509/job_39315331/step_0\n2:perf_event:/\n1:name=systemd:/system.slice/slurmd.service",
+    "/sys/fs/cgroup/cpu.max": null,
+    "/sys/fs/cgroup/cpu/cpu.cfs_period_us": "100000",
+    "/sys/fs/cgroup/cpu/cpu.cfs_quota_us": "-1",
+    "/sys/fs/cgroup/cpuset.cpus.effective": null,
+    "/sys/fs/cgroup/memory.max": null,
+    "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712"
+  },
+  "effective_v1_cpu_quota": null,
+  "effective_v2_cpu_quota": null,
+  "hostname": "m3ca2305.para.bscc",
+  "logical_cpu_count": 96,
+  "meminfo": "MemTotal:       394534556 kB\nMemFree:        362369196 kB\nMemAvailable:   358996668 kB\nBuffers:               0 kB\nCached:         13662800 kB\nSwapCached:            0 kB\nActive:          6239056 kB\nInactive:       13533464 kB\nActive(anon):    6237972 kB\nInactive(anon): 13496416 kB\nActive(file):       1084 kB\nInactive(file):    37048 kB\nUnevictable:     4194304 kB\nMlocked:         4194304 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nDirty:                16 kB\nWriteback:             0 kB\nAnonPages:      10307652 kB\nMapped:           491760 kB\nShmem:          13625140 kB\nSlab:            1672980 kB\nSReclaimable:     289312 kB\nSUnreclaim:      1383668 kB\nKernelStack:       48896 kB\nPageTables:        52648 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:    197267276 kB\nCommitted_AS:   25471948 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:     2810656 kB\nVmallocChunk:   34054398364 kB\nPercpu:           241536 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:   9306112 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nDirectMap4k:      676576 kB\nDirectMap2M:    47233024 kB\nDirectMap1G:    355467264 kB",
+  "process_cgroup_limits": [],
+  "process_cgroup_v1_limits": [
+    {
+      "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509/job_39315331/step_0/task_0",
+      "period_us": "100000",
+      "quota_us": "-1"
+    },
+    {
+      "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509/job_39315331/step_0",
+      "period_us": "100000",
+      "quota_us": "-1"
+    },
+    {
+      "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509/job_39315331",
+      "period_us": "100000",
+      "quota_us": "-1"
+    },
+    {
+      "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509",
+      "period_us": "100000",
+      "quota_us": "-1"
+    },
+    {
+      "path": "/sys/fs/cgroup/cpu,cpuacct/slurm",
+      "period_us": "100000",
+      "quota_us": "-1"
+    },
+    {
+      "path": "/sys/fs/cgroup/cpu,cpuacct",
+      "period_us": "100000",
+      "quota_us": "-1"
+    }
+  ],
+  "python": "3.11.18",
+  "slurm": {
+    "SLURM_CPUS_PER_TASK": "48",
+    "SLURM_JOB_CPUS_PER_NODE": "48",
+    "SLURM_JOB_ID": "39315331",
+    "SLURM_JOB_NODELIST": "m3ca2305"
+  },
+  "threads": {
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1"
+  }
+}

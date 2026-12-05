@@ -1,0 +1,1702 @@
+{
+  "time": "2026-12-05T21:05:52.737082",
+  "job": "39315331",
+  "queue": "READ_ERROR:Command '['squeue', '-h', '-j', '39315331', '-o', '%T|%M|%C|%N|%R']' timed out after 20 seconds",
+  "pipeline": {
+    "ended_utc": "2026-12-05T12:56:28.975136+00:00",
+    "invocation_wall_s": 32354.924036943354,
+    "pid": 246670,
+    "prior_wall_s": 0.0,
+    "started_utc": "2026-12-05T03:57:14.051158+00:00",
+    "status": "COMPLETE",
+    "total_wall_s": 32354.924036943354,
+    "workers": 48
+  },
+  "stages": {
+    "certified_smoke": {
+      "status": "COMPLETE",
+      "wall_s": 82.82980266585946,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/certified_smoke/2d73ed7c43534597883960dbf1267c5f.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "smoke",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--workers",
+        "2"
+      ],
+      "tail": []
+    },
+    "evaluation": {
+      "status": "COMPLETE",
+      "wall_s": 2120.6956629706547,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/evaluation/474fa84b949545f098879db60c3206b5.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "evaluate",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--workers",
+        "48"
+      ],
+      "tail": [
+        "frozen evaluation 645/656\n",
+        "frozen evaluation 646/656\n",
+        "frozen evaluation 647/656\n",
+        "frozen evaluation 648/656\n",
+        "frozen evaluation 649/656\n",
+        "frozen evaluation 650/656\n",
+        "frozen evaluation 651/656\n",
+        "frozen evaluation 652/656\n",
+        "frozen evaluation 653/656\n",
+        "frozen evaluation 654/656\n",
+        "frozen evaluation 655/656\n",
+        "frozen evaluation 656/656\n"
+      ]
+    },
+    "freeze": {
+      "status": "COMPLETE",
+      "wall_s": 1.0506066232919693,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/freeze/18132ef17c3d442c9dfb5d67bc78afe5.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "freeze",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--workers",
+        "1"
+      ],
+      "tail": []
+    },
+    "report": {
+      "status": "COMPLETE",
+      "wall_s": 3.596414443105459,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/report/fee0aaf6f01e41599015819a46655b3d.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/report.py",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json"
+      ],
+      "tail": [
+        "{\"status\": \"COMPLETE\", \"recorded\": 656, \"expected\": 656}\n"
+      ]
+    },
+    "surrogate": {
+      "status": "COMPLETE",
+      "wall_s": 712.5647958694026,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/surrogate/ec764325e9974c589c3875bf95b20127.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/surrogate_stage.py",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--source-results",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/deployment/conference_300s_2091_v2_20261203/formal/results/full",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate",
+        "--workers",
+        "48"
+      ],
+      "tail": [
+        "TEACHER 1250/1500 new labels\n",
+        "TEACHER 1275/1500 new labels\n",
+        "TEACHER 1300/1500 new labels\n",
+        "TEACHER 1325/1500 new labels\n",
+        "TEACHER 1350/1500 new labels\n",
+        "TEACHER 1375/1500 new labels\n",
+        "TEACHER 1400/1500 new labels\n",
+        "TEACHER 1425/1500 new labels\n",
+        "TEACHER 1450/1500 new labels\n",
+        "TEACHER 1475/1500 new labels\n",
+        "TEACHER 1500/1500 new labels\n",
+        "{\"status\": \"COMPLETE\", \"model_path\": \"/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz\", \"model_sha256\": \"0c92eeedb07efba1e9cd914189d4a68db5b9db5998ffd75d0bf50827217603f7\", \"qualification_path\": \"/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/qualification/AB_metrics.json\", \"teacher_identity_sha256\": \"0f3bb56672a866ad688ef55a770e7a499007391bb13ddd3e276c90ba8892b016\", \"labels_sha256\": \"7755279b26fd23981cf5cc409c47f182f0d711fd38da21c373bc2efdf28e468f\"}\n"
+      ]
+    },
+    "tests": {
+      "status": "COMPLETE",
+      "wall_s": 75.2096026269719,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/tests/e6d431f450354835b68489d45b49f21b.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "--import-mode=importlib",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/tests",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_retrain/tests",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/tests/test_learning.py",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/tests/test_certified_flight.py",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/tests/test_aoa_objective.py",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/tests/test_aoa_surrogate.py"
+      ],
+      "tail": [
+        "........................................................................ [ 52%]\n",
+        "..................................................................       [100%]\n",
+        "138 passed in 74.59s (0:01:14)\n"
+      ]
+    },
+    "train_fixed_s101": {
+      "status": "COMPLETE",
+      "wall_s": 4345.800673536025,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s101/e713a53446bc4f2e9647a1a7136bf812.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "101",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 11 done: kept policy; G=0.391969 (wall 301 s)\n",
+        "start: iteration 12, seed 101, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 12: 21 labels (14 branches, 0 invalid) in 214 s; positive pairs 5, improvable states 71%\n",
+        "iter 12: previous ensemble on 14 unseen pairs: Spearman 0.67, R2 -0.50\n",
+        "  candidate margin 0.25: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 0.5: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 0.75: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 1: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 1.25: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 1.5: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "iter 12 done: kept policy; G=0.391969 (wall 330 s)\n",
+        "stopped at iteration 12: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_fixed_s17": {
+      "status": "COMPLETE",
+      "wall_s": 7616.431784774177,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s17/8f729beb6b9c41539fcdbf79b9f86daa.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "17",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 20 done: kept policy; G=0.392017 (wall 361 s)\n",
+        "start: iteration 21, seed 17, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 21: 18 labels (12 branches, 0 invalid) in 181 s; positive pairs 2, improvable states 33%\n",
+        "iter 21: previous ensemble on 12 unseen pairs: Spearman 0.78, R2 0.61\n",
+        "  candidate margin 0.25: G=0.392017 (+0.000e-4) 700.84 km stop=DONE switches=5\n",
+        "  candidate margin 0.5: G=0.392017 (+0.000e-4) 700.84 km stop=DONE switches=5\n",
+        "  candidate margin 0.75: G=0.392017 (+0.000e-4) 700.84 km stop=DONE switches=5\n",
+        "  candidate margin 1: G=0.392017 (+0.000e-4) 700.84 km stop=DONE switches=5\n",
+        "  candidate margin 1.25: G=0.392017 (+0.000e-4) 700.84 km stop=DONE switches=5\n",
+        "  candidate margin 1.5: G=0.392017 (+0.000e-4) 700.84 km stop=DONE switches=5\n",
+        "iter 21 done: kept policy; G=0.392017 (wall 297 s)\n",
+        "stopped at iteration 21: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_fixed_s23": {
+      "status": "COMPLETE",
+      "wall_s": 5488.707794887014,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s23/8786564a8ecf4335b8c29c424f325391.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "23",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 13 done: kept policy; G=0.391922 (wall 246 s)\n",
+        "start: iteration 14, seed 23, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 14: 18 labels (12 branches, 0 invalid) in 242 s; positive pairs 2, improvable states 33%\n",
+        "iter 14: previous ensemble on 12 unseen pairs: Spearman 0.62, R2 0.23\n",
+        "  candidate margin 0.25: G=0.391922 (+0.000e-4) 700.61 km stop=DONE switches=5\n",
+        "  candidate margin 0.5: G=0.391922 (+0.000e-4) 700.61 km stop=DONE switches=5\n",
+        "  candidate margin 0.75: G=0.391922 (+0.000e-4) 700.61 km stop=DONE switches=5\n",
+        "  candidate margin 1: G=0.391922 (+0.000e-4) 700.61 km stop=DONE switches=5\n",
+        "  candidate margin 1.25: G=0.391922 (+0.000e-4) 700.61 km stop=DONE switches=5\n",
+        "  candidate margin 1.5: G=0.391922 (+0.000e-4) 700.61 km stop=DONE switches=5\n",
+        "iter 14 done: kept policy; G=0.391922 (wall 340 s)\n",
+        "stopped at iteration 14: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_fixed_s41": {
+      "status": "COMPLETE",
+      "wall_s": 5716.472647658549,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s41/9f2e9161c6a448be950cf5a2b65afcdf.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "41",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 16 done: kept policy; G=0.392014 (wall 313 s)\n",
+        "start: iteration 17, seed 41, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 17: 18 labels (12 branches, 0 invalid) in 220 s; positive pairs 3, improvable states 50%\n",
+        "iter 17: previous ensemble on 12 unseen pairs: Spearman 0.78, R2 0.74\n",
+        "  candidate margin 0.25: G=0.392014 (+0.000e-4) 700.83 km stop=DONE switches=6\n",
+        "  candidate margin 0.5: G=0.392014 (+0.000e-4) 700.83 km stop=DONE switches=6\n",
+        "  candidate margin 0.75: G=0.392014 (+0.000e-4) 700.83 km stop=DONE switches=6\n",
+        "  candidate margin 1: G=0.392014 (+0.000e-4) 700.83 km stop=DONE switches=6\n",
+        "  candidate margin 1.25: G=0.392014 (+0.000e-4) 700.83 km stop=DONE switches=6\n",
+        "  candidate margin 1.5: G=0.392014 (+0.000e-4) 700.83 km stop=DONE switches=6\n",
+        "iter 17 done: kept policy; G=0.392014 (wall 300 s)\n",
+        "stopped at iteration 17: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_fixed_s59": {
+      "status": "COMPLETE",
+      "wall_s": 4412.173979851417,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s59/1771b2cddc814305a579db068d197f16.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "59",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 11 done: kept policy; G=0.391969 (wall 300 s)\n",
+        "start: iteration 12, seed 59, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 12: 21 labels (14 branches, 0 invalid) in 226 s; positive pairs 5, improvable states 71%\n",
+        "iter 12: previous ensemble on 14 unseen pairs: Spearman 0.61, R2 -0.53\n",
+        "  candidate margin 0.25: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 0.5: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 0.75: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 1: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 1.25: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "  candidate margin 1.5: G=0.391969 (+0.000e-4) 700.72 km stop=DONE switches=4\n",
+        "iter 12 done: kept policy; G=0.391969 (wall 346 s)\n",
+        "stopped at iteration 12: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_fixed_s83": {
+      "status": "COMPLETE",
+      "wall_s": 8101.590531274676,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s83/9e03babcd43b403ba99613f6487d018a.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "83",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 24 done: kept policy; G=0.392131 (wall 263 s)\n",
+        "start: iteration 25, seed 83, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 25: 18 labels (12 branches, 0 invalid) in 157 s; positive pairs 1, improvable states 17%\n",
+        "iter 25: previous ensemble on 12 unseen pairs: Spearman 0.91, R2 0.46\n",
+        "  candidate margin 0.25: G=0.392131 (+0.000e-4) 701.11 km stop=DONE switches=6\n",
+        "  candidate margin 0.5: G=0.392131 (+0.000e-4) 701.11 km stop=DONE switches=6\n",
+        "  candidate margin 0.75: G=0.392131 (+0.000e-4) 701.11 km stop=DONE switches=6\n",
+        "  candidate margin 1: G=0.392131 (+0.000e-4) 701.11 km stop=DONE switches=6\n",
+        "  candidate margin 1.25: G=0.392131 (+0.000e-4) 701.11 km stop=DONE switches=6\n",
+        "  candidate margin 1.5: G=0.392131 (+0.000e-4) 701.11 km stop=DONE switches=6\n",
+        "iter 25 done: kept policy; G=0.392131 (wall 249 s)\n",
+        "stopped at iteration 25: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_fixed_s97": {
+      "status": "COMPLETE",
+      "wall_s": 5027.686159688048,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s97/6f825203e9f34774bf13484088234b9d.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "97",
+        "--mode",
+        "fixed",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 16 done: kept policy; G=0.392075 (wall 223 s)\n",
+        "start: iteration 17, seed 97, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 17: 18 labels (12 branches, 0 invalid) in 137 s; positive pairs 2, improvable states 33%\n",
+        "iter 17: previous ensemble on 12 unseen pairs: Spearman 0.61, R2 0.04\n",
+        "  candidate margin 0.25: G=0.392056 (-0.184e-4) 700.94 km stop=DONE switches=4\n",
+        "  candidate margin 0.5: G=0.392075 (+0.000e-4) 700.98 km stop=DONE switches=3\n",
+        "  candidate margin 0.75: G=0.392075 (+0.000e-4) 700.98 km stop=DONE switches=3\n",
+        "  candidate margin 1: G=0.392075 (+0.000e-4) 700.98 km stop=DONE switches=3\n",
+        "  candidate margin 1.25: G=0.392075 (+0.000e-4) 700.98 km stop=DONE switches=3\n",
+        "  candidate margin 1.5: G=0.392075 (+0.000e-4) 700.98 km stop=DONE switches=3\n",
+        "iter 17 done: kept policy; G=0.392075 (wall 206 s)\n",
+        "stopped at iteration 17: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s101": {
+      "status": "COMPLETE",
+      "wall_s": 2808.461465760134,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s101/fcb2ceb821c04cb6ae013197e4fee35d.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "101",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 17 done: kept policy; G=0.393832 (wall 140 s)\n",
+        "start: iteration 18, seed 101, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 18: 18 labels (12 branches, 0 invalid) in 90 s; positive pairs 1, improvable states 17%\n",
+        "iter 18: previous ensemble on 12 unseen pairs: Spearman 0.72, R2 0.44\n",
+        "  candidate margin 0.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.75: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "iter 18 done: kept policy; G=0.393832 (wall 148 s)\n",
+        "stopped at iteration 18: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s17": {
+      "status": "COMPLETE",
+      "wall_s": 2402.4416539743543,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s17/c5e3d6e2d2a44a008239f8ece38a5dba.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "17",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 14 done: kept policy; G=0.393832 (wall 157 s)\n",
+        "start: iteration 15, seed 17, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 15: 18 labels (12 branches, 0 invalid) in 101 s; positive pairs 0, improvable states 0%\n",
+        "iter 15: previous ensemble on 12 unseen pairs: Spearman 0.95, R2 0.83\n",
+        "  candidate margin 0.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.75: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "iter 15 done: kept policy; G=0.393832 (wall 161 s)\n",
+        "stopped at iteration 15: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s23": {
+      "status": "COMPLETE",
+      "wall_s": 2789.761190628633,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s23/deeea7339bf84043ad7e2418e80f906b.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "23",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 17 done: kept policy; G=0.393827 (wall 143 s)\n",
+        "start: iteration 18, seed 23, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 18: 18 labels (12 branches, 0 invalid) in 91 s; positive pairs 1, improvable states 17%\n",
+        "iter 18: previous ensemble on 12 unseen pairs: Spearman 0.66, R2 0.49\n",
+        "  candidate margin 0.25: G=0.393827 (+0.000e-4) 705.19 km stop=DONE switches=2\n",
+        "  candidate margin 0.5: G=0.393827 (+0.000e-4) 705.19 km stop=DONE switches=2\n",
+        "  candidate margin 0.75: G=0.393827 (+0.000e-4) 705.19 km stop=DONE switches=2\n",
+        "  candidate margin 1: G=0.393827 (+0.000e-4) 705.19 km stop=DONE switches=2\n",
+        "  candidate margin 1.25: G=0.393827 (+0.000e-4) 705.19 km stop=DONE switches=2\n",
+        "  candidate margin 1.5: G=0.393827 (+0.000e-4) 705.19 km stop=DONE switches=2\n",
+        "iter 18 done: kept policy; G=0.393827 (wall 147 s)\n",
+        "stopped at iteration 18: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s41": {
+      "status": "COMPLETE",
+      "wall_s": 2093.1252460964024,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s41/14540bbd2d3c4c29a927b770a81f31d5.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "41",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 12 done: kept policy; G=0.393832 (wall 147 s)\n",
+        "start: iteration 13, seed 41, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 13: 18 labels (12 branches, 0 invalid) in 90 s; positive pairs 0, improvable states 0%\n",
+        "iter 13: previous ensemble on 12 unseen pairs: Spearman 0.60, R2 -0.15\n",
+        "  candidate margin 0.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.75: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "iter 13 done: kept policy; G=0.393832 (wall 145 s)\n",
+        "stopped at iteration 13: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s59": {
+      "status": "COMPLETE",
+      "wall_s": 3575.29943621438,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s59/6444ec7c7f2f4a3c887a020ab5745ade.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "59",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 22 done: kept policy; G=0.393832 (wall 146 s)\n",
+        "start: iteration 23, seed 59, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 23: 18 labels (12 branches, 0 invalid) in 85 s; positive pairs 0, improvable states 0%\n",
+        "iter 23: previous ensemble on 12 unseen pairs: Spearman 0.99, R2 0.89\n",
+        "  candidate margin 0.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.75: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "iter 23 done: kept policy; G=0.393832 (wall 140 s)\n",
+        "stopped at iteration 23: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s83": {
+      "status": "COMPLETE",
+      "wall_s": 2345.5475805550814,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s83/7f480609f2c74040a736a64bfc1723df.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "83",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 14 done: kept policy; G=0.393832 (wall 148 s)\n",
+        "start: iteration 15, seed 83, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 15: 18 labels (12 branches, 0 invalid) in 90 s; positive pairs 0, improvable states 0%\n",
+        "iter 15: previous ensemble on 12 unseen pairs: Spearman 0.92, R2 0.74\n",
+        "  candidate margin 0.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 0.75: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.25: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "  candidate margin 1.5: G=0.393832 (+0.000e-4) 705.20 km stop=DONE switches=2\n",
+        "iter 15 done: kept policy; G=0.393832 (wall 145 s)\n",
+        "stopped at iteration 15: no candidate accepted in 12 iterations\n"
+      ]
+    },
+    "train_morph_s97": {
+      "status": "COMPLETE",
+      "wall_s": 1745.7108543515205,
+      "log": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s97/35208c4ab1434b1e824779804e0342cd.log",
+      "command": [
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/repo/.venv/bin/python",
+        "-B",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/policy_stage.py",
+        "train",
+        "--protocol",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/protocol.json",
+        "--scenarios",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/experiments/conference_300s_g42/scenarios.json",
+        "--model",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+        "--out",
+        "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205",
+        "--seed",
+        "97",
+        "--mode",
+        "morph",
+        "--workers",
+        "24"
+      ],
+      "tail": [
+        "iter 10 done: kept policy; G=0.393743 (wall 140 s)\n",
+        "start: iteration 11, seed 97, 25 states every 48 s, continuation=open-loop, inputs=h,V,gamma,t, overrides=False, hidden=16,16, workers=24\n",
+        "iter 11: 18 labels (12 branches, 0 invalid) in 90 s; positive pairs 0, improvable states 0%\n",
+        "iter 11: previous ensemble on 12 unseen pairs: Spearman 0.95, R2 0.70\n",
+        "  candidate margin 0.25: G=0.393743 (+0.000e-4) 704.98 km stop=DONE switches=0\n",
+        "  candidate margin 0.5: G=0.393743 (+0.000e-4) 704.98 km stop=DONE switches=0\n",
+        "  candidate margin 0.75: G=0.393743 (+0.000e-4) 704.98 km stop=DONE switches=0\n",
+        "  candidate margin 1: G=0.393743 (+0.000e-4) 704.98 km stop=DONE switches=0\n",
+        "  candidate margin 1.25: G=0.393743 (+0.000e-4) 704.98 km stop=DONE switches=0\n",
+        "  candidate margin 1.5: G=0.393743 (+0.000e-4) 704.98 km stop=DONE switches=0\n",
+        "iter 11 done: kept policy; G=0.393743 (wall 142 s)\n",
+        "stopped at iteration 11: no candidate accepted in 12 iterations\n"
+      ]
+    }
+  },
+  "training": {
+    "fixed_s101": {
+      "iteration": 13,
+      "accepted": 1,
+      "G": 0.3919685910227633,
+      "nominal_range_km": 700.724618454632,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 101,
+        "mode": "fixed",
+        "iteration": 13,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "6a99a1c72c3b63421c65baf5e6b7cae27c682b6c1c5e180155724fe57f49042f",
+        "identity_sha256": "8d702ff979b8c7cffc1c9f977bc061e9960e7c8a015be200582e6927069e489c",
+        "invocation_wall_s": 4345.088352786377
+      }
+    },
+    "fixed_s17": {
+      "iteration": 22,
+      "accepted": 2,
+      "G": 0.3920173878519499,
+      "nominal_range_km": 700.84173084468,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 17,
+        "mode": "fixed",
+        "iteration": 22,
+        "accepted_iterations": 2,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "cb72680b44952e00de97228be7b344da9396c21ed567f4a196664f870f429df3",
+        "identity_sha256": "5c2da5af6257f4fe34a821d09abc318a45cf3b047a3bd3963c458fc5f48e364b",
+        "invocation_wall_s": 7615.7094898391515
+      }
+    },
+    "fixed_s23": {
+      "iteration": 15,
+      "accepted": 1,
+      "G": 0.39192248689829984,
+      "nominal_range_km": 700.6139685559194,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 23,
+        "mode": "fixed",
+        "iteration": 15,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "335603c3c8e59f0bc9f2f06e101568eb685ab8a143842ba97efcaad5251345c1",
+        "identity_sha256": "02efe7c169a0555467a5c1d2da95013b40bf67916c48869e020da9258abd7a9c",
+        "invocation_wall_s": 5488.014086179435
+      }
+    },
+    "fixed_s41": {
+      "iteration": 18,
+      "accepted": 2,
+      "G": 0.39201394269249423,
+      "nominal_range_km": 700.833462461986,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 41,
+        "mode": "fixed",
+        "iteration": 18,
+        "accepted_iterations": 2,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "2740890822a2d6b231c0e827f19a4f4cb5b10bad7807a371f7a86d6b67a353d6",
+        "identity_sha256": "adbdd547cd6e97714174f04228e027b70ec2becfdb92ec8462bd5d5a4fa0e27a",
+        "invocation_wall_s": 5715.778193739243
+      }
+    },
+    "fixed_s59": {
+      "iteration": 13,
+      "accepted": 1,
+      "G": 0.3919685910227633,
+      "nominal_range_km": 700.724618454632,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 59,
+        "mode": "fixed",
+        "iteration": 13,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "a945171a1a5390872404d879fde5cbedfe73d47a388c38124a77f92cb7e17df3",
+        "identity_sha256": "8c7700fedf8222d00809d0e97acbb39b035a8a27f5af53f0e8dbd1d840af6565",
+        "invocation_wall_s": 4411.457079148851
+      }
+    },
+    "fixed_s83": {
+      "iteration": 26,
+      "accepted": 4,
+      "G": 0.39213110278264607,
+      "nominal_range_km": 701.1146466783506,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 83,
+        "mode": "fixed",
+        "iteration": 26,
+        "accepted_iterations": 4,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "f23325ab47a0e73f13bb1b1f7de45c6e9027f557f96c3404d21ae23acd075410",
+        "identity_sha256": "5161aa2f19b3fbdd913248c786878a22e3323cc29d9ab9989eb40994977e05b6",
+        "invocation_wall_s": 8100.842914071865
+      }
+    },
+    "fixed_s97": {
+      "iteration": 18,
+      "accepted": 1,
+      "G": 0.3920748507477928,
+      "nominal_range_km": 700.9796417947027,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 97,
+        "mode": "fixed",
+        "iteration": 18,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "a814e89d7e5c24d299ebb3640e357523d95ce85cfdaa9806bc0f78271081aa0e",
+        "identity_sha256": "072eb42dd115c7af7fa0231470e03f8bbf0a7188a2627878721de0ff9aceef3d",
+        "invocation_wall_s": 5026.706561843865
+      }
+    },
+    "morph_s101": {
+      "iteration": 19,
+      "accepted": 1,
+      "G": 0.3938318619035134,
+      "nominal_range_km": 705.1964685684321,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 101,
+        "mode": "morph",
+        "iteration": 19,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "0aac118b209245e61869837ac691f52b726fb297e550e109bc39dfee4e88e64e",
+        "identity_sha256": "f1346a3a54a3a812ad9b80aa440fb2302439eda6a05072711acab93969668021",
+        "invocation_wall_s": 2807.7194880135357
+      }
+    },
+    "morph_s17": {
+      "iteration": 16,
+      "accepted": 1,
+      "G": 0.3938318619035134,
+      "nominal_range_km": 705.1964685684321,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 17,
+        "mode": "morph",
+        "iteration": 16,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "5d5ff14f99a6a1fad16297bbc7e59a190b5079eefcf45d830bc849a036386652",
+        "identity_sha256": "4cbd01e1df3358d172d07c64131c7dbc7397792c729be936968677754650ef58",
+        "invocation_wall_s": 2401.69353338331
+      }
+    },
+    "morph_s23": {
+      "iteration": 19,
+      "accepted": 1,
+      "G": 0.3938273451200892,
+      "nominal_range_km": 705.1856282882144,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 23,
+        "mode": "morph",
+        "iteration": 19,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "afa16a4c5b2113b24313b3c8b45e327a01a2f434f82602b39596eaac56435db7",
+        "identity_sha256": "c4a0fac55f19869b718db64e54c24e2c6564c1c3b1319a494c0e5b52c2c9fc66",
+        "invocation_wall_s": 2789.063530791551
+      }
+    },
+    "morph_s41": {
+      "iteration": 14,
+      "accepted": 1,
+      "G": 0.3938318619035134,
+      "nominal_range_km": 705.1964685684321,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 41,
+        "mode": "morph",
+        "iteration": 14,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "0dc462cbbe2b080f8de2615a6e4cf33530cb6bcaa1848511746b6d03547dc769",
+        "identity_sha256": "d69e6cd28c8194f52a7d89088fb6822d27ceb8d7f30a6849869adfc4ebb4fc87",
+        "invocation_wall_s": 2092.436069714837
+      }
+    },
+    "morph_s59": {
+      "iteration": 24,
+      "accepted": 1,
+      "G": 0.3938318619035134,
+      "nominal_range_km": 705.1964685684321,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 59,
+        "mode": "morph",
+        "iteration": 24,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "a20e02e923e1b7a39c1144fae7f0b841225fa800b475262cbe38b6b83a2cde68",
+        "identity_sha256": "7ca0fcd8b19eab9bdd1c2ec1e5fab9104c97eb503c3606eef8e9e734d5a91178",
+        "invocation_wall_s": 3574.5833390112966
+      }
+    },
+    "morph_s83": {
+      "iteration": 16,
+      "accepted": 1,
+      "G": 0.3938318619035134,
+      "nominal_range_km": 705.1964685684321,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 83,
+        "mode": "morph",
+        "iteration": 16,
+        "accepted_iterations": 1,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "97218a55c6c438bd71a1700555eee47714758b844c6ff1266f9ccb57678f1b6f",
+        "identity_sha256": "bf9bba8b684b77ef7c6764cf7fa2930e71bc5f2ed1b085e93ed176e023cdb240",
+        "invocation_wall_s": 2344.1801808355376
+      }
+    },
+    "morph_s97": {
+      "iteration": 12,
+      "accepted": 0,
+      "G": 0.39374289093155673,
+      "nominal_range_km": 704.9829382357359,
+      "done": {
+        "status": "COMPLETE",
+        "seed": 97,
+        "mode": "morph",
+        "iteration": 12,
+        "accepted_iterations": 0,
+        "reason": "no candidate accepted in 12 iterations",
+        "state_sha256": "780d2e16e772334f7b644298f2be1cebfccf98b9421502aba0ba9384bf27628c",
+        "identity_sha256": "2171d01573b1ef7cda2af8ac56220c35f23afe2918f866de0c0ffbd036e5742e",
+        "invocation_wall_s": 1744.9834384191781
+      }
+    }
+  },
+  "teacher_labels": 1500,
+  "label_summary": {
+    "failure_counts": {
+      "TRUE_OCP_PLAN_AUDIT_REJECTED": 84
+    },
+    "teacher_identity_sha256": "0f3bb56672a866ad688ef55a770e7a499007391bb13ddd3e276c90ba8892b016",
+    "total": 1500,
+    "usable": 1416
+  },
+  "qualification": {
+    "P1_physical_gate_passed": true,
+    "P1_physical_gate_status": "PASSED",
+    "accuracy_gate_passed": true,
+    "accuracy_gates_reported": {
+      "speedup": {
+        "kind": "min",
+        "passed": true,
+        "threshold": 5.0,
+        "value": 753.9000643609943
+      },
+      "test_raw_alpha_abs_p95_deg": {
+        "kind": "max",
+        "passed": true,
+        "threshold": 1.5,
+        "value": 0.3320797816983032
+      },
+      "test_raw_alpha_rmse_deg": {
+        "kind": "max",
+        "passed": true,
+        "threshold": 0.5,
+        "value": 0.19964097147921558
+      },
+      "test_raw_planned_mach_mae": {
+        "kind": "max",
+        "passed": true,
+        "threshold": 0.01,
+        "value": 0.0005164031481957506
+      }
+    },
+    "checks": {
+      "test_corrected_dense_failures_zero": true,
+      "test_corrected_usable_fraction_ok": true,
+      "test_samples": true,
+      "validation_corrected_dense_failures_zero": true,
+      "validation_corrected_usable_fraction_ok": true,
+      "validation_samples": true
+    },
+    "control_contract": "rl298-consistent/2:ac8fa9f64586d329",
+    "corrected_usable_fraction": {
+      "test": 0.9866666666666667,
+      "validation": 0.9111111111111111
+    },
+    "evaluation_role": "FRESH_2089_SURROGATE_QUALIFICATION_NOT_FINAL_RL_GENERALIZATION",
+    "min_usable_fraction": 0.9,
+    "model": "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz",
+    "model_sha256": "0c92eeedb07efba1e9cd914189d4a68db5b9db5998ffd75d0bf50827217603f7",
+    "objective": "aligned",
+    "qualification_passed": true,
+    "splits": {
+      "test": {
+        "actual_samples": 222,
+        "expected_samples": 225,
+        "methods": {
+          "corrected_network": {
+            "CL_tracking_error": {
+              "abs_p95": 0.02570382132553767,
+              "count": 222,
+              "mae": 0.005469070008021262,
+              "max_abs": 0.0688949860526575,
+              "mean": 0.0035095318849696286,
+              "rmse": 0.011243569430170767
+            },
+            "accepted": 222,
+            "alpha_error_deg": {
+              "abs_p95": 0.3320797816983032,
+              "count": 1332,
+              "mae": 0.08730352220862178,
+              "max_abs": 1.968012439388164,
+              "mean": -0.0016544991702259417,
+              "rmse": 0.19964097147921558
+            },
+            "boundary_jump_deg": {
+              "abs_p95": 1.1158629684059267,
+              "count": 222,
+              "mae": 0.2703003611916821,
+              "max_abs": 2.500001071439199,
+              "mean": 0.2703003611916821,
+              "rmse": 0.5177541672251169
+            },
+            "independent_dense_failures": 0,
+            "intra_step_ptp_deg": {
+              "abs_p95": 0.8405713754346328,
+              "count": 222,
+              "mae": 0.21541491092839346,
+              "max_abs": 2.994727901493153,
+              "mean": 0.21541491092839346,
+              "rmse": 0.4446657116794675
+            },
+            "local_range_error_m": {
+              "abs_p95": 0.41016881796822385,
+              "count": 222,
+              "mae": 0.12491347480635841,
+              "max_abs": 2.2014128376031294,
+              "mean": -0.014768024799703707,
+              "rmse": 0.3075280702845325
+            },
+            "planned_mach_error": {
+              "abs_p95": 0.0025072861394610053,
+              "count": 222,
+              "mae": 0.0005164031481957506,
+              "max_abs": 0.006571648014594089,
+              "mean": 5.413895999745327e-05,
+              "rmse": 0.0010382615535192998
+            },
+            "prediction_or_correction_failures": 0,
+            "refusals": {},
+            "samples": 222,
+            "state_end_error": {
+              "V_mps": {
+                "abs_p95": 0.3554232372956444,
+                "count": 222,
+                "mae": 0.10508620401164047,
+                "max_abs": 2.0195079560826343,
+                "mean": -0.01689268912245966,
+                "rmse": 0.26338363772319434
+              },
+              "gamma_rad": {
+                "abs_p95": 0.001030159663269967,
+                "count": 222,
+                "mae": 0.00036965414041659417,
+                "max_abs": 0.0073927601773492065,
+                "mean": -1.0851034355045095e-05,
+                "rmse": 0.000881412823636256
+              },
+              "h_m": {
+                "abs_p95": 3.432491197984018,
+                "count": 222,
+                "mae": 1.2650860126404377,
+                "max_abs": 23.827783460346836,
+                "mean": -0.011452331628239696,
+                "rmse": 2.9625535154001836
+              },
+              "s_m": {
+                "abs_p95": 0.41016881796822385,
+                "count": 222,
+                "mae": 0.12491347480635841,
+                "max_abs": 2.2014128376031294,
+                "mean": -0.014768024799703707,
+                "rmse": 0.3075280702845325
+              }
+            },
+            "wall_s": {
+              "abs_p95": 0.009507497120648623,
+              "count": 222,
+              "mae": 0.009238748878307708,
+              "max_abs": 0.010459935292601585,
+              "mean": 0.009238748878307708,
+              "rmse": 0.009241078105231153
+            }
+          },
+          "raw_network": {
+            "CL_tracking_error": {
+              "abs_p95": 0.02570382132553767,
+              "count": 222,
+              "mae": 0.005469070008021262,
+              "max_abs": 0.0688949860526575,
+              "mean": 0.0035095318849696286,
+              "rmse": 0.011243569430170767
+            },
+            "accepted": 222,
+            "alpha_error_deg": {
+              "abs_p95": 0.3320797816983032,
+              "count": 1332,
+              "mae": 0.08730352220862178,
+              "max_abs": 1.968012439388164,
+              "mean": -0.0016544991702259417,
+              "rmse": 0.19964097147921558
+            },
+            "boundary_jump_deg": {
+              "abs_p95": 1.1158629684059267,
+              "count": 222,
+              "mae": 0.2703003611916821,
+              "max_abs": 2.500001071439199,
+              "mean": 0.2703003611916821,
+              "rmse": 0.5177541672251169
+            },
+            "independent_dense_failures": 0,
+            "intra_step_ptp_deg": {
+              "abs_p95": 0.8405713754346328,
+              "count": 222,
+              "mae": 0.21541491092839346,
+              "max_abs": 2.994727901493153,
+              "mean": 0.21541491092839346,
+              "rmse": 0.4446657116794675
+            },
+            "local_range_error_m": {
+              "abs_p95": 0.41016881796822385,
+              "count": 222,
+              "mae": 0.12491347480635841,
+              "max_abs": 2.2014128376031294,
+              "mean": -0.014768024799703707,
+              "rmse": 0.3075280702845325
+            },
+            "planned_mach_error": {
+              "abs_p95": 0.0025072861394610053,
+              "count": 222,
+              "mae": 0.0005164031481957506,
+              "max_abs": 0.006571648014594089,
+              "mean": 5.413895999745327e-05,
+              "rmse": 0.0010382615535192998
+            },
+            "prediction_or_correction_failures": 0,
+            "refusals": {},
+            "samples": 222,
+            "state_end_error": {
+              "V_mps": {
+                "abs_p95": 0.3554232372956444,
+                "count": 222,
+                "mae": 0.10508620401164047,
+                "max_abs": 2.0195079560826343,
+                "mean": -0.01689268912245966,
+                "rmse": 0.26338363772319434
+              },
+              "gamma_rad": {
+                "abs_p95": 0.001030159663269967,
+                "count": 222,
+                "mae": 0.00036965414041659417,
+                "max_abs": 0.0073927601773492065,
+                "mean": -1.0851034355045095e-05,
+                "rmse": 0.000881412823636256
+              },
+              "h_m": {
+                "abs_p95": 3.432491197984018,
+                "count": 222,
+                "mae": 1.2650860126404377,
+                "max_abs": 23.827783460346836,
+                "mean": -0.011452331628239696,
+                "rmse": 2.9625535154001836
+              },
+              "s_m": {
+                "abs_p95": 0.41016881796822385,
+                "count": 222,
+                "mae": 0.12491347480635841,
+                "max_abs": 2.2014128376031294,
+                "mean": -0.014768024799703707,
+                "rmse": 0.3075280702845325
+              }
+            },
+            "wall_s": {
+              "abs_p95": 0.003456204431131482,
+              "count": 222,
+              "mae": 0.0033091026450599637,
+              "max_abs": 0.0038014166057109833,
+              "mean": 0.0033091026450599637,
+              "rmse": 0.003311150919836293
+            }
+          },
+          "teacher": {
+            "CL_tracking_error": {
+              "abs_p95": 0.025340883550023532,
+              "count": 222,
+              "mae": 0.005133439402455344,
+              "max_abs": 0.07868460793208727,
+              "mean": 0.0035090040105387123,
+              "rmse": 0.01106676603319222
+            },
+            "accepted": 222,
+            "alpha_error_deg": {
+              "count": 0
+            },
+            "boundary_jump_deg": {
+              "abs_p95": 0.9787803982377515,
+              "count": 222,
+              "mae": 0.24011693343859927,
+              "max_abs": 2.1832719048874063,
+              "mean": 0.24011693343859927,
+              "rmse": 0.44902235449442396
+            },
+            "independent_dense_failures": 0,
+            "intra_step_ptp_deg": {
+              "abs_p95": 0.8479109759734276,
+              "count": 222,
+              "mae": 0.19543558361150457,
+              "max_abs": 1.873453425719541,
+              "mean": 0.19543558361150457,
+              "rmse": 0.36812709835782753
+            },
+            "local_range_error_m": {
+              "count": 0
+            },
+            "planned_mach_error": {
+              "count": 0
+            },
+            "prediction_or_correction_failures": 0,
+            "refusals": {},
+            "samples": 222,
+            "state_end_error": {
+              "V_mps": {
+                "count": 0
+              },
+              "gamma_rad": {
+                "count": 0
+              },
+              "h_m": {
+                "count": 0
+              },
+              "s_m": {
+                "count": 0
+              }
+            },
+            "wall_s": {
+              "abs_p95": 10.5642734631896,
+              "count": 222,
+              "mae": 6.965093373971245,
+              "max_abs": 16.342659999616444,
+              "mean": 6.965093373971245,
+              "rmse": 7.358555833706326
+            }
+          }
+        },
+        "teacher_failure_count": 3
+      },
+      "validation": {
+        "actual_samples": 210,
+        "expected_samples": 225,
+        "methods": {
+          "corrected_network": {
+            "CL_tracking_error": {
+              "abs_p95": 0.015344569134019643,
+              "count": 205,
+              "mae": 0.004448950875530467,
+              "max_abs": 0.05077525436987744,
+              "mean": 0.00262391767888027,
+              "rmse": 0.008475730388739031
+            },
+            "accepted": 205,
+            "alpha_error_deg": {
+              "abs_p95": 0.4291430446194761,
+              "count": 1230,
+              "mae": 0.08638357159397687,
+              "max_abs": 1.286442928876709,
+              "mean": -0.0011198369103071189,
+              "rmse": 0.1934459205682525
+            },
+            "boundary_jump_deg": {
+              "abs_p95": 0.9127011056036227,
+              "count": 205,
+              "mae": 0.1626075475141402,
+              "max_abs": 2.0403525255006594,
+              "mean": 0.1626075475141402,
+              "rmse": 0.3548061851754822
+            },
+            "independent_dense_failures": 0,
+            "intra_step_ptp_deg": {
+              "abs_p95": 0.8157013155399753,
+              "count": 205,
+              "mae": 0.15543051332658286,
+              "max_abs": 2.2736736351295033,
+              "mean": 0.15543051332658286,
+              "rmse": 0.3452344297411959
+            },
+            "local_range_error_m": {
+              "abs_p95": 0.6965770084760123,
+              "count": 205,
+              "mae": 0.12085901884713122,
+              "max_abs": 3.671820629388094,
+              "mean": 0.010851425690945202,
+              "rmse": 0.3597174843199814
+            },
+            "planned_mach_error": {
+              "abs_p95": 0.0014649494652445578,
+              "count": 205,
+              "mae": 0.00035676133760630634,
+              "max_abs": 0.00585910629423303,
+              "mean": -4.370712855226708e-05,
+              "rmse": 0.0008410280194080283
+            },
+            "prediction_or_correction_failures": 5,
+            "refusals": {
+              "PREDICTED_MACH_DOMAIN_EXIT": 5
+            },
+            "samples": 210,
+            "state_end_error": {
+              "V_mps": {
+                "abs_p95": 0.5583043908904969,
+                "count": 205,
+                "mae": 0.10648832697024108,
+                "max_abs": 3.74107421917779,
+                "mean": 0.01660461446260187,
+                "rmse": 0.34223571725609647
+              },
+              "gamma_rad": {
+                "abs_p95": 0.0015306872528110635,
+                "count": 205,
+                "mae": 0.0003128016038654365,
+                "max_abs": 0.006086456452757669,
+                "mean": -1.791944360252415e-05,
+                "rmse": 0.0007437921704046553
+              },
+              "h_m": {
+                "abs_p95": 4.848322426112277,
+                "count": 205,
+                "mae": 1.0761898262399816,
+                "max_abs": 21.57999837554962,
+                "mean": -0.025688312831778425,
+                "rmse": 2.6319328342853527
+              },
+              "s_m": {
+                "abs_p95": 0.6965770084760123,
+                "count": 205,
+                "mae": 0.12085901884713122,
+                "max_abs": 3.671820629388094,
+                "mean": 0.010851425690945202,
+                "rmse": 0.3597174843199814
+              }
+            },
+            "wall_s": {
+              "abs_p95": 0.010082041099667548,
+              "count": 205,
+              "mae": 0.009965386582402194,
+              "max_abs": 0.04466228187084198,
+              "mean": 0.009965386582402194,
+              "rmse": 0.010533236257148434
+            }
+          },
+          "raw_network": {
+            "CL_tracking_error": {
+              "abs_p95": 0.015344569134019643,
+              "count": 205,
+              "mae": 0.004444049257407513,
+              "max_abs": 0.05077525436987744,
+              "mean": 0.0026190160607573168,
+              "rmse": 0.008472140608196935
+            },
+            "accepted": 202,
+            "alpha_error_deg": {
+              "abs_p95": 0.4405259447027983,
+              "count": 1230,
+              "mae": 0.08691646301438823,
+              "max_abs": 1.286442928876709,
+              "mean": -0.0015726150478238838,
+              "rmse": 0.19495129664052457
+            },
+            "boundary_jump_deg": {
+              "abs_p95": 0.9127011056036227,
+              "count": 205,
+              "mae": 0.16163036672317913,
+              "max_abs": 2.0403525255006594,
+              "mean": 0.16163036672317913,
+              "rmse": 0.3540584877843771
+            },
+            "independent_dense_failures": 3,
+            "intra_step_ptp_deg": {
+              "abs_p95": 0.8157013155399753,
+              "count": 205,
+              "mae": 0.1561959403763681,
+              "max_abs": 2.318297615666548,
+              "mean": 0.1561959403763681,
+              "rmse": 0.34704248510557395
+            },
+            "local_range_error_m": {
+              "abs_p95": 0.6965770084760123,
+              "count": 205,
+              "mae": 0.1222195440358319,
+              "max_abs": 3.671820629388094,
+              "mean": 0.01163557126298057,
+              "rmse": 0.3631223518294476
+            },
+            "planned_mach_error": {
+              "abs_p95": 0.0014649494652445578,
+              "count": 205,
+              "mae": 0.00035676133760630634,
+              "max_abs": 0.00585910629423303,
+              "mean": -4.370712855226708e-05,
+              "rmse": 0.0008410280194080283
+            },
+            "prediction_or_correction_failures": 5,
+            "refusals": {
+              "PREDICTED_MACH_DOMAIN_EXIT": 5
+            },
+            "samples": 210,
+            "state_end_error": {
+              "V_mps": {
+                "abs_p95": 0.5583043908904969,
+                "count": 205,
+                "mae": 0.10699386323330612,
+                "max_abs": 3.74107421917779,
+                "mean": 0.01712119568998632,
+                "rmse": 0.34362184546253105
+              },
+              "gamma_rad": {
+                "abs_p95": 0.0015306872528110635,
+                "count": 205,
+                "mae": 0.00031504239405824293,
+                "max_abs": 0.006086456452757669,
+                "mean": -2.0191720003230258e-05,
+                "rmse": 0.0007525887670353248
+              },
+              "h_m": {
+                "abs_p95": 4.848322426112277,
+                "count": 205,
+                "mae": 1.088415219028205,
+                "max_abs": 21.57999837554962,
+                "mean": -0.035475145074256365,
+                "rmse": 2.672385115199067
+              },
+              "s_m": {
+                "abs_p95": 0.6965770084760123,
+                "count": 205,
+                "mae": 0.1222195440358319,
+                "max_abs": 3.671820629388094,
+                "mean": 0.01163557126298057,
+                "rmse": 0.3631223518294476
+              }
+            },
+            "wall_s": {
+              "abs_p95": 0.0036344068124890324,
+              "count": 205,
+              "mae": 0.0034273446514839078,
+              "max_abs": 0.003846369683742523,
+              "mean": 0.0034273446514839078,
+              "rmse": 0.0034304948448035913
+            }
+          },
+          "teacher": {
+            "CL_tracking_error": {
+              "abs_p95": 0.019265697750777525,
+              "count": 210,
+              "mae": 0.00501164156626909,
+              "max_abs": 0.07246987220790699,
+              "mean": 0.0031859240679851073,
+              "rmse": 0.01002077920260812
+            },
+            "accepted": 210,
+            "alpha_error_deg": {
+              "count": 0
+            },
+            "boundary_jump_deg": {
+              "abs_p95": 0.9504627831361737,
+              "count": 210,
+              "mae": 0.16982343396386004,
+              "max_abs": 1.5517245902858454,
+              "mean": 0.16982343396386004,
+              "rmse": 0.33781860472296305
+            },
+            "independent_dense_failures": 0,
+            "intra_step_ptp_deg": {
+              "abs_p95": 0.7497366860865932,
+              "count": 210,
+              "mae": 0.14144668340716782,
+              "max_abs": 1.445838341900233,
+              "mean": 0.14144668340716782,
+              "rmse": 0.2905300667681068
+            },
+            "local_range_error_m": {
+              "count": 0
+            },
+            "planned_mach_error": {
+              "count": 0
+            },
+            "prediction_or_correction_failures": 0,
+            "refusals": {},
+            "samples": 210,
+            "state_end_error": {
+              "V_mps": {
+                "count": 0
+              },
+              "gamma_rad": {
+                "count": 0
+              },
+              "h_m": {
+                "count": 0
+              },
+              "s_m": {
+                "count": 0
+              }
+            },
+            "wall_s": {
+              "abs_p95": 11.207570558646688,
+              "count": 210,
+              "mae": 6.8158300923449655,
+              "max_abs": 17.499038235284388,
+              "mean": 6.8158300923449655,
+              "rmse": 7.278142704837839
+            }
+          }
+        },
+        "teacher_failure_count": 15
+      }
+    },
+    "status": "COMPLETE",
+    "timing_note": "Teacher wall times include parallel label-generation contention; the speedup metric is not an isolated same-load benchmark.",
+    "wall_s": 44.59554483927786
+  },
+  "smoke": {
+    "status": "COMPLETE",
+    "mission_s": 300.0,
+    "modes": {
+      "fixed": {
+        "experiment_identity_sha256": "a11fef5f1fec8f39fe7b90eb509094e9362a7ec6eff4b3f1159d700496e28494",
+        "receipt_sha256": "bf74c61b68c5980f49a7fd9b033a773adf77f5ba7c8a1c9ef9e04ef93231f3af",
+        "completed": true,
+        "physical_violation_records": 0
+      },
+      "morph": {
+        "experiment_identity_sha256": "6b829df72bc3afd55d89c8f9b2d01e85ae7154d664f63504d80655c334d3c5e4",
+        "receipt_sha256": "381137998ea8673ac7dce393ebb572091a49a14572d64567bb1647034e0f6d81",
+        "completed": true,
+        "physical_violation_records": 0
+      }
+    }
+  },
+  "exit_code": "0",
+  "exit_code_source": "job_exit_receipt",
+  "slurm_error_tail": [],
+  "pipeline_log_tail": [
+    "2026-12-05T11:08:37.812078+00:00 START train_fixed_s101 /publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_fixed_s101/e713a53446bc4f2e9647a1a7136bf812.log\n",
+    "2026-12-05T11:30:06.603876+00:00 COMPLETE train_morph_s97 wall_s=1745.71\n",
+    "2026-12-05T11:30:06.606429+00:00 START train_morph_s101 /publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/train_morph_s101/fcb2ceb821c04cb6ae013197e4fee35d.log\n",
+    "2026-12-05T12:16:55.070378+00:00 COMPLETE train_morph_s101 wall_s=2808.46\n",
+    "2026-12-05T12:21:03.616257+00:00 COMPLETE train_fixed_s101 wall_s=4345.80\n",
+    "2026-12-05T12:21:03.619358+00:00 START freeze /publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/freeze/18132ef17c3d442c9dfb5d67bc78afe5.log\n",
+    "2026-12-05T12:21:04.671659+00:00 COMPLETE freeze wall_s=1.05\n",
+    "2026-12-05T12:21:04.673728+00:00 START evaluation /publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/evaluation/474fa84b949545f098879db60c3206b5.log\n",
+    "2026-12-05T12:56:25.373450+00:00 COMPLETE evaluation wall_s=2120.70\n",
+    "2026-12-05T12:56:25.376162+00:00 START report /publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/stages/report/fee0aaf6f01e41599015819a46655b3d.log\n",
+    "2026-12-05T12:56:28.975077+00:00 COMPLETE report wall_s=3.60\n",
+    "2026-12-05T12:56:28.978750+00:00 COMPLETE\n"
+  ],
+  "resources": {
+    "affinity": [
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      68,
+      69
+    ],
+    "affinity_count": 48,
+    "cgroup": {
+      "/proc/self/cgroup": "11:cpuset:/slurm/uid_7024509/job_39315331/step_0\n10:devices:/slurm/uid_7024509/job_39315331/step_0/task_0\n9:memory:/slurm/uid_7024509/job_39315331/step_0/task_0\n8:blkio:/system.slice/slurmd.service\n7:cpuacct,cpu:/slurm/uid_7024509/job_39315331/step_0/task_0\n6:net_prio,net_cls:/\n5:pids:/system.slice/slurmd.service\n4:hugetlb:/\n3:freezer:/slurm/uid_7024509/job_39315331/step_0\n2:perf_event:/\n1:name=systemd:/system.slice/slurmd.service",
+      "/sys/fs/cgroup/cpu.max": null,
+      "/sys/fs/cgroup/cpu/cpu.cfs_period_us": "100000",
+      "/sys/fs/cgroup/cpu/cpu.cfs_quota_us": "-1",
+      "/sys/fs/cgroup/cpuset.cpus.effective": null,
+      "/sys/fs/cgroup/memory.max": null,
+      "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712"
+    },
+    "effective_v1_cpu_quota": null,
+    "effective_v2_cpu_quota": null,
+    "hostname": "m3ca2305.para.bscc",
+    "logical_cpu_count": 96,
+    "meminfo": "MemTotal:       394534556 kB\nMemFree:        362369196 kB\nMemAvailable:   358996668 kB\nBuffers:               0 kB\nCached:         13662800 kB\nSwapCached:            0 kB\nActive:          6239056 kB\nInactive:       13533464 kB\nActive(anon):    6237972 kB\nInactive(anon): 13496416 kB\nActive(file):       1084 kB\nInactive(file):    37048 kB\nUnevictable:     4194304 kB\nMlocked:         4194304 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nDirty:                16 kB\nWriteback:             0 kB\nAnonPages:      10307652 kB\nMapped:           491760 kB\nShmem:          13625140 kB\nSlab:            1672980 kB\nSReclaimable:     289312 kB\nSUnreclaim:      1383668 kB\nKernelStack:       48896 kB\nPageTables:        52648 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:    197267276 kB\nCommitted_AS:   25471948 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:     2810656 kB\nVmallocChunk:   34054398364 kB\nPercpu:           241536 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:   9306112 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nDirectMap4k:      676576 kB\nDirectMap2M:    47233024 kB\nDirectMap1G:    355467264 kB",
+    "process_cgroup_limits": [],
+    "process_cgroup_v1_limits": [
+      {
+        "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509/job_39315331/step_0/task_0",
+        "period_us": "100000",
+        "quota_us": "-1"
+      },
+      {
+        "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509/job_39315331/step_0",
+        "period_us": "100000",
+        "quota_us": "-1"
+      },
+      {
+        "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509/job_39315331",
+        "period_us": "100000",
+        "quota_us": "-1"
+      },
+      {
+        "path": "/sys/fs/cgroup/cpu,cpuacct/slurm/uid_7024509",
+        "period_us": "100000",
+        "quota_us": "-1"
+      },
+      {
+        "path": "/sys/fs/cgroup/cpu,cpuacct/slurm",
+        "period_us": "100000",
+        "quota_us": "-1"
+      },
+      {
+        "path": "/sys/fs/cgroup/cpu,cpuacct",
+        "period_us": "100000",
+        "quota_us": "-1"
+      }
+    ],
+    "python": "3.11.18",
+    "slurm": {
+      "SLURM_CPUS_PER_TASK": "48",
+      "SLURM_JOB_CPUS_PER_NODE": "48",
+      "SLURM_JOB_ID": "39315331",
+      "SLURM_JOB_NODELIST": "m3ca2305"
+    },
+    "threads": {
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1"
+    }
+  },
+  "frozen": true,
+  "evaluation_receipts": 656,
+  "quota_snapshot": "                         Block Limits                                    |     File Limits\nFilesystem type             KB      quota      limit   in_doubt    grace |    files   quota    limit in_doubt    grace  Remarks\npublicfs05 USR       266596576  471859200  524288000     308480     none |  2313454 2300000  2400000       89   7 days publicfs05.para.bscc\n"
+}

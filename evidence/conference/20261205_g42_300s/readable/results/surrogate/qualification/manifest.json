@@ -1,0 +1,50 @@
+{
+  "config": {
+    "fast_safety": {
+      "CL_scale": 0.1,
+      "alpha_scale_rad": 0.05,
+      "boundary_smoothing": true,
+      "constraint_aware_post_enabled": true,
+      "dense_refinement": true,
+      "ftol": 1e-10,
+      "internal_margin": 0.0,
+      "max_iterations": 60,
+      "post_correction_max_wall_s": 2.0,
+      "post_correction_method": "six_alpha_slsqp",
+      "weights": {
+        "CL": 0.05,
+        "network": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "smooth": 0.01
+      }
+    },
+    "objective": "aligned"
+  },
+  "control_contract": "rl298-consistent/2:ac8fa9f64586d329",
+  "gate_status": "PASSED",
+  "gates": {
+    "alpha_abs_p95_deg_max": 1.5,
+    "alpha_rmse_deg_max": 0.5,
+    "full_fast_mission_required_for_scale_up": true,
+    "min_speedup": 5.0,
+    "min_test_samples": 24,
+    "min_train_samples": 48,
+    "min_validation_samples": 12,
+    "planned_mach_mae_max": 0.01,
+    "test_dense_violation_rate_max": 0.0,
+    "validation_dense_violation_rate_max": 0.0
+  },
+  "labels_sha256": "b2c018c22854328774d7fa8d0dedaf004f59c43d6d7c5b9fae0686d65c63c585",
+  "schema": "conference-2091-qualification/1",
+  "source_sha256": {
+    "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.json": "439b499d2ecab1c847c665f5a444fd5e851c36a48e99b5057069dc1533c7f76a",
+    "/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203/incoming/conference_300s_g42_20261205/source/runs/conference_300s_g42_20261205/surrogate/controller.npz": "0c92eeedb07efba1e9cd914189d4a68db5b9db5998ffd75d0bf50827217603f7"
+  },
+  "status": "COMPLETE"
+}
