@@ -1,0 +1,49 @@
+{
+  "scenario": {
+    "scenario_id": "dev_05",
+    "offset_h_m": -1000,
+    "offset_V_mps": 0,
+    "split": "development"
+  },
+  "method": "fixed_G42_offline_OCP_NDI",
+  "geometry": "ladder_00000",
+  "T_s": 40.0,
+  "zeta": 0.7,
+  "completed": false,
+  "outcome": "CONSTRAINT_VIOLATION",
+  "t_end_s": 72.0,
+  "range_km": 172.93399786535014,
+  "G": -0.1779441675561041,
+  "end_state": [
+    27210.12820179749,
+    2404.5051302317293,
+    -0.0243952789127017,
+    172933.99786535013
+  ],
+  "geometry_changes": 0,
+  "RL_calls": 0,
+  "TVLQR_calls": 0,
+  "online_OCP_calls": 0,
+  "lookahead_calls": 0,
+  "corrector_calls": 0,
+  "certifier_calls": 0,
+  "emergency_takeovers": 0,
+  "failure": {
+    "segment_start_s": 69.0,
+    "segment_end_s": 72.0,
+    "violations": [
+      "dynamic_pressure"
+    ],
+    "dense_min_margin": -0.006080372532796252,
+    "actual_min_margin": -0.006080372396413791,
+    "recorded_after_execution": true,
+    "control_modified_by_scoring": false
+  },
+  "min_margin": -0.006080372532796252,
+  "unreachable_acceleration_slots": 0,
+  "slew_limited_slots": 0,
+  "predicted_domain_exit_slots": 0,
+  "feedback_wall_s": 0.09424030009540729,
+  "wall_s": 0.27322850000928156,
+  "trajectory_sha256": "63f04d266a9165e4b91963cb5235f3cede46f7255defc2924a93a91fea917050"
+}

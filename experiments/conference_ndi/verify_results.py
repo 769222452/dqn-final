@@ -4,6 +4,8 @@ for k in ('OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NU
 from collections import Counter
 from pathlib import Path
 import sys
+import hashlib
+import subprocess
 import numpy as np
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 from experiments.conference_ndi.run import load,choose
@@ -16,9 +18,19 @@ def main():
     for field,path in [('tracker_sha256',out/'frozen_tracker.npz'),('development_sha256',out/'DEVELOPMENT.json'),
       ('identity_sha256',out/'identity.json'),('protocol_sha256',Path(__file__).with_name('PROTOCOL.json'))]:
         assert frozen[field]==C.sha(path),field
-    for rel,digest in load(out/'identity.json')['files'].items():assert C.sha(ROOT/rel)==digest,rel
+    identity=load(out/'identity.json');postprocessing_changes={}
+    for rel,digest in identity['files'].items():
+        current=C.sha(ROOT/rel)
+        if current!=digest and (ROOT/rel).resolve()==Path(__file__).resolve():
+            # Preserve the execution identity. Only this post-run verifier was
+            # corrected (receipt filename); validate its exact recorded version.
+            original=subprocess.check_output(['git','show',identity['git_head']+':'+Path(rel).as_posix()],cwd=ROOT)
+            assert hashlib.sha256(original).hexdigest()==digest
+            postprocessing_changes[rel]={'run_version_sha256':digest,'verification_version_sha256':current,
+                                         'reason':'correct EVALUATION_STARTED to EVALUATE_STARTED; no flight code or data changes'}
+        else:assert current==digest,rel
     assert C.sha(out/'plan/reference.npz')==p['reference']['sha256']
-    assert load(out/'EVALUATION_STARTED.json')['time_unix']>frozen['freeze_time_unix']
+    assert load(out/'EVALUATE_STARTED.json')['time_unix']>frozen['freeze_time_unix']
     chosen=choose(load(out/'DEVELOPMENT.json'))
     assert (chosen['T_s'],chosen['zeta'])==(frozen['T_s'],frozen['zeta'])
     world=C.make_world(p);mission,db,plant,geometry,_,_=world
@@ -63,7 +75,8 @@ def main():
     result={'status':'VERIFIED','cases_checked':checked,'maximum_actual_replay_error':max_replay_error,
       'maximum_control_replay_error':max_control_error,'nominal_reference_recovered':True,
       'test_violation_counts':dict(failures),'frozen_before_test':True,'source_assets_unchanged':True,
-      'aero_mach_domain':[float(db.M[0]),float(db.M[-1])],'frozen_sha256':fh}
+      'aero_mach_domain':[float(db.M[0]),float(db.M[-1])],'frozen_sha256':fh,
+      'postprocessing_only_changes':postprocessing_changes}
     C.write(out/'NUMERICAL_VERIFICATION.json',result);print(result)
 
 if __name__=='__main__':main()
