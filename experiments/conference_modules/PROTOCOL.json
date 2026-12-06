@@ -1,0 +1,33 @@
+{
+  "schema": "conference-three-module-studies/1",
+  "frozen_full_method_commit": "389bce66802d498a0ab8c3f707d81ed4801c94af",
+  "base_commit": "ff6da83cd2d20c62ebd45e22108729cc7b8d485e",
+  "mission_s": 300,
+  "start_geometry": "ladder_00000",
+  "candidate_count": 2089,
+  "seeds": [17,23,41,59,83,97,101],
+  "study1": {
+    "scope": "paired nominal flights for all seven already frozen RL policies",
+    "only_changed_runtime_key": "physical.primary_controller",
+    "control": "surrogate",
+    "ablation": "physics_baseline",
+    "interpretation": "Dependence of frozen RL on regular dual-stage trajectory planning; no retraining. Safety correction, lookahead, certification and emergency OCP remain enabled and are explicitly counted.",
+    "new_flights": 14
+  },
+  "study2": {
+    "scope": "existing 40 unseen initial h/V offsets, all seven frozen RL seeds",
+    "comparison": "full method versus fixed G42 + no-planning flight-path-angle feedback",
+    "interpretation": "Whole-method generalization; not isolated RL effect. Supplement matched morph_constant versus morph_RL to assess RL contribution. No new independent test-set claim."
+  },
+  "study3": {
+    "scope": "existing paired fixed/morph trained policies, same seven seeds and 40 initial states",
+    "comparison": "morph_RL versus fixed_RL, plus morph_constant versus fixed_constant",
+    "interpretation": "Morphing contribution with separately trained policies under matched training budgets; fixed geometry is G42."
+  },
+  "statistics": {
+    "missing_or_failed_range": "Do not treat a partial-flight distance as a 300 s distance; report all outcomes and original rewards.",
+    "ci": "Descriptive paired bootstrap across scenarios after averaging all seven seeds, 10000 resamples, RNG seed 0; nominal study reports all seeds without scenario CI.",
+    "failure_retention": true,
+    "tuning_on_test": false
+  }
+}

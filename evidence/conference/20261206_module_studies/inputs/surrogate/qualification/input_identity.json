@@ -1,0 +1,43 @@
+{
+  "labels_sha256": "b2c018c22854328774d7fa8d0dedaf004f59c43d6d7c5b9fae0686d65c63c585",
+  "model_metadata_sha256": "439b499d2ecab1c847c665f5a444fd5e851c36a48e99b5057069dc1533c7f76a",
+  "model_sha256": "0c92eeedb07efba1e9cd914189d4a68db5b9db5998ffd75d0bf50827217603f7",
+  "safety": {
+    "CL_scale": 0.1,
+    "alpha_scale_rad": 0.05,
+    "boundary_smoothing": true,
+    "constraint_aware_post_enabled": true,
+    "dense_refinement": true,
+    "ftol": 1e-10,
+    "internal_margin": 0.0,
+    "lookahead_candidate_policy": [
+      "equal_lift",
+      "load_recovery",
+      "rolling_corrector"
+    ],
+    "lookahead_enabled": true,
+    "lookahead_horizon_s": 30.0,
+    "lookahead_max_wall_s": 30.0,
+    "lookahead_offset_order": "minimal_first",
+    "lookahead_policy_search_enabled": true,
+    "lookahead_qualification_report": "data/lookahead/AB_metrics.json",
+    "lookahead_save_witness": true,
+    "lookahead_search_order": "risk_first",
+    "max_iterations": 60,
+    "post_correction_max_wall_s": 2.0,
+    "post_correction_method": "six_alpha_slsqp",
+    "recovery_search_max_evaluations": 12,
+    "weights": {
+      "CL": 0.05,
+      "network": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "smooth": 0.01
+    }
+  }
+}
