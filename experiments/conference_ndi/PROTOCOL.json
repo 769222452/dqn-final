@@ -1,0 +1,44 @@
+{
+  "schema": "g42-ndi-baseline/1",
+  "historical_source": "389bce66802d498a0ab8c3f707d81ed4801c94af",
+  "previous_baseline_source": "d3847cef512c327eb2e01bec44262638e21f1793",
+  "mission": "configs/mission_300s.yaml",
+  "snapshot": "data/geometry_f8d2000b",
+  "geometry": "ladder_00000",
+  "horizon_s": 300.0,
+  "control_slot_s": 0.5,
+  "measurement_period_s": 3.0,
+  "actual_rk4_dt_s": 0.5,
+  "passive_scoring_dt_s": 0.1,
+  "reference": {
+    "directory": "evidence/conference/20261206_g42_classical/results/plan",
+    "sha256": "fb6d79ffdc252b9b9839553a06c023f9a7cc2fc8321223d50f760fc0f0c1ca3a",
+    "reuse": "same nominal fixed-G42 constrained maximum-range offline OCP; no new optimization"
+  },
+  "tracking": {
+    "type": "altitude/vertical-speed nonlinear dynamic inversion",
+    "acceleration_command": "hdd_ref - 2*zeta/T*(hdot-hdot_ref) - (h-h_ref)/T^2",
+    "inverse": "all real roots of the exact G42 PCHIP altitude-acceleration curve; nearest reference alpha, then smaller alpha",
+    "unreachable_command": "minimize acceleration residual over alpha endpoints, nodes and stationary points; then apply common actuator slew limit",
+    "predicted_domain_exit": "hold the previous alpha for the remaining portion of the current 3 s command block; actual domain exit is scored as failure",
+    "T_candidates_s": [10.0,20.0,40.0,80.0],
+    "zeta_candidates": [0.7,1.0,1.3],
+    "development_offsets_h_V": [[0,0],[-1000,-50],[-1000,50],[1000,-50],[1000,50],[-1000,0],[1000,0],[0,-50],[0,50]],
+    "selection": "maximum completed development cases, then mean original mission reward; exact tie keeps first protocol-ordered candidate",
+    "test_tuning": false
+  },
+  "evaluation": {
+    "scenarios": "experiments/conference_300s_g42/scenarios.json",
+    "nominal_separate": true,
+    "test_states": 40,
+    "comparison_seeds": [17,23,41,59,83,97,101],
+    "bootstrap_unit": "scenario, after averaging seven RL seeds per scenario",
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 0,
+    "failures": "all retained; stop after first failed executed segment; truncated range is not 300 s range"
+  },
+  "prohibited_online_modules": ["TVLQR", "RL", "online_OCP", "OCP_surrogate", "geometry_selection", "lookahead_30s", "PostCorrector", "Certifier", "emergency_takeover"],
+  "interpretation": "whole-system comparison, not isolated RL effect; retrospective supplementary comparison on previously reported test states; no target performance gap",
+  "design_reference": "https://eurognc.ceas.org/archive/EuroGNC2022/pdf/CEAS-GNC-2022-035.pdf",
+  "reference_scope": "NDI methodology only; this implementation is derived for the existing point-mass plant, not a reproduction of the paper's attitude controller"
+}
