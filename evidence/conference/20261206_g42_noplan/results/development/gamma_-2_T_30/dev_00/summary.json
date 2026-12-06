@@ -1,0 +1,51 @@
+{
+  "scenario": {
+    "scenario_id": "dev_00",
+    "offset_h_m": 0,
+    "offset_V_mps": 0,
+    "split": "development"
+  },
+  "method": "fixed_G42_no_planning_gamma_feedback",
+  "geometry": "ladder_00000",
+  "gamma_set_deg": -2.0,
+  "T_s": 30.0,
+  "completed": false,
+  "outcome": "CONSTRAINT_VIOLATION",
+  "t_end_s": 192.0,
+  "range_km": 443.1045429043806,
+  "G": -0.06537310712317476,
+  "end_state": [
+    26351.805873904366,
+    2266.4374087444803,
+    -0.032908732670906896,
+    443104.5429043806
+  ],
+  "min_margin": -0.02313729184687574,
+  "failure": {
+    "segment_start_s": 189.0,
+    "segment_end_s": 192.0,
+    "violations": [
+      "dynamic_pressure"
+    ],
+    "dense_min_margin": -0.02313729184687574,
+    "actual_min_margin": -0.023137291811409222,
+    "scoring_after_execution": true,
+    "controls_changed_by_scoring": false
+  },
+  "geometry_changes": 0,
+  "offline_planning_calls": 0,
+  "reference_trajectory_reads": 0,
+  "online_OCP_calls": 0,
+  "RL_calls": 0,
+  "TVLQR_calls": 0,
+  "future_prediction_calls": 0,
+  "lookahead_calls": 0,
+  "certifier_calls": 0,
+  "corrector_calls": 0,
+  "emergency_takeovers": 0,
+  "unreachable_lift_slots": 42,
+  "slew_limited_slots": 3,
+  "feedback_wall_s": 0.03315519983880222,
+  "wall_s": 0.32406149999587797,
+  "trajectory_sha256": "c480e17f6fdc8f2ac18c0102ee02a01541f6839bc4fde4ba20ea45181a5fc78e"
+}

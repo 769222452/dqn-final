@@ -1,0 +1,101 @@
+{
+  "test_completed": 29,
+  "test_total": 40,
+  "outcomes": {
+    "SUCCESS": 29,
+    "CONSTRAINT_VIOLATION": 11
+  },
+  "selected_gamma_deg": -1.0,
+  "selected_T_s": 60.0,
+  "nominal": {
+    "scenario_id": "nominal",
+    "split": "nominal",
+    "offset_h_m": 0.0,
+    "offset_V_mps": 0.0,
+    "baseline_completed": true,
+    "baseline_outcome": "SUCCESS",
+    "baseline_t_end_s": 300.0,
+    "baseline_range_at_stop_km": 671.8348137871208,
+    "baseline_300s_range_km": 671.8348137871208,
+    "baseline_G": 0.37993117241130026,
+    "baseline_min_margin": 0.2341567618137682,
+    "full_mean_km": 705.1644156237301,
+    "full_min_km": 704.9829382357359,
+    "full_max_km": 705.1964685684321,
+    "full_minus_baseline_km": 33.3296018366093,
+    "full_minus_baseline_G": 0.013887334098587278,
+    "full_s17_km": 705.1964685684321,
+    "full_s23_km": 705.1856282882144,
+    "full_s41_km": 705.1964685684321,
+    "full_s59_km": 705.1964685684321,
+    "full_s83_km": 705.1964685684321,
+    "full_s97_km": 704.9829382357359,
+    "full_s101_km": 705.1964685684321
+  },
+  "methods": [
+    {
+      "method": "无规划航迹角反馈",
+      "nominal_completed": true,
+      "nominal_300s_range_km": 671.8348137871208,
+      "test_completed": 29
+    },
+    {
+      "method": "离线规划＋NDI",
+      "nominal_completed": true,
+      "nominal_300s_range_km": 702.1659561844566,
+      "test_completed": 24
+    },
+    {
+      "method": "离线规划＋TVLQR",
+      "nominal_completed": true,
+      "nominal_300s_range_km": 702.1659561844566,
+      "test_completed": 16
+    },
+    {
+      "method": "完整方法（7种子）",
+      "nominal_completed": true,
+      "nominal_300s_range_km": 705.1644156237301,
+      "test_completed": 40
+    }
+  ],
+  "selected_T_at_search_upper_bound": true,
+  "baseline_mean_300s_range_all40_km": null,
+  "full_mean_all40_km": 702.5873358054139,
+  "full_minus_baseline_common_completed": {
+    "n_scenarios": 29,
+    "mean_km": 31.176066752677304,
+    "CI95_km": [
+      30.2954046103999,
+      32.056803093966145
+    ],
+    "positive": 29,
+    "negative": 0,
+    "ties": 0,
+    "min_km": 27.488698399745772,
+    "max_km": 36.30326706734252
+  },
+  "full_minus_baseline_reward_all40": {
+    "n_scenarios": 40,
+    "positive": 40,
+    "negative": 0,
+    "ties": 0,
+    "mean": 0.1127028523295264,
+    "CI95": [
+      0.06678576636284993,
+      0.16602881112708168
+    ],
+    "min": 0.011453624333227552,
+    "max": 0.401570691540022
+  },
+  "original_cases_sha256": "815dae22f3f2269b4d8603510ab04ebc102807ba1f17df64825b4210cc81466a",
+  "evaluation_sha256": "dbd273314b15afc98ebb16913a9b56c2243aa7a4826907ee380b7bde827eada8",
+  "all_seeds": [
+    17,
+    23,
+    41,
+    59,
+    83,
+    97,
+    101
+  ]
+}
