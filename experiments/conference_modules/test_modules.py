@@ -45,3 +45,21 @@ def test_feedback_failures_not_dropped():
 def test_comparison_input_manifest():
     for rel,digest in R.load(R.INPUTS/'MANIFEST.json').items():
         assert R.sha256(R.INPUTS/rel)==digest
+
+@pytest.mark.parametrize('completed,t_end,expected',[(False,72,None),(True,299,None),(True,300,700)])
+def test_partial_distance_never_becomes_300s_distance(completed,t_end,expected):
+    from experiments.conference_modules.report import safe_distance
+    assert safe_distance({'completed':completed,'t_end_s':t_end,'range_km':700})==expected
+
+def test_duplicate_cases_rejected():
+    from experiments.conference_modules.report import index_unique
+    row={'method_id':'full','scenario_id':'new_00'}
+    with pytest.raises(ValueError,match='Duplicate'): index_unique([row,row])
+
+def test_paired_all_seeds_and_all_scenarios():
+    from experiments.conference_modules.report import read_existing
+    rows,states,raw=read_existing()
+    assert len(rows)==287 and len(states)==41 and len(raw)==656
+    assert len([r for r in rows if r['split']=='test'])==280
+    assert len([r for r in rows if r['split']=='test' and r['feedback_300s_km'] is None])==77
+    assert all(abs(r['morphing_gain_km']-(r['full_300s_km']-r['fixed_RL_300s_km']))<1e-10 for r in rows)
