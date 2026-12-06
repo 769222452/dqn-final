@@ -63,6 +63,7 @@ A组若后续实施，应先冻结非优化控制律和安全接管规则，并�
 
 ## 文件导航与完整性
 
+- [跨初态逐点航程对比图](cross_initial_figures/cross_initial_range_comparison.png)与[初态位置—RL增益图](cross_initial_figures/cross_initial_RL_gain_map.png)：2026-12-06基于原始40初态、全部7种子新增，含PDF、CSV和复现代码，口径见[说明](cross_initial_figures/README_ZH.md)。完整方法相对固定G42＋轨迹优化的跨初态平均差为4.742 km；不代表相对无轨迹优化基础组的差异。
 - `readable/results/report/REPORT_ZH.md`：冻结代码生成的原始报告，未修改。
 - `readable/results/report/`：逐案例、逐种子、配对差值CSV及PDF/PNG图表。
 - `readable/results/frozen/`：14个可重新加载的完整策略。
