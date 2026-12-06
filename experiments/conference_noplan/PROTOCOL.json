@@ -1,0 +1,36 @@
+{
+  "schema": "g42-no-planning/1",
+  "parent_commit": "70f6e039a9af3c68656e87251cbf11f4a6f8c427",
+  "mission": "configs/mission_300s.yaml",
+  "snapshot": "data/geometry_f8d2000b",
+  "geometry": "ladder_00000",
+  "horizon_s": 300.0,
+  "measurement_period_s": 3.0,
+  "actuator_slot_s": 0.5,
+  "actual_rk4_dt_s": 0.5,
+  "passive_scoring_dt_s": 0.1,
+  "control": {
+    "type": "instantaneous flight-path-angle feedback with physical lift inversion",
+    "command": "gamma_dot_cmd = (gamma_set - gamma) / T",
+    "lift": "CL_cmd = m*V/(q*S) * (gamma_dot_cmd + (g/V - V/(R+h))*cos(gamma))",
+    "gamma_candidates_deg": [-2.0,-1.0,-0.5,0.0],
+    "T_candidates_s": [10.0,30.0,60.0],
+    "inverse": "exact fixed-G42 monotone PCHIP at current Mach; clip unreachable CL to achievable alpha-domain endpoints; no extrapolation",
+    "execution": "measure actual state every 3 s; invert once; ramp alpha toward this command for six 0.5 s actuator slots; no future-state prediction",
+    "development_offsets_h_V": [[0,0],[-1000,-50],[-1000,50],[1000,-50],[1000,50],[-1000,0],[1000,0],[0,-50],[0,50]],
+    "selection": "maximum completed development cases, then original mean mission reward; ties keep first protocol-ordered candidate",
+    "test_tuning": false
+  },
+  "evaluation": {
+    "scenarios": "experiments/conference_300s_g42/scenarios.json",
+    "nominal_separate": true,
+    "test_states": 40,
+    "comparison_seeds": [17,23,41,59,83,97,101],
+    "bootstrap_unit": "scenario with seven RL seeds averaged within each scenario",
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 0,
+    "failure_handling": "retain every failure; stop after first failed actual 3 s segment; range at failure is not full 300 s range"
+  },
+  "forbidden": ["offline_trajectory_optimization", "reference_trajectory", "online_trajectory_optimization", "OCP", "OCP_surrogate", "RL", "TVLQR", "geometry_selection", "future_state_prediction", "lookahead_30s", "Certifier", "PostCorrector", "emergency_takeover"],
+  "interpretation": "basic classical-feedback comparator without planning; supplementary retrospective comparison; does not replace the stronger planning baselines; whole-system contrast is not isolated RL effect"
+}
