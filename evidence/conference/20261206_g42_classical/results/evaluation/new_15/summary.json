@@ -1,0 +1,42 @@
+{
+  "scenario": {
+    "scenario_id": "new_15",
+    "offset_h_m": 346.0,
+    "offset_V_mps": -23.1,
+    "split": "test"
+  },
+  "method": "fixed_G42_offline_OCP_TVLQR",
+  "geometry": "ladder_00000",
+  "completed": false,
+  "outcome": "CONSTRAINT_VIOLATION",
+  "t_end_s": 87.0,
+  "range_km": 206.77974464328017,
+  "G": -0.16384177306529993,
+  "end_state": [
+    27048.829267785346,
+    2368.4329508783376,
+    -0.0021627055190600077,
+    206779.74464328017
+  ],
+  "geometry_changes": 0,
+  "RL_calls": 0,
+  "online_OCP_calls": 0,
+  "lookahead_calls": 0,
+  "corrector_calls": 0,
+  "certifier_calls": 0,
+  "emergency_takeovers": 0,
+  "failure": {
+    "segment_start_s": 84.0,
+    "segment_end_s": 87.0,
+    "violations": [
+      "dynamic_pressure"
+    ],
+    "dense_min_margin": -0.0011769341858944848,
+    "actual_min_margin": -0.0011769341825331736,
+    "recorded_after_execution": true,
+    "control_modified_by_scoring": false
+  },
+  "min_margin": -0.0011769341858944848,
+  "wall_s": 0.16797050001332536,
+  "trajectory_sha256": "0e99841902510d3afe5d336c64f84778284b698645f4c4e9bb840b5a276ab974"
+}

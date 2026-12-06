@@ -1,0 +1,78 @@
+{
+  "classical_test_completed": 16,
+  "classical_test_total": 40,
+  "full_test_completed_each_seed": 40,
+  "classical_outcomes": {
+    "AERO_DOMAIN_EXIT": 5,
+    "CONSTRAINT_VIOLATION": 19,
+    "SUCCESS": 16
+  },
+  "classical_mean_range_all40_km": null,
+  "full_mean_range_all40_km": 702.5873358054139,
+  "range_difference_common_completed_only": {
+    "n_scenarios": 16,
+    "mean_km": 3.358870128479154,
+    "CI95_km": [
+      3.261346157219503,
+      3.468362755952044
+    ],
+    "positive": 16,
+    "negative": 0,
+    "ties": 0,
+    "min_km": 3.001314026121122,
+    "max_km": 3.9604127118077486
+  },
+  "reward_difference_all40": {
+    "n_scenarios": 40,
+    "positive": 40,
+    "negative": 0,
+    "ties": 0,
+    "mean": 0.3368781310096742,
+    "CI95": [
+      0.24984922507226914,
+      0.42162462771478953
+    ],
+    "min": 0.001250547510883937,
+    "max": 0.6109284094183749
+  },
+  "nominal": {
+    "scenario_id": "nominal",
+    "split": "nominal",
+    "offset_h_m": 0.0,
+    "offset_V_mps": 0.0,
+    "classical_completed": true,
+    "classical_outcome": "SUCCESS",
+    "classical_t_end_s": 300.0,
+    "classical_range_at_stop_km": 702.1659561844566,
+    "classical_300s_range_km": 702.1659561844566,
+    "classical_G": 0.3925691484101902,
+    "full_mean_km": 705.1644156237301,
+    "full_min_km": 704.9829382357359,
+    "full_max_km": 705.1964685684321,
+    "full_minus_classical_km": 2.9984594392734607,
+    "full_minus_classical_G": 0.0012493580996973397,
+    "previous_fixed_constant_km": 700.3769936907215,
+    "previous_morph_constant_km": 704.9829382357359,
+    "full_s17_km": 705.1964685684321,
+    "full_s23_km": 705.1856282882144,
+    "full_s41_km": 705.1964685684321,
+    "full_s59_km": 705.1964685684321,
+    "full_s83_km": 705.1964685684321,
+    "full_s97_km": 704.9829382357359,
+    "full_s101_km": 705.1964685684321
+  },
+  "selected_R": 0.1,
+  "original_cases_sha256": "815dae22f3f2269b4d8603510ab04ebc102807ba1f17df64825b4210cc81466a",
+  "new_evaluation_sha256": "440e286b80dafdec9a88dbb4bcf8685fc5a3cefc1430590dedca87b64f624a32",
+  "test_policy_unchanged": true,
+  "all_seeds_included": [
+    17,
+    23,
+    41,
+    59,
+    83,
+    97,
+    101
+  ],
+  "comparison_scope": "whole system; morphing/protection/controller differences not isolated RL effect"
+}

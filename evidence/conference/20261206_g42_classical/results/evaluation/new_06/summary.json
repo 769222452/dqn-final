@@ -1,0 +1,42 @@
+{
+  "scenario": {
+    "scenario_id": "new_06",
+    "offset_h_m": 266.0,
+    "offset_V_mps": 99.6,
+    "split": "test"
+  },
+  "method": "fixed_G42_offline_OCP_TVLQR",
+  "geometry": "ladder_00000",
+  "completed": false,
+  "outcome": "AERO_DOMAIN_EXIT",
+  "t_end_s": 42.0,
+  "range_km": 105.00787089486997,
+  "G": -0.20624672046047088,
+  "end_state": [
+    33396.73208848938,
+    2528.0963139437927,
+    -0.0983425790381061,
+    105007.87089486996
+  ],
+  "geometry_changes": 0,
+  "RL_calls": 0,
+  "online_OCP_calls": 0,
+  "lookahead_calls": 0,
+  "corrector_calls": 0,
+  "certifier_calls": 0,
+  "emergency_takeovers": 0,
+  "failure": {
+    "segment_start_s": 39.0,
+    "segment_end_s": 42.0,
+    "violations": [
+      "mach_upper"
+    ],
+    "dense_min_margin": -0.01952087799862845,
+    "actual_min_margin": -0.019520877982515117,
+    "recorded_after_execution": true,
+    "control_modified_by_scoring": false
+  },
+  "min_margin": -0.01952087799862845,
+  "wall_s": 0.08481260002008639,
+  "trajectory_sha256": "14fb14ea6da2a7fb02f6f1ee0db91b0b271fc44b3528fef5da5cfc5f71b46e17"
+}

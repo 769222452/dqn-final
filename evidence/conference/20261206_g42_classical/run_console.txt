@@ -1,0 +1,111 @@
+building exact fixed-G42 OCP
+solving nominal reference
+
+******************************************************************************
+This program contains Ipopt, a library for large-scale nonlinear optimization.
+ Ipopt is released as open source code under the Eclipse Public License (EPL).
+         For more information visit https://github.com/coin-or/Ipopt
+******************************************************************************
+
+Total number of variables............................:     3004
+                     variables with only lower bounds:        0
+                variables with lower and upper bounds:      600
+                     variables with only upper bounds:        0
+Total number of equality constraints.................:     2404
+Total number of inequality constraints...............:    33603
+        inequality constraints with only lower bounds:    33003
+   inequality constraints with lower and upper bounds:      600
+        inequality constraints with only upper bounds:        0
+
+
+Number of Iterations....: 48
+
+                                   (scaled)                 (unscaled)
+Objective...............:  -7.0216595618485336e+00   -7.0216595618485336e+00
+Dual infeasibility......:   1.5254058866737141e-11    1.5254058866737141e-11
+Constraint violation....:   1.5383213800013174e-11    1.5383213800013174e-11
+Variable bound violation:   0.0000000000000000e+00    0.0000000000000000e+00
+Complementarity.........:   2.1829699980994871e-11    2.1829699980994871e-11
+Overall NLP error.......:   2.1829699980994871e-11    2.1829699980994871e-11
+
+
+Number of objective function evaluations             = 49
+Number of objective gradient evaluations             = 49
+Number of equality constraint evaluations            = 49
+Number of inequality constraint evaluations          = 49
+Number of equality constraint Jacobian evaluations   = 49
+Number of inequality constraint Jacobian evaluations = 49
+Number of Lagrangian Hessian evaluations             = 48
+Total seconds in IPOPT                               = 90.812
+
+EXIT: Optimal Solution Found.
+{"status": "VALID", "solver_status": "Solve_Succeeded", "iterations": 48, "constraint_violation": 1.5383213800013174e-11, "planned_range_km": 702.1659561848534, "replays": {"0.5": {"range_km": 702.1659561844566, "min_margin": 0.0020000001822001456, "end_state": [26487.588245479285, 2262.5064289440083, -0.0014897005291131995, 702165.9561844566]}, "0.1": {"range_km": 702.1659565659917, "min_margin": 0.0019997449241448972, "end_state": [26487.58951796281, 2262.506419959485, -0.0014896733504650241, 702165.9565659916]}}, "wall_s": 97.11338080000132, "reference_sha256": "fb6d79ffdc252b9b9839553a06c023f9a7cc2fc8321223d50f760fc0f0c1ca3a"}
+development R=0.1 dev_00 SUCCESS 702.165956 km
+development R=0.1 dev_01 CONSTRAINT_VIOLATION 176.362958 km
+development R=0.1 dev_02 CONSTRAINT_VIOLATION 190.968465 km
+development R=0.1 dev_03 SUCCESS 687.546122 km
+development R=0.1 dev_04 CONSTRAINT_VIOLATION 357.488494 km
+development R=0.1 dev_05 CONSTRAINT_VIOLATION 180.016978 km
+development R=0.1 dev_06 SUCCESS 702.076833 km
+development R=0.1 dev_07 CONSTRAINT_VIOLATION 190.483644 km
+development R=0.1 dev_08 CONSTRAINT_VIOLATION 321.559523 km
+development R=1 dev_00 SUCCESS 702.165956 km
+development R=1 dev_01 CONSTRAINT_VIOLATION 176.398187 km
+development R=1 dev_02 CONSTRAINT_VIOLATION 191.040667 km
+development R=1 dev_03 SUCCESS 687.776293 km
+development R=1 dev_04 CONSTRAINT_VIOLATION 350.377283 km
+development R=1 dev_05 CONSTRAINT_VIOLATION 180.068510 km
+development R=1 dev_06 SUCCESS 702.230743 km
+development R=1 dev_07 CONSTRAINT_VIOLATION 190.482396 km
+development R=1 dev_08 CONSTRAINT_VIOLATION 321.581739 km
+development R=10 dev_00 SUCCESS 702.165956 km
+development R=10 dev_01 CONSTRAINT_VIOLATION 183.403965 km
+development R=10 dev_02 CONSTRAINT_VIOLATION 335.845552 km
+development R=10 dev_03 CONSTRAINT_VIOLATION 197.544229 km
+development R=10 dev_04 CONSTRAINT_VIOLATION 300.079221 km
+development R=10 dev_05 SUCCESS 701.791077 km
+development R=10 dev_06 CONSTRAINT_VIOLATION 230.199124 km
+development R=10 dev_07 CONSTRAINT_VIOLATION 190.479505 km
+development R=10 dev_08 CONSTRAINT_VIOLATION 321.600657 km
+evaluation 1/41 nominal SUCCESS 702.165956 km
+evaluation 2/41 new_00 AERO_DOMAIN_EXIT 104.875731 km
+evaluation 3/41 new_01 CONSTRAINT_VIOLATION 491.549153 km
+evaluation 4/41 new_02 CONSTRAINT_VIOLATION 182.820099 km
+evaluation 5/41 new_03 CONSTRAINT_VIOLATION 187.518775 km
+evaluation 6/41 new_04 CONSTRAINT_VIOLATION 180.435955 km
+evaluation 7/41 new_05 SUCCESS 699.365255 km
+evaluation 8/41 new_06 AERO_DOMAIN_EXIT 105.007871 km
+evaluation 9/41 new_07 AERO_DOMAIN_EXIT 111.947908 km
+evaluation 10/41 new_08 SUCCESS 700.461441 km
+evaluation 11/41 new_09 SUCCESS 689.877229 km
+evaluation 12/41 new_10 CONSTRAINT_VIOLATION 181.139964 km
+evaluation 13/41 new_11 CONSTRAINT_VIOLATION 410.755009 km
+evaluation 14/41 new_12 CONSTRAINT_VIOLATION 169.105334 km
+evaluation 15/41 new_13 CONSTRAINT_VIOLATION 186.911996 km
+evaluation 16/41 new_14 SUCCESS 690.922894 km
+evaluation 17/41 new_15 CONSTRAINT_VIOLATION 206.779745 km
+evaluation 18/41 new_16 SUCCESS 698.921387 km
+evaluation 19/41 new_17 SUCCESS 682.241238 km
+evaluation 20/41 new_18 CONSTRAINT_VIOLATION 171.788568 km
+evaluation 21/41 new_19 CONSTRAINT_VIOLATION 367.565779 km
+evaluation 22/41 new_20 CONSTRAINT_VIOLATION 176.349517 km
+evaluation 23/41 new_21 SUCCESS 673.053114 km
+evaluation 24/41 new_22 AERO_DOMAIN_EXIT 111.996975 km
+evaluation 25/41 new_23 SUCCESS 702.027353 km
+evaluation 26/41 new_24 CONSTRAINT_VIOLATION 186.546150 km
+evaluation 27/41 new_25 SUCCESS 688.096874 km
+evaluation 28/41 new_26 SUCCESS 691.737763 km
+evaluation 29/41 new_27 AERO_DOMAIN_EXIT 118.702554 km
+evaluation 30/41 new_28 CONSTRAINT_VIOLATION 183.251572 km
+evaluation 31/41 new_29 SUCCESS 691.528015 km
+evaluation 32/41 new_30 SUCCESS 698.271207 km
+evaluation 33/41 new_31 CONSTRAINT_VIOLATION 297.112100 km
+evaluation 34/41 new_32 SUCCESS 683.406119 km
+evaluation 35/41 new_33 SUCCESS 683.305602 km
+evaluation 36/41 new_34 SUCCESS 682.081541 km
+evaluation 37/41 new_35 SUCCESS 703.537367 km
+evaluation 38/41 new_36 CONSTRAINT_VIOLATION 184.008823 km
+evaluation 39/41 new_37 CONSTRAINT_VIOLATION 189.507636 km
+evaluation 40/41 new_38 CONSTRAINT_VIOLATION 190.227265 km
+evaluation 41/41 new_39 CONSTRAINT_VIOLATION 168.453982 km
+Requested stages complete; wall_s=125.047
