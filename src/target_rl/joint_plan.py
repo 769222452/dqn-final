@@ -68,15 +68,16 @@ def planned_target(env, u, phases, kind='cl'):
     return cl, float(u[n+k])
 
 
-def nominal_prediction(env, u, phases=PHASES, kind='cl', w0=False, horizon=None):
+def nominal_prediction(env, u, phases=PHASES, kind='cl', w0=False, horizon=None, copy=None):
     """Nominal prediction only: current measured rho and estimated kL/kD.
 
     Nominal morphing remains instantaneous/continuous as in the inherited
     model; actual execution uses the untouched certified eight-second morph.
     CL requests obey the original twelve-second incremental action interface.
+    copy(env), if given, replaces env._nominal_copy() as the predicted vehicle.
     """
     tick = time.perf_counter()
-    p = env._nominal_copy()
+    p = env._nominal_copy() if copy is None else copy(env)
     p.cl_t = float(env.cl_t)
     end = env.w['T'] if horizon is None else min(env.t+horizon, env.w['T'])
     held = dict(next=env.t, target=p.cl_t)
