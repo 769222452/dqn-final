@@ -47,6 +47,12 @@ def cases_for(lo, hi, allow_configured=False):
     return out
 
 
+def _write(path, text):
+    # LF on every platform, so hashes of committed artifacts match their git checkout.
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
 def _sha(path):
     import hashlib
     h = hashlib.sha256()
@@ -87,7 +93,7 @@ def telemetry(a):
     index = dict(schema=TELEMETRY_SCHEMA, columns=list(TELEMETRY_COLUMNS), seeds=list(a.seeds),
                  source=_source(), created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
-    (out/'index.json').write_text(json.dumps(index, indent=1), encoding='utf-8')
+    _write(out/'index.json', json.dumps(index, indent=1))
     print('TELEMETRY_COMPLETE', sum(r['hit'] for r in rows), '/', len(rows), flush=True)
 
 
@@ -109,7 +115,7 @@ def fit(a):
             flights.append((f['case'], measurements(np.load(path))))
         identity.append(dict(seeds=index['seeds'], source=index['source'], index_sha256=_sha(d/'index.json')))
     model = fit_model(flights, fit_identity=dict(telemetry=identity, id=content_hash(identity)))
-    out.write_text(json.dumps(model, indent=1), encoding='utf-8')
+    _write(out, json.dumps(model, indent=1))
     print(json.dumps({k: model[k] for k in ('n_flights', 'n_measurements', 'sha256')}))
     for key in ('h', 'g'):
         print(key, {k: v for k, v in model[key].items() if k != 'beta'})
@@ -213,7 +219,7 @@ def evaluate(a):
                   source=_source(), workers=a.workers, evidence=bool(a.evidence),
                   certifier_q_margin=a.certifier_q_margin,
                   development_reuse_of_configured_split=bool(a.development_reuse))
-    (out/'opened.json').write_text(json.dumps(opened, indent=1), encoding='utf-8')
+    _write(out/'opened.json', json.dumps(opened, indent=1))
     jobs = [(m, c, str(Path(a.model).resolve()), str(out/'evidence') if a.evidence else None,
              a.certifier_q_margin) for c in cases for m in methods]
     stream = (out/'flights.jsonl').open('a', encoding='utf-8')
@@ -221,7 +227,7 @@ def evaluate(a):
     stream.close()
     summary = summarize(rows, methods, cases)
     result = dict(schema='v4r-learned-drag-paired-test/1', opened=opened, summary=summary)
-    (out/'result.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
+    _write(out/'result.json', json.dumps(result, indent=1))
     print('EVALUATION_RESULT '+json.dumps(summary), flush=True)
 
 
