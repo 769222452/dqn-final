@@ -180,7 +180,7 @@ def _document_references(value):
         yield value
 
 
-def dependency_manifest(cfg, root):
+def dependency_manifest(cfg, root, *, active_only=False):
     """Hash actual physical inputs, not just hashes asserted by config strings."""
     root = Path(root).resolve()
     # Inactive historical libraries may intentionally be absent. Resolve the
@@ -198,8 +198,13 @@ def dependency_manifest(cfg, root):
         raise ValueError('Certified plan experiment needs chain.runtime')
     refs.add(runtime)
     rt = _load_document(_root_path(root, runtime))
-    refs.update(_document_references(rt))
-    qualification = rt.get('safety_options', {}).get('lookahead_qualification_report')
+    safety = rt.get('safety_options', {})
+    active_options = dict(safety)
+    if active_only and safety.get('lookahead_enabled') is False:
+        # Keep the original runtime in the identity; only active references are opened.
+        active_options.pop('lookahead_qualification_report', None)
+    refs.update(_document_references(dict(rt, safety_options=active_options)))
+    qualification = active_options.get('lookahead_qualification_report')
     if qualification:
         report = _root_path(root, qualification)
         qualification_manifest = report.parent/'manifest.json'
@@ -209,7 +214,9 @@ def dependency_manifest(cfg, root):
     snapshot = _root_path(root, rt['physical']['snapshot'])
     # The candidate file is not in the snapshot's original manifest, but changes
     # generator choices and therefore is mandatory here.
-    refs.add((snapshot/'generator_candidates.json').relative_to(root).as_posix())
+    mode = rt['physical'].get('candidate_mode', 'file')
+    if not active_only or mode == 'file':
+        refs.add((snapshot/'generator_candidates.json').relative_to(root).as_posix())
     surrogate = _root_path(root, rt['surrogate'])
     refs.add(surrogate.with_suffix('.json').relative_to(root).as_posix())
     if (root/'data/SHA256SUMS').is_file():
@@ -218,7 +225,11 @@ def dependency_manifest(cfg, root):
     # every historical provenance string (or unused synthetic-aero option) as
     # a live dependency. The source manifest separately hashes all config files.
     mission = _load_document(_root_path(root, rt['physical']['mission']))
-    refs.update(_document_references(mission))
+    if active_only:
+        refs.update([mission['initial_state']['source'], mission['model']['atmosphere'],
+                     mission['model']['vehicle_limits_and_heat_proxy'], mission['model']['teacher_dynamic_profile']])
+    else:
+        refs.update(_document_references(mission))
     files = file_manifest(root, refs)
     # Assert explicitly declared model/table hashes, rather than assigning a
     # new identity to an accidentally corrupted input and proceeding.
@@ -240,7 +251,7 @@ def dependency_manifest(cfg, root):
         actual = files[p.relative_to(root).as_posix()]['sha256']
         if actual != expected:
             raise IdentityMismatch(f'Declared input SHA256 does not match: {rel}')
-    candidates = _load_document(snapshot/'generator_candidates.json')
+    candidates = _load_document(snapshot/'generator_candidates.json') if not active_only or mode == 'file' else None
     snap_manifest = _load_document(snapshot/'manifest.json')
     for item in snap_manifest.get('files', []):
         p = (snapshot/item['path']).resolve()
@@ -249,7 +260,6 @@ def dependency_manifest(cfg, root):
         record = files.get(p.relative_to(root).as_posix())
         if record is None or record['sha256'] != item['sha256']:
             raise IdentityMismatch(f'Snapshot input SHA256 does not match: {item["path"]}')
-    mode = rt['physical'].get('candidate_mode', 'file')
     if mode == 'all':
         effective_candidates = list(snap_manifest['geometry_ids'])
         if len(effective_candidates) != 2091 or len(set(effective_candidates)) != 2091:

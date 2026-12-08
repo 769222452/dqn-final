@@ -1,10 +1,12 @@
 # Certified rollout policy iteration for a morphing waverider
 
+**Current learned-drag experiment (2026-12-08).** The frozen NN planner supplies labels for a two-head supervised student. DAgger-style aggregation produces three generations, followed by selection on development scenarios. The final comparison is the selected student system against the historical strong PC. [Implementation, reported results, and evidence limits (中文)](experiments/v4r/mbrl_policy_20261208/IMPLEMENTATION_AUDIT_ZH.md) · [Original protocol](experiments/v4r/mbrl_policy_20261208/PROTOCOL.md)
+
 ## Repository map (reorganised 2026-11-04)
 
 | branch | what it holds |
 |---|---|
-| `project-latest` (this branch) | the current project: certified flight control, rollout policy iteration, the angle-of-attack fix, the execution-layer and improvement studies, the aerodynamic-fidelity experiments, the headroom study, tests, configs and the data needed to run them |
+| `project-latest` | historical maximum-range project, including rollout policy iteration, execution-layer improvements and aerodynamic-fidelity experiments |
 | `aero-database` | code that generates the geometries and the aerodynamic database: the MATLAB generator and database sources (`upstream_matlab/`, verified by SHA-256), `waveRiderEval`, the complete original MATLAB directory, the SU2 and friction tools |
 | `evidence-archive` | every audit, check and experiment result (cloud V14/V16 results, controlled families v1 to v5, optimal-family test, network-architecture study), one commit per source |
 | `misc-archive` | files that belong to none of the above (invalid pilot runs and similar) |

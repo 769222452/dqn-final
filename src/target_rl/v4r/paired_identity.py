@@ -1,0 +1,97 @@
+"""Evidence contracts for the paired driver. These checks never evaluate a controller."""
+from __future__ import annotations
+
+from pathlib import Path
+import os
+
+import numpy as np
+
+from target_rl.plan_identity import (content_hash, dependency_manifest, file_manifest, file_sha256,
+                                     runtime_versions, source_identity)
+from .paired_evidence import strict_json, validate_manifest
+
+
+def check_policy_contract(policy, cfg):
+    from .policy_control import DELTA, OBS_DIM, SPEC, CYCLE, bounds
+
+    hidden = policy['hidden']
+    if type(hidden) is not int or hidden < 1:
+        raise ValueError("invalid hidden dimension")
+    def array(name, value, shape):
+        arr = np.asarray(value)
+        if arr.dtype.kind not in 'iuf' or arr.shape != shape or not np.isfinite(arr).all():
+            raise ValueError(f"invalid {name} shape or values, expected {shape}")
+        return arr
+
+    array('obs_mean', policy['obs_mean'], (OBS_DIM,))
+    if (array('obs_std', policy['obs_std'], (OBS_DIM,)) <= 0).any():
+        raise ValueError("nonpositive feature scale")
+    sizes = (OBS_DIM, hidden, hidden, 6)
+    shapes = [(n, m) if not bias else (m,) for n, m in zip(sizes, sizes[1:]) for bias in (False, True)]
+    for head in ('plan_head', 'correction_head'):
+        if len(policy[head]) != len(shapes):
+            raise ValueError(f"invalid {head} depth")
+        for value, shape in zip(policy[head], shapes):
+            array(head, value, shape)
+    for key, expected in [('bounds', np.array(bounds(cfg))), ('delta', DELTA),
+                          ('phases', np.asarray(SPEC['phases'])), ('cycle_s', np.asarray(CYCLE))]:
+        if not np.array_equal(array(key, policy[key], expected.shape), expected):
+            raise ValueError(f"policy {key} differs from the evaluation contract")
+
+
+def check_label_identity(planner, model, margin):
+    if planner['drag_model_sha256'] != model['sha256']:
+        raise ValueError("plan labels use a different teacher")
+    if planner['certifier_q_margin'] != margin:
+        raise ValueError("plan labels use a different certifier_q_margin")
+
+
+def controller_contracts(methods, models, baseline, margin):
+    contracts = {}
+    for name in methods:
+        if name == baseline:
+            contracts[name] = dict(kind='legacy_pc')
+        elif models[name]['schema'].startswith('v4r-mbrl-policy/'):
+            m = models[name]
+            contracts[name] = dict(kind='mbrl_policy', policy_sha256=m['sha256'],
+                                   certifier_q_margin=m['certifier_q_margin'])
+        else:
+            contracts[name] = dict(kind='legacy_pc_learned_drag', model_sha256=models[name]['sha256'],
+                                   certifier_q_margin=margin)
+    return contracts
+
+
+def evaluation_manifest(root, cfg, cases, methods, controllers, models, workers):
+    validate_manifest(cases, methods)
+    region = cfg['v4r']['region_file']
+    deps = dependency_manifest(cfg, root, active_only=True)
+    features = ['altitude', 'speed', 'flight_path_angle', 'mission_time', 'remaining_range',
+                'speed_minus_target', 'local_density_ratio', 'dynamic_pressure_ratio',
+                'estimated_lift_scale', 'estimated_drag_scale', 'previous_density_ratio',
+                'target_range', 'target_speed', 'predicted_range_error', 'predicted_speed_error',
+                'current_morph', 'lift_request', 'prediction_age', 'prediction_valid',
+                'phase_1', 'phase_2', 'phase_3', 'current_morph_again', 'estimated_drag_scale_minus_one',
+                'previous_r1', 'previous_r2', 'previous_r3', 'previous_w1', 'previous_w2', 'previous_w3']
+    return dict(schema='learned-drag-evaluation-manifest/1', cases=cases, methods=list(methods),
+                controllers=controllers, models=models, resolved_config=cfg, config_sha256=content_hash(cfg),
+                source=source_identity(root), dependencies=deps, target_region=file_manifest(root, [region]),
+                policy_feature_order=features, feature_units='dimensionless after source-defined scaling',
+                timing_units='wall seconds', runtime=runtime_versions(), configured_workers=workers,
+                scheduler_allocation={key: os.environ.get(key) for key in
+                                      ('SLURM_JOB_ID', 'SLURM_CPUS_PER_TASK', 'SLURM_JOB_CPUS_PER_NODE',
+                                       'SLURM_MEM_PER_NODE')})
+
+
+def verify_selection(dev_result, paths):
+    """The selection result binds exact bytes and the model content scored on dev."""
+    recorded = dev_result['opened']['models']
+    for name, path in paths.items():
+        ident = recorded[name]
+        if file_sha256(Path(path)) != ident['file_sha256']:
+            raise ValueError(f"file differs from dev evaluation: {name}")
+        policy = strict_json(Path(path).read_text(encoding='utf-8'))
+        digest = content_hash({k: v for k, v in policy.items() if k != 'sha256'})
+        if (policy['sha256'] != digest or ident['sha256'] != digest
+                or ident['schema'] != policy['schema']):
+            raise ValueError(f"model identity differs from dev evaluation: {name}")
+    return recorded

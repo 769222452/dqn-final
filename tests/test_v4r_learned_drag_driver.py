@@ -49,10 +49,14 @@ def _rows(methods, hits):
     rows = []
     for m in methods:
         for i, hit in enumerate(hits[m]):
+            delta = 1. if hit else 6.
             rows.append(dict(method=m, case_id=f'ld_{8000+i//2}_{"FM"[i % 2]}', scenario_id=f'ld_{8000+i//2}',
-                             stratum='FM'[i % 2], hit=hit, G=float(hit), dD_km=1., dV_mps=2., n_switches=1,
-                             failure_category='hit' if hit else 'miss_distance', physical_violation=False,
-                             total_failure=False))
+                             stratum='FM'[i % 2], hit=bool(hit), G=float(hit), dD_km=delta, dV_mps=2.,
+                             range_km=100.+delta, V_end=502., t_end=1200., h_end=100., min_margin=.1,
+                             n_switches=1, reason='END', feasible=True, wall_s=.1,
+                             failure_category='COMPLETED_HIT' if hit else 'COMPLETED_MISS', physical_violation=False,
+                             total_failure=False, channels={}, controller={}, evidence_stats=dict(actual_truth_violation_steps=0,
+                                 nominal_audit_rejections=0, oracle_attempts=0)))
     return rows
 
 
@@ -62,7 +66,8 @@ def test_summarize_reports_per_method_and_paired_lists(driver):
             'poly': [1, 1, 0, 1, 0, 1, 1, 0],
             'nn': [1, 1, 1, 1, 0, 1, 1, 1]}
     rows = _rows(methods, hits)
-    cases = [dict(case_id=f'ld_{8000+i//2}_{"FM"[i % 2]}', scenario_id=f'ld_{8000+i//2}') for i in range(8)]
+    cases = [dict(case_id=f'ld_{8000+i//2}_{"FM"[i % 2]}', scenario_id=f'ld_{8000+i//2}',
+                  target=dict(name='example', range_km=100., speed_mps=500.)) for i in range(8)]
     out = driver.summarize(rows, methods, cases)
     assert out['cases'] == 8 and out['scenarios'] == 4
     assert out['methods']['strong_pc_morph']['hits'] == 3
@@ -74,11 +79,15 @@ def test_summarize_reports_per_method_and_paired_lists(driver):
     assert chained['rescued'] == ['ld_8001_F', 'ld_8003_M']
     assert chained['lost'] == []
     assert chained['mean_hit_difference'] == pytest.approx(.25)
+    assert chained['table'] == dict(both_hit=5, left_only=2, right_only=0, neither=1)
+    assert chained['clusters'] == 4
+    assert out['methods']['poly']['strata']['F']['hits'] == 2
 
 
 def test_summarize_requires_a_complete_denominator(driver):
     methods = ('strong_pc_morph', 'nn')
     rows = _rows(methods, {'strong_pc_morph': [1, 0], 'nn': [1]})
-    cases = [dict(case_id='ld_8000_F', scenario_id='ld_8000'), dict(case_id='ld_8000_M', scenario_id='ld_8000')]
+    cases = [dict(case_id=f'ld_8000_{s}', scenario_id='ld_8000',
+                  target=dict(name='example', range_km=100., speed_mps=500.)) for s in 'FM']
     with pytest.raises(ValueError):
         driver.summarize(rows, methods, cases)

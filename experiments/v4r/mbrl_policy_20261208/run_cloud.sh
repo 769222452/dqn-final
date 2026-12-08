@@ -15,7 +15,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_TH
 export PYTHONPATH="$SRC/src" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CERTIFIED_FLIGHT_REQUIRE_COMPILED=1
 export TARGET_RL_CONFIG=configs/v4r_decision_restart_s23.yaml
 unset CF_RUNTIME TARGET_RL_LIBRARY AOA_OBJECTIVE AOA_SURROGATE AOA_SAFETY_VARIANT
-git diff --exit-code
+git diff --exit-code HEAD --
 test "$(git rev-parse HEAD)" = "$(cat "$OPS/expected_commit")"
 ( cd "$HERE" && sha256sum -c MODEL.sha256 )
 W=44
@@ -59,5 +59,5 @@ run "$PY" -B "$HERE/select_policy.py" "$OPS/dev_eval" "$OPS/selected.json" "$OPS
 date -Is; echo "independent paired test (72000..72255, strong PC vs selected policy)"
 run "$PY" -B scripts/v4r_learned_drag.py evaluate \
     --seeds 72000 72255 --model mbrl_policy="$(cat "$OPS/selected_path.txt")" \
-    --out "$OPS/evaluation" --workers "$W" --evidence
+    --selection "$OPS/selected.json" --out "$OPS/evaluation" --workers "$W" --evidence
 date -Is; echo "RUN_CLOUD_DONE"

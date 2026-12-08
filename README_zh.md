@@ -2,11 +2,13 @@
 
 [English](README.md)
 
+**当前 learned-drag 实验（2026-12-08）**研究冻结教师规划器的蒸馏与 DAgger 式数据聚合。按原实验报告，学生与强 PC 在同一批案例上分别命中 449/512 和 397/512。方法定义、预注册门槛、计时范围及对照缺口见[当前实验说明](experiments/v4r/mbrl_policy_20261208/IMPLEMENTATION_AUDIT_ZH.md)。
+
 ## 仓库分支说明（2026-11-04 整理）
 
 | 分支 | 内容 |
 |---|---|
-| `project-latest`（本分支） | 当前项目：认证飞行控制、滚动策略迭代、攻角修复、执行层与改进研究、气动保真度实验、扰动 headroom 研究、测试、配置和运行所需数据 |
+| `project-latest` | 历史最大航程项目，含认证飞行控制、滚动策略迭代、执行层改进与气动保真度实验 |
 | `aero-database` | 生成外形与气动数据库的代码：MATLAB 生成器与数据库源码（`upstream_matlab/`，有 SHA-256 校验）、`waveRiderEval`、完整的原始 MATLAB 目录、SU2 与摩擦工具 |
 | `evidence-archive` | 全部审计、检查和实验结果（云端 V14/V16 结果、受控外形族 v1–v5、最优外形检验、网络结构实验），每个来源一个提交 |
 | `misc-archive` | 不属于以上各类的杂项文件（无效的试跑结果等） |

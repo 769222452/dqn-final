@@ -41,6 +41,11 @@ for _k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXP
 sys.path.insert(0, str(ROOT/'src'))
 os.chdir(ROOT)
 
+from target_rl.v4r.paired_evidence import (audit_rows, require_valid, strict_json, stratum_summary,
+                                          timing_and_events, validate_manifest)
+from target_rl.v4r.paired_identity import (check_label_identity, check_policy_contract, controller_contracts,
+                                          evaluation_manifest)
+
 BASELINE = 'strong_pc_morph'
 DEFAULT_MODEL_METHOD = 'learned_drag_pc_morph'
 
@@ -78,9 +83,10 @@ def _sha(path):
 
 def _source():
     import subprocess
-    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    dirty = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT,
-                           capture_output=True, text=True).stdout.strip()
+    git = ['git', '-c', f'safe.directory={ROOT.as_posix()}']
+    commit = subprocess.check_output([*git, 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    dirty = subprocess.check_output([*git, 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT,
+                                    text=True).strip()
     return dict(commit=commit, tracked_changes=bool(dirty))
 
 
@@ -91,7 +97,11 @@ def _load_model(path):
     path = str(Path(path).resolve())
     if path not in _MODEL:
         from target_rl.v4r.drag_residual import verify_model
-        _MODEL[path] = verify_model(json.loads(Path(path).read_text(encoding='utf-8')))
+        model = verify_model(strict_json(Path(path).read_text(encoding='utf-8')))
+        if model['schema'].startswith('v4r-mbrl-policy/'):
+            from target_rl import config
+            check_policy_contract(model, config.load())
+        _MODEL[path] = model
     return _MODEL[path]
 
 
@@ -203,6 +213,9 @@ def collect(a):
     actors = {'drag_model': model}
     if a.policy:
         actors['policy'] = _load_model(a.policy)
+        actor = actors['policy']
+        check_label_identity(dict(drag_model_sha256=actor['drag_model']['sha256'],
+                                  certifier_q_margin=actor['certifier_q_margin']), model, a.certifier_q_margin)
     _refuse_fit_overlap(cases, actors)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
@@ -231,8 +244,7 @@ def train_policy(a):
     for d in a.data:
         d = Path(d)
         index = json.loads((d/'index.json').read_text(encoding='utf-8'))
-        if index['planner']['drag_model_sha256'] != model['sha256']:
-            raise SystemExit('Plan data was labeled by a different drag model: '+str(d))
+        check_label_identity(index['planner'], model, a.certifier_q_margin)
         for f in index['flights']:
             path = d/f"{f['case']}.npz"
             if _sha(path) != f['sha256']:
@@ -285,9 +297,10 @@ def _eval_job(args):
             out = learned_pc_flight(case, cfg, model, evidence, q_margin)
     r = out['result']
     keep = ('G', 'hit', 'feasible', 'reason', 't_end', 'range_km', 'V_end', 'h_end', 'dD_km', 'dV_mps',
-            'n_switches', 'failure_category', 'total_failure', 'physical_violation', 'min_margin', 'channels')
+            'n_switches', 'failure_category', 'total_failure', 'physical_violation', 'min_margin', 'channels',
+            'exception', 'target', 'target_range_km', 'target_speed_mps')
     row = dict(method=method, case_id=case['case_id'], scenario_id=case['scenario_id'],
-               stratum=case['case_id'][-1], **{k: r.get(k) for k in keep},
+               stratum=case['case_id'][-1], **{k: r[k] for k in keep if k in r},
                evidence_stats=r.get('evidence_stats'), wall_s=time.perf_counter()-t0,
                controller=out['controller'])
     if evidence is not None:
@@ -335,11 +348,13 @@ def comparisons(methods):
 
 
 def summarize(rows, methods, cases):
+    require_valid(audit_rows(rows, methods, cases))
+    return _summarize_valid_rows(rows, methods, cases)
+
+
+def _summarize_valid_rows(rows, methods, cases):
     ids = sorted(c['case_id'] for c in cases)
     per = {m: {r['case_id']: r for r in rows if r['method'] == m} for m in methods}
-    for m in methods:
-        if sorted(per[m]) != ids:
-            raise ValueError('Incomplete denominator for '+m)
     out = dict(cases=len(ids), scenarios=len({c['scenario_id'] for c in cases}), methods={}, paired=[])
     for m in methods:
         rr = list(per[m].values())
@@ -355,10 +370,20 @@ def summarize(rows, methods, cases):
             total_failures=sum(bool(r['total_failure']) for r in rr),
             failure_categories=dict(sorted(Counter(r['failure_category'] for r in rr).items())),
             mean_switches=float(np.mean([r['n_switches'] for r in rr])))
+        out['methods'][m].update(nonhits=len(rr)-out['methods'][m]['hits'],
+                                 strata={s: stratum_summary([r for r in rr if r['stratum'] == s]) for s in 'FM'},
+                                 timing_and_events=timing_and_events(rr))
     for a, b in comparisons(methods):
-        out['paired'].append(dict(cluster_bootstrap(rows, a, b),
-                                  rescued=[c for c in ids if not per[b][c]['hit'] and per[a][c]['hit']],
-                                  lost=[c for c in ids if per[b][c]['hit'] and not per[a][c]['hit']]))
+        pair = cluster_bootstrap(rows, a, b)
+        pair['rescued'] = [c for c in ids if not per[b][c]['hit'] and per[a][c]['hit']]
+        pair['lost'] = [c for c in ids if per[b][c]['hit'] and not per[a][c]['hit']]
+        pair['table'] = dict(both_hit=sum(per[a][c]['hit'] and per[b][c]['hit'] for c in ids),
+                             left_only=len(pair['rescued']), right_only=len(pair['lost']),
+                             neither=sum(not per[a][c]['hit'] and not per[b][c]['hit'] for c in ids))
+        pair['descriptive_stratum_hit_difference'] = {
+            s: (out['methods'][a]['strata'][s]['hits']-out['methods'][b]['strata'][s]['hits'])
+               / out['methods'][a]['strata'][s]['cases'] for s in 'FM'}
+        out['paired'].append(pair)
     return out
 
 
@@ -373,15 +398,17 @@ def parse_models(entries):
 
 
 def evaluate(a):
+    from target_rl import config
+    from target_rl.plan_identity import content_hash
     paths = parse_models(a.model)
     methods = tuple(a.methods.split(',')) if a.methods else (BASELINE, *paths)
     if any(m != BASELINE and m not in paths for m in methods):
         raise SystemExit('Every method other than the baseline needs a model')
     models = {name: _load_model(p) for name, p in paths.items() if name in methods}
     cases = cases_for(a.seeds[0], a.seeds[1], a.development_reuse)
+    validate_manifest(cases, methods)
     _refuse_fit_overlap(cases, models)
     out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=False)
     opened = dict(opened=datetime.now(timezone.utc).isoformat(), seeds=list(a.seeds), methods=list(methods),
                   cases=len(cases),
                   models={n: dict(schema=m['schema'], sha256=m['sha256'], file_sha256=_sha(paths[n]))
@@ -389,19 +416,43 @@ def evaluate(a):
                   source=_source(), workers=a.workers, evidence=bool(a.evidence),
                   certifier_q_margin=a.certifier_q_margin,
                   development_reuse_of_configured_split=bool(a.development_reuse))
-    _write(out/'opened.json', json.dumps(opened, indent=1))
+    controllers = controller_contracts(methods, models, BASELINE, a.certifier_q_margin)
+    if a.selection:
+        selection = strict_json(Path(a.selection).read_text(encoding='utf-8'))
+        if selection['selected_model'] != opened['models'].get('mbrl_policy'):
+            raise ValueError("independent evaluation model differs from selected dev model")
+        opened['selection_file_sha256'] = _sha(a.selection)
+    manifest = evaluation_manifest(ROOT, config.load(), cases, methods, controllers, opened['models'], a.workers)
+    if opened['source']['commit'] != manifest['source']['commit']:
+        raise ValueError("source commit changed during evaluation setup")
+    opened['manifest_sha256'] = content_hash(manifest)
+    out.mkdir(parents=True, exist_ok=False)
+    _write(out/'manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
+    _write(out/'opened.json', json.dumps(opened, indent=1, allow_nan=False))
     jobs = [(m, c, paths.get(m), str(out/'evidence') if a.evidence else None, a.certifier_q_margin)
             for c in cases for m in methods]
-    stream = (out/'flights.jsonl').open('a', encoding='utf-8')
-    rows = _pool(_eval_job, jobs, a.workers, stream)
-    stream.close()
-    summary = summarize(rows, methods, cases)
+    with (out/'flights.jsonl').open('x', encoding='utf-8') as stream:
+        rows = _pool(_eval_job, jobs, a.workers, stream)
+    validation = audit_rows(rows, methods, cases, controllers, out/'evidence' if a.evidence else None)
+    _write(out/'validation.json', json.dumps(validation, indent=1, allow_nan=False))
+    require_valid(validation)
+    summary = _summarize_valid_rows(rows, methods, cases)
     result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened, summary=summary)
+    if methods == (BASELINE, 'mbrl_policy') and tuple(a.seeds) == (72000, 72255):
+        result['preregistered_gates'] = policy_test_gates(summary)
     _write(out/'result.json', json.dumps(result, indent=1))
     print('EVALUATION_RESULT '+json.dumps({k: v for k, v in summary.items() if k != 'paired'}), flush=True)
     for p in summary['paired']:
         print('PAIRED '+json.dumps({k: v for k, v in p.items() if k not in ('rescued', 'lost')}),
               'rescued', len(p['rescued']), 'lost', len(p['lost']), flush=True)
+
+
+def policy_test_gates(summary):
+    rate_pass = summary['methods']['mbrl_policy']['hit_rate'] > .9
+    lo, hi = summary['paired'][0]['hit_95pct']
+    interval_pass = lo > 0 or hi < 0
+    return dict(hit_rate_above_90pct=rate_pass, paired_interval_excludes_zero=interval_pass,
+                both_met=rate_pass and interval_pass)
 
 
 def _pool(fn, jobs, workers, stream=None):
@@ -455,6 +506,7 @@ def main():
     e.add_argument('--model', action='append', required=True, help='[NAME=]MODEL.json, repeatable')
     e.add_argument('--out', required=True)
     e.add_argument('--workers', type=int, default=6)
+    e.add_argument('--selection', help='bind the independently evaluated policy to the dev selection JSON')
     e.add_argument('--evidence', action='store_true')
     e.add_argument('--methods', default='')
     e.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)

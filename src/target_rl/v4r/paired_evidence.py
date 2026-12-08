@@ -1,0 +1,246 @@
+"""Read-only checks on the learned-drag driver's paired evaluation records."""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from target_rl.plan_identity import file_sha256
+from .validation import InvalidScientificOutcome, validate_outcome
+
+
+def strict_json(text):
+    def invalid(token):
+        raise ValueError(f"invalid JSON number {token}")
+
+    def finite_float(token):
+        result = float(token)
+        if not math.isfinite(result):
+            invalid(token)
+        return result
+
+    def unique_keys(pairs):
+        result = {}
+        for name, value in pairs:
+            if name in result:
+                raise ValueError(f"duplicate JSON key {name!r}")
+            result[name] = value
+        return result
+
+    return json.loads(text, parse_constant=invalid, parse_float=finite_float, object_pairs_hook=unique_keys)
+
+
+def validate_manifest(cases, methods):
+    if not methods or any(not isinstance(m, str) or not m or
+                          any(char not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.' for char in m)
+                          or m in ('.', '..') for m in methods):
+        raise ValueError("invalid method name")
+    if len(set(methods)) != len(methods):
+        raise ValueError("duplicate method in manifest")
+    by_case = {}
+    groups = defaultdict(list)
+    for case in cases:
+        cid = case['case_id']
+        suffix = cid.rsplit('_', 1)[-1]
+        if cid in by_case or '/' in cid or '\\' in cid or suffix not in ('F', 'M'):
+            raise ValueError(f"invalid or duplicate manifest case {cid!r}")
+        target = case['target']
+        if not isinstance(target['name'], str) or not target['name'] or any(
+                not number(target[key]) for key in ('range_km', 'speed_mps')):
+            raise ValueError(f"invalid manifest target for {cid}")
+        if case.get('target_id', target['name']) != target['name']:
+            raise ValueError(f"manifest target identity mismatch for {cid}")
+        strata = {'F': 'sampled_fixed_hull_inside', 'M': 'sampled_fixed_hull_outside'}
+        if case.get('stratum', suffix) not in (suffix, strata[suffix]):
+            raise ValueError(f"manifest stratum mismatch for {cid}")
+        if 'scenario' in case:
+            sc = case['scenario']
+            if case['scenario_id'] != f"{sc['level']}_{sc['seed']}":
+                raise ValueError(f"manifest scenario mismatch for {cid}")
+        groups[case['scenario_id']].append(suffix)
+        by_case[cid] = case
+    if not groups or any(sorted(labels) != ['F', 'M'] for labels in groups.values()):
+        raise ValueError("manifest needs exactly one F and one M per scenario")
+    return by_case
+
+
+def number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def check_row(row, case):
+    from target_rl.plan_evidence import classify_failure
+
+    if row.get('scenario_id') != case['scenario_id'] or row.get('stratum') != case['case_id'].rsplit('_', 1)[-1]:
+        raise ValueError("scenario or stratum mismatch")
+    for name in ('hit', 'feasible', 'physical_violation', 'total_failure'):
+        if type(row.get(name)) is not bool:
+            raise ValueError(f"{name} must be a boolean")
+    stats = row.get('evidence_stats')
+    if not isinstance(stats, dict):
+        raise ValueError("missing evidence_stats")
+    validate_outcome(row)
+    for key in ('h_end', 'min_margin', 'wall_s'):
+        if not number(row.get(key)):
+            raise ValueError(f"missing or nonfinite {key}")
+    if row['wall_s'] < 0 or type(row.get('n_switches')) is not int or row['n_switches'] < 0:
+        raise ValueError("invalid wall time or switch count")
+    if not isinstance(row.get('controller'), dict):
+        raise ValueError("missing controller record")
+    if 'channels' not in row or not isinstance(row['channels'], dict):
+        raise ValueError("missing channel counts")
+    if any(type(count) is not int or count < 0 for count in row['channels'].values()):
+        raise ValueError("invalid channel count")
+    for key in ('inference_wall_s', 'optimization_wall_s'):
+        if key in row['controller'] and (not number(row['controller'][key]) or row['controller'][key] < 0):
+            raise ValueError(f"invalid controller timing {key}")
+    for item in ('actual_truth_violation_steps', 'nominal_audit_rejections', 'oracle_attempts'):
+        if type(stats.get(item)) is not int or stats[item] < 0:
+            raise ValueError(f"invalid evidence count {item}")
+    if 'oracle_solver_calls' in stats:
+        calls = stats['oracle_solver_calls']
+        if not isinstance(calls, dict) or any(type(v) is not int or v < 0 for v in calls.values()):
+            raise ValueError("invalid oracle solver counts")
+    for key in ('recording_wall_s', 'wall_s'):
+        if key in stats and (not number(stats[key]) or stats[key] < 0):
+            raise ValueError(f"invalid evidence timing {key}")
+    # Reject nested NaN and Infinity in rows obtained directly from workers too.
+    json.dumps(row, allow_nan=False)
+    truth = classify_failure(row, stats, row.get('exception'))
+    for key in ('failure_category', 'physical_violation', 'total_failure'):
+        if row[key] != truth[key]:
+            raise ValueError(f"{key} contradicts recorded reason or evidence")
+    completed = row['failure_category'] in ('COMPLETED_HIT', 'COMPLETED_MISS')
+    if row['feasible'] != completed or (row['reason'] == 'END') != completed:
+        raise ValueError("feasibility or terminal reason contradicts failure category")
+    if not completed and row['G'] != -4.:
+        raise ValueError("scientific failure contradicts frozen failure reward")
+    target = case['target']
+    for end, error, field in [('range_km', 'dD_km', 'range_km'), ('V_end', 'dV_mps', 'speed_mps')]:
+        if not math.isclose(row[end] - target[field], row[error], rel_tol=0, abs_tol=1e-7):
+            raise ValueError(f"{error} inconsistent with manifest target")
+    for key, expected in [('target', target['name']), ('target_range_km', target['range_km']),
+                          ('target_speed_mps', target['speed_mps'])]:
+        if key in row and row[key] != expected:
+            raise ValueError(f"{key} contradicts manifest")
+    hit = completed and abs(row['dD_km']) <= 5 and abs(row['dV_mps']) <= 25
+    if row['hit'] != hit or (row['failure_category'] == 'COMPLETED_HIT') != hit:
+        raise ValueError("hit contradicts terminal status or frozen tolerances")
+
+
+def check_controller(row, identities):
+    ctrl = row['controller']
+    contract = identities[row['method']]
+    if ctrl.get('kind') != contract['kind']:
+        raise ValueError("controller kind mismatch")
+    for key in ('policy_sha256', 'model_sha256', 'certifier_q_margin'):
+        if key in contract and (key not in ctrl or ctrl[key] != contract[key]):
+            raise ValueError(f"controller {key} mismatch")
+
+
+def check_evidence(folder, row, case):
+    root = Path(folder).resolve()
+    path = (root / row['method'] / (case['case_id'] + '.jsonl.gz')).resolve()
+    if not path.is_relative_to(root) or row.get('evidence_sha256') != file_sha256(path):
+        raise ValueError("evidence path or digest mismatch")
+    with gzip.open(path, 'rt', encoding='utf-8') as stream:
+        header = strict_json(stream.readline())
+        ctrl = row['controller']
+        roles = {'legacy_pc': 'strong_pc_morph', 'mbrl_policy': 'mbrl_policy_morph',
+                 'legacy_pc_learned_drag': 'learned_drag_pc_morph'}
+        meta = header.get('metadata', {})
+        if (header.get('schema') != 'plan-flight-evidence/1' or header.get('kind') != 'header'
+                or meta.get('case') != case['case_id'] or meta.get('method') != roles.get(ctrl['kind'])):
+            raise ValueError("evidence header does not match case/controller")
+        for key in ('policy_sha256', 'model_sha256'):
+            if key in ctrl and meta.get(key) != ctrl[key]:
+                raise ValueError(f"evidence {key} mismatch")
+        footer = None
+        for line in stream:
+            if footer is not None:
+                raise ValueError("records after evidence outcome")
+            record = strict_json(line)
+            if record['kind'] == 'outcome':
+                footer = record
+        if footer is None:
+            raise ValueError("missing terminal evidence outcome")
+        for key in ('G', 'hit', 'reason', 't_end', 'feasible', 'range_km', 'V_end', 'h_end',
+                    'dD_km', 'dV_mps', 'failure_category', 'physical_violation', 'total_failure',
+                    'n_switches', 'channels', 'min_margin', 'evidence_stats'):
+            if footer[key] != row[key]:
+                raise ValueError(f"evidence outcome disagrees on {key}")
+        if footer['target'] != case['target']['name'] or footer['exception'] is not None:
+            raise ValueError("evidence target mismatch or recorded exception")
+
+
+def audit_rows(rows, methods, cases, identities=None, evidence=None):
+    """Errors refer to original 1-based JSONL lines, including both copies of a duplicate."""
+    by_case = validate_manifest(cases, methods)
+    seen = {}
+    errors = []
+    missing_fields = Counter()
+    for line, row in enumerate(rows, 1):
+        try:
+            if not isinstance(row, dict):
+                raise ValueError("row must be an object")
+            key = row.get('method'), row.get('case_id')
+            if key[0] not in methods or key[1] not in by_case:
+                raise ValueError(f"unknown method or case {key}")
+            if key in seen:
+                raise ValueError(f"duplicate {key}, first seen on line {seen[key]}")
+            seen[key] = line
+            check_row(row, by_case[key[1]])
+            if identities is not None:
+                check_controller(row, identities)
+            if evidence is not None:
+                check_evidence(evidence, row, by_case[key[1]])
+            missing_fields.update(k for k in ('exception', 'target') if k not in row)
+        except (InvalidScientificOutcome, KeyError, TypeError, ValueError, AttributeError, OSError, OverflowError, EOFError) as exc:
+            errors.append(f"line {line}: {exc}")
+    for method in methods:
+        missing = [cid for cid in by_case if (method, cid) not in seen]
+        if missing:
+            errors.append(f"{method}: missing {len(missing)} cases: {', '.join(missing)}")
+    return dict(status='INVALID' if errors else 'VALID', errors=errors, expected=len(methods)*len(cases),
+                missing_flat_fields=dict(missing_fields),
+                controller_identity=('NOT_VERIFIED' if identities is None else 'INVALID' if errors else 'VERIFIED'),
+                evidence_files=('NOT_VERIFIED' if evidence is None else 'INVALID' if errors else 'DIGEST_HEADER_OUTCOME_VERIFIED'))
+
+
+def require_valid(report):
+    if report['errors']:
+        raise ValueError('\n'.join(report['errors']))
+
+
+def stratum_summary(rows):
+    n = len(rows)
+    return dict(cases=n, hits=sum(r['hit'] for r in rows),
+                mean_G=sum(r['G'] for r in rows)/n,
+                mean_abs_dD_km=sum(abs(r['dD_km']) for r in rows)/n,
+                mean_abs_dV_mps=sum(abs(r['dV_mps']) for r in rows)/n,
+                failure_categories=dict(Counter(r['failure_category'] for r in rows)))
+
+
+def timing_and_events(rows):
+    def all_or_unrecorded(values):
+        if not all(number(v) and v >= 0 for v in values):
+            return None
+        return sum(values)/len(values)
+    stats = [r['evidence_stats'] for r in rows]
+    solver_calls = {}
+    for stage in ('pre', 'post'):
+        counts = [s.get('oracle_solver_calls', {}).get(stage) for s in stats]
+        solver_calls[stage] = sum(counts) if all(type(n) is int and n >= 0 for n in counts) else None
+    return dict(unit='mean cumulative wall seconds per flight; measured component scopes may overlap',
+                flight_wall_s=all_or_unrecorded([r['wall_s'] for r in rows]),
+                plan_inference_wall_s=all_or_unrecorded([r['controller'].get('inference_wall_s') for r in rows]),
+                pc_optimization_wall_s=all_or_unrecorded([r['controller'].get('optimization_wall_s') for r in rows]),
+                recording_wall_s=all_or_unrecorded([s.get('recording_wall_s') for s in stats]),
+                nominal_audit_rejections=sum(s['nominal_audit_rejections'] for s in stats),
+                oracle_attempts=sum(s['oracle_attempts'] for s in stats),
+                oracle_solver_calls=solver_calls, separately_unrecorded_wall_s=[
+                    'initialization_and_compilation', 'coarse_prediction', 'ocp_only'],
+                certification_rejected_flights=sum(r['failure_category'] == 'CERTIFICATION_REJECTED' for r in rows),
+                physical_violation_flights=sum(r['physical_violation'] for r in rows))
