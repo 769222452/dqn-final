@@ -1,10 +1,23 @@
 """Learned-drag strong PC: telemetry collection, model fit, paired certified evaluation.
 
-  telemetry --seeds LO HI --out DIR [--workers N]
-  fit       --telemetry DIR [DIR ...] --out MODEL.json
-  evaluate  --seeds LO HI --model MODEL.json --out DIR [--workers N] [--evidence] [--methods a,b]
+  telemetry --seeds LO HI --out DIR [--workers N] [--model MODEL.json --certifier-q-margin M]
+  fit       --telemetry DIR [DIR ...] --out MODEL.json [--kind poly|nn] [--members K] [--workers N]
+  collect   --seeds LO HI --model MODEL.json --out DIR [--policy POLICY.json] [--workers N]
             [--certifier-q-margin M]
+  train-policy --data DIR [DIR ...] --model MODEL.json --out POLICY.json [--hidden H]
+            [--certifier-q-margin M]
+  evaluate  --seeds LO HI --model [NAME=]MODEL.json [--model ...] --out DIR [--workers N] [--evidence]
+            [--methods a,b] [--certifier-q-margin M]
 
+Collect labels every visited 48 s cycle state with the plan the learned-drag planner
+optimizes there; without --policy the planner flies (round-0 distillation data), with
+--policy the policy flies and the planner relabels (DAgger). train-policy distills the
+labeled plans into the flight policy network (model-based RL with a physics+data fused
+world model). A policy json passed to evaluate flies target_rl.v4r.policy_control.
+
+Telemetry without a model records the unchanged strong PC; with a model it records the
+learned-drag PC itself (on-policy data for the next fit). In evaluate, every model becomes
+one method (default name learned_drag_pc_morph), compared with strong_pc_morph.
 Seeds name disturbance scenarios; each scenario carries its F and M target (the frozen
 V4R target sampler). Output directories are created exclusively and never overwritten.
 """
@@ -28,7 +41,8 @@ for _k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXP
 sys.path.insert(0, str(ROOT/'src'))
 os.chdir(ROOT)
 
-METHODS = ('strong_pc_morph', 'learned_drag_pc_morph')
+BASELINE = 'strong_pc_morph'
+DEFAULT_MODEL_METHOD = 'learned_drag_pc_morph'
 
 
 def cases_for(lo, hi, allow_configured=False):
@@ -70,13 +84,39 @@ def _source():
     return dict(commit=commit, tracked_changes=bool(dirty))
 
 
+_MODEL = {}
+
+
+def _load_model(path):
+    path = str(Path(path).resolve())
+    if path not in _MODEL:
+        from target_rl.v4r.drag_residual import verify_model
+        _MODEL[path] = verify_model(json.loads(Path(path).read_text(encoding='utf-8')))
+    return _MODEL[path]
+
+
+def _fit_seeds(model):
+    seeds = {int(c.rsplit('_', 2)[1]) for c in model['fit_cases']}
+    if 'drag_model' in model:
+        seeds |= _fit_seeds(model['drag_model'])
+    return seeds
+
+
+def _refuse_fit_overlap(cases, models):
+    seeds = {int(c['scenario']['seed']) for c in cases}
+    for name, model in models.items():
+        if seeds & _fit_seeds(model):
+            raise SystemExit(f'Scenarios overlap the model-fit scenarios of {name}')
+
+
 # ------------------------------------------------------------------------------------------- telemetry
 def _telemetry_job(args):
-    case, out = args
+    case, out, model_path, q_margin = args
     from target_rl import config
     from target_rl.v4r.drag_residual import telemetry_flight
     t0 = time.perf_counter()
-    result, rows = telemetry_flight(case, config.load())
+    model = _load_model(model_path) if model_path else None
+    result, rows = telemetry_flight(case, config.load(), model, q_margin)
     path = Path(out)/f"{case['case_id']}.npy"
     np.save(path, rows)
     return dict(case=case['case_id'], stratum=case['case_id'][-1], hit=bool(result['hit']), G=result['G'],
@@ -85,13 +125,20 @@ def _telemetry_job(args):
 
 
 def telemetry(a):
+    cases = cases_for(a.seeds[0], a.seeds[1])
+    controller = dict(kind='strong_pc')
+    if a.model:
+        model = _load_model(a.model)
+        _refuse_fit_overlap(cases, {'controller': model})
+        controller = dict(kind='learned_drag_pc', model_sha256=model['sha256'], model_file_sha256=_sha(a.model),
+                          certifier_q_margin=a.certifier_q_margin)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
-    cases = cases_for(a.seeds[0], a.seeds[1])
-    rows = _pool(_telemetry_job, [(c, str(out)) for c in cases], a.workers)
+    model_path = str(Path(a.model).resolve()) if a.model else None
+    rows = _pool(_telemetry_job, [(c, str(out), model_path, a.certifier_q_margin) for c in cases], a.workers)
     from target_rl.v4r.drag_residual import TELEMETRY_SCHEMA, TELEMETRY_COLUMNS
     index = dict(schema=TELEMETRY_SCHEMA, columns=list(TELEMETRY_COLUMNS), seeds=list(a.seeds),
-                 source=_source(), created=datetime.now(timezone.utc).isoformat(),
+                 source=_source(), created=datetime.now(timezone.utc).isoformat(), controller=controller,
                  flights=sorted(rows, key=lambda r: r['case']))
     _write(out/'index.json', json.dumps(index, indent=1))
     print('TELEMETRY_COMPLETE', sum(r['hit'] for r in rows), '/', len(rows), flush=True)
@@ -113,37 +160,129 @@ def fit(a):
             if _sha(path) != f['sha256']:
                 raise SystemExit('Telemetry file changed: '+str(path))
             flights.append((f['case'], measurements(np.load(path))))
-        identity.append(dict(seeds=index['seeds'], source=index['source'], index_sha256=_sha(d/'index.json')))
-    model = fit_model(flights, fit_identity=dict(telemetry=identity, id=content_hash(identity)))
+        identity.append(dict(seeds=index['seeds'], source=index['source'], index_sha256=_sha(d/'index.json'),
+                             controller=index.get('controller', dict(kind='strong_pc'))))
+    fit_identity = dict(telemetry=identity, id=content_hash(identity))
+    t0 = time.perf_counter()
+    if a.kind == 'poly':
+        model = fit_model(flights, fit_identity=fit_identity)
+        hidden = ('beta',)
+    else:
+        from multiprocessing import get_context
+        from target_rl.v4r.drag_nn import fit_nn_model
+        with get_context('spawn').Pool(min(a.workers, a.members)) as pool:
+            model = fit_nn_model(flights, n_members=a.members, fit_identity=fit_identity, pool=pool)
+        hidden = ('table', 'spread', 'weights', 'member_diagnostics')
     _write(out, json.dumps(model, indent=1))
-    print(json.dumps({k: model[k] for k in ('n_flights', 'n_measurements', 'sha256')}))
+    print(json.dumps({k: model[k] for k in ('schema', 'n_flights', 'n_measurements', 'sha256')}),
+          'fit_wall_s', round(time.perf_counter()-t0, 1))
     for key in ('h', 'g'):
-        print(key, {k: v for k, v in model[key].items() if k != 'beta'})
+        print(key, {k: v for k, v in model[key].items() if k not in hidden}, flush=True)
+
+
+# ------------------------------------------------------------------------------------------- policy
+def _collect_job(args):
+    case, out, model_path, q_margin, policy_path = args
+    from target_rl import config
+    from target_rl.v4r.policy_control import collect_flight
+    t0 = time.perf_counter()
+    policy = _load_model(policy_path) if policy_path else None
+    row = collect_flight(case, config.load(), _load_model(model_path), q_margin, policy)
+    path = Path(out)/f"{case['case_id']}.npz"
+    np.savez(path, obs=row['obs'], plans=row['plans'])
+    r = row['result']
+    return dict(case=case['case_id'], stratum=case['case_id'][-1], actor=row['actor'], hit=bool(r['hit']),
+                G=r['G'], dD=r['dD_km'], dV=r['dV_mps'], category=r['failure_category'],
+                n_plans=int(len(row['plans'])), max_plan_gap=row['max_plan_gap'], sha256=_sha(path),
+                wall=time.perf_counter()-t0)
+
+
+def collect(a):
+    cases = cases_for(a.seeds[0], a.seeds[1])
+    model = _load_model(a.model)
+    actors = {'drag_model': model}
+    if a.policy:
+        actors['policy'] = _load_model(a.policy)
+    _refuse_fit_overlap(cases, actors)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=False)
+    model_path = str(Path(a.model).resolve())
+    policy_path = str(Path(a.policy).resolve()) if a.policy else None
+    rows = _pool(_collect_job, [(c, str(out), model_path, a.certifier_q_margin, policy_path) for c in cases],
+                 a.workers)
+    index = dict(schema='v4r-mbrl-plan-data/1', seeds=list(a.seeds), source=_source(),
+                 created=datetime.now(timezone.utc).isoformat(),
+                 planner=dict(drag_model_sha256=model['sha256'], certifier_q_margin=a.certifier_q_margin),
+                 actor=dict(kind='policy', policy_sha256=actors['policy']['sha256']) if a.policy
+                 else dict(kind='planner'),
+                 flights=sorted(rows, key=lambda r: r['case']))
+    _write(out/'index.json', json.dumps(index, indent=1))
+    print('COLLECT_COMPLETE', sum(r['hit'] for r in rows), '/', len(rows), flush=True)
+
+
+def train_policy(a):
+    from target_rl.plan_identity import content_hash
+    from target_rl.v4r.policy_control import fit_policy
+    out = Path(a.out)
+    if out.exists():
+        raise SystemExit('Policy output exists; never overwritten')
+    model = _load_model(a.model)
+    samples, identity, dropped = [], [], 0
+    for d in a.data:
+        d = Path(d)
+        index = json.loads((d/'index.json').read_text(encoding='utf-8'))
+        if index['planner']['drag_model_sha256'] != model['sha256']:
+            raise SystemExit('Plan data was labeled by a different drag model: '+str(d))
+        for f in index['flights']:
+            path = d/f"{f['case']}.npz"
+            if _sha(path) != f['sha256']:
+                raise SystemExit('Plan data file changed: '+str(path))
+            z = np.load(path)
+            # A flight that ends inside its first cycle (an early total failure of a bad
+            # policy) carries no correction label; it is dropped and counted, never rerun.
+            if len(z['obs']) < 2:
+                dropped += 1
+                continue
+            samples.append((f['case'], z['obs'], z['plans']))
+        identity.append(dict(seeds=index['seeds'], source=index['source'], actor=index['actor'],
+                             index_sha256=_sha(d/'index.json')))
+    if dropped:
+        print('SKIPPED_SHORT_FLIGHTS', dropped, flush=True)
+    fit_identity = dict(plan_data=identity, id=content_hash(identity))
+    t0 = time.perf_counter()
+    policy = fit_policy(samples, model, certifier_q_margin=a.certifier_q_margin, hidden=a.hidden,
+                        fit_identity=fit_identity)
+    _write(out, json.dumps(policy, indent=1))
+    print(json.dumps({k: policy[k] for k in ('schema', 'n_flights', 'n_plans', 'sha256')}),
+          'train_wall_s', round(time.perf_counter()-t0, 1), flush=True)
+    for head in ('plan', 'correction'):
+        d = policy[head+'_diagnostics']
+        print(head, json.dumps({k: d[k] for k in ('train_rmse', 'holdout_rmse')}), flush=True)
 
 
 # ------------------------------------------------------------------------------------------- evaluate
-_MODEL = {}
-
-
 def _eval_job(args):
     method, case, model_path, evidence_dir, q_margin = args
     from target_rl import config
     from target_rl.v4r.flights import pc_flight
-    from target_rl.v4r.drag_residual import learned_pc_flight, verify_model
+    from target_rl.v4r.drag_residual import learned_pc_flight
     cfg = config.load()
     evidence = None
     if evidence_dir:
         evidence = Path(evidence_dir)/method/f"{case['case_id']}.jsonl.gz"
         evidence.parent.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
-    if method == 'strong_pc_morph':
+    if model_path is None:
+        if method != BASELINE:
+            raise ValueError(method)
         out = pc_flight(case, True, cfg, evidence)
-    elif method == 'learned_drag_pc_morph':
-        if model_path not in _MODEL:
-            _MODEL[model_path] = verify_model(json.loads(Path(model_path).read_text(encoding='utf-8')))
-        out = learned_pc_flight(case, cfg, _MODEL[model_path], evidence, q_margin)
     else:
-        raise ValueError(method)
+        model = _load_model(model_path)
+        if model['schema'].startswith('v4r-mbrl-policy/'):
+            from target_rl.v4r.policy_control import policy_flight
+            out = policy_flight(case, cfg, model, evidence)
+        else:
+            out = learned_pc_flight(case, cfg, model, evidence, q_margin)
     r = out['result']
     keep = ('G', 'hit', 'feasible', 'reason', 't_end', 'range_km', 'V_end', 'h_end', 'dD_km', 'dV_mps',
             'n_switches', 'failure_category', 'total_failure', 'physical_violation', 'min_margin', 'channels')
@@ -176,17 +315,37 @@ def cluster_bootstrap(rows, left, right, n=10000, seed=20261207):
                 bootstrap=n, resampling='whole disturbance scenario with both targets')
 
 
+def hit_rate_interval(rows, method, n=10000, seed=20261207):
+    by = {}
+    for r in rows:
+        if r['method'] == method:
+            by.setdefault(r['scenario_id'], []).append(float(r['hit']))
+    a = np.array([np.mean(v) for _, v in sorted(by.items())])
+    rng = np.random.default_rng(seed)
+    boot = np.array([a[rng.integers(0, len(a), len(a))].mean() for _ in range(n)])
+    return np.quantile(boot, [.025, .975]).tolist()
+
+
+def comparisons(methods):
+    """Every method against the baseline (methods[0]), then the last method against the second."""
+    pairs = [(m, methods[0]) for m in methods[1:]]
+    if len(methods) > 2:
+        pairs.append((methods[-1], methods[1]))
+    return pairs
+
+
 def summarize(rows, methods, cases):
     ids = sorted(c['case_id'] for c in cases)
     per = {m: {r['case_id']: r for r in rows if r['method'] == m} for m in methods}
     for m in methods:
         if sorted(per[m]) != ids:
             raise ValueError('Incomplete denominator for '+m)
-    out = dict(cases=len(ids), scenarios=len({c['scenario_id'] for c in cases}), methods={})
+    out = dict(cases=len(ids), scenarios=len({c['scenario_id'] for c in cases}), methods={}, paired=[])
     for m in methods:
         rr = list(per[m].values())
         out['methods'][m] = dict(
             hits=sum(r['hit'] for r in rr), hit_rate=float(np.mean([r['hit'] for r in rr])),
+            hit_rate_95pct=hit_rate_interval(rows, m),
             by_stratum={s: [sum(r['hit'] for r in rr if r['stratum'] == s), sum(r['stratum'] == s for r in rr)]
                         for s in 'FM'},
             mean_G=float(np.mean([r['G'] for r in rr])),
@@ -196,39 +355,53 @@ def summarize(rows, methods, cases):
             total_failures=sum(bool(r['total_failure']) for r in rr),
             failure_categories=dict(sorted(Counter(r['failure_category'] for r in rr).items())),
             mean_switches=float(np.mean([r['n_switches'] for r in rr])))
-    if len(methods) == 2:
-        a, b = methods[1], methods[0]
-        out['paired'] = cluster_bootstrap(rows, a, b)
-        out['rescued'] = [c for c in ids if not per[b][c]['hit'] and per[a][c]['hit']]
-        out['lost'] = [c for c in ids if per[b][c]['hit'] and not per[a][c]['hit']]
+    for a, b in comparisons(methods):
+        out['paired'].append(dict(cluster_bootstrap(rows, a, b),
+                                  rescued=[c for c in ids if not per[b][c]['hit'] and per[a][c]['hit']],
+                                  lost=[c for c in ids if per[b][c]['hit'] and not per[a][c]['hit']]))
     return out
 
 
+def parse_models(entries):
+    models = {}
+    for entry in entries:
+        name, path = entry.split('=', 1) if '=' in entry else (DEFAULT_MODEL_METHOD, entry)
+        if name in models or name == BASELINE:
+            raise SystemExit('Duplicate or reserved method name: '+name)
+        models[name] = str(Path(path).resolve())
+    return models
+
+
 def evaluate(a):
+    paths = parse_models(a.model)
+    methods = tuple(a.methods.split(',')) if a.methods else (BASELINE, *paths)
+    if any(m != BASELINE and m not in paths for m in methods):
+        raise SystemExit('Every method other than the baseline needs a model')
+    models = {name: _load_model(p) for name, p in paths.items() if name in methods}
+    cases = cases_for(a.seeds[0], a.seeds[1], a.development_reuse)
+    _refuse_fit_overlap(cases, models)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
-    methods = tuple(a.methods.split(',')) if a.methods else METHODS
-    model = json.loads(Path(a.model).read_text(encoding='utf-8'))
-    from target_rl.v4r.drag_residual import verify_model
-    verify_model(model)
-    cases = cases_for(a.seeds[0], a.seeds[1], a.development_reuse)
-    if {int(c['scenario']['seed']) for c in cases} & {int(c.rsplit('_', 2)[1]) for c in model['fit_cases']}:
-        raise SystemExit('Evaluation scenarios overlap the model-fit scenarios')
     opened = dict(opened=datetime.now(timezone.utc).isoformat(), seeds=list(a.seeds), methods=list(methods),
-                  cases=len(cases), model_sha256=model['sha256'], model_file_sha256=_sha(a.model),
+                  cases=len(cases),
+                  models={n: dict(schema=m['schema'], sha256=m['sha256'], file_sha256=_sha(paths[n]))
+                          for n, m in models.items()},
                   source=_source(), workers=a.workers, evidence=bool(a.evidence),
                   certifier_q_margin=a.certifier_q_margin,
                   development_reuse_of_configured_split=bool(a.development_reuse))
     _write(out/'opened.json', json.dumps(opened, indent=1))
-    jobs = [(m, c, str(Path(a.model).resolve()), str(out/'evidence') if a.evidence else None,
-             a.certifier_q_margin) for c in cases for m in methods]
+    jobs = [(m, c, paths.get(m), str(out/'evidence') if a.evidence else None, a.certifier_q_margin)
+            for c in cases for m in methods]
     stream = (out/'flights.jsonl').open('a', encoding='utf-8')
     rows = _pool(_eval_job, jobs, a.workers, stream)
     stream.close()
     summary = summarize(rows, methods, cases)
-    result = dict(schema='v4r-learned-drag-paired-test/1', opened=opened, summary=summary)
+    result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened, summary=summary)
     _write(out/'result.json', json.dumps(result, indent=1))
-    print('EVALUATION_RESULT '+json.dumps(summary), flush=True)
+    print('EVALUATION_RESULT '+json.dumps({k: v for k, v in summary.items() if k != 'paired'}), flush=True)
+    for p in summary['paired']:
+        print('PAIRED '+json.dumps({k: v for k, v in p.items() if k not in ('rescued', 'lost')}),
+              'rescued', len(p['rescued']), 'lost', len(p['lost']), flush=True)
 
 
 def _pool(fn, jobs, workers, stream=None):
@@ -251,26 +424,45 @@ def _pool(fn, jobs, workers, stream=None):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest='cmd', required=True)
+    margin_help = 'cap each phase r of the learned PC at (1-margin) times the measured density ratio'
     t = sub.add_parser('telemetry')
     t.add_argument('--seeds', nargs=2, type=int, required=True)
     t.add_argument('--out', required=True)
     t.add_argument('--workers', type=int, default=6)
+    t.add_argument('--model', default=None, help='record the learned-drag PC with this model')
+    t.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     f = sub.add_parser('fit')
     f.add_argument('--telemetry', nargs='+', required=True)
     f.add_argument('--out', required=True)
+    f.add_argument('--kind', choices=('poly', 'nn'), default='poly')
+    f.add_argument('--members', type=int, default=5)
+    f.add_argument('--workers', type=int, default=5)
+    c = sub.add_parser('collect')
+    c.add_argument('--seeds', nargs=2, type=int, required=True)
+    c.add_argument('--model', required=True, help='drag model used by the planner that labels plans')
+    c.add_argument('--out', required=True)
+    c.add_argument('--workers', type=int, default=6)
+    c.add_argument('--policy', default=None, help='the policy flies and the planner relabels its states')
+    c.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
+    p = sub.add_parser('train-policy')
+    p.add_argument('--data', nargs='+', required=True)
+    p.add_argument('--model', required=True, help='drag model embedded into the policy for flight')
+    p.add_argument('--out', required=True)
+    p.add_argument('--hidden', type=int, default=48)
+    p.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e = sub.add_parser('evaluate')
     e.add_argument('--seeds', nargs=2, type=int, required=True)
-    e.add_argument('--model', required=True)
+    e.add_argument('--model', action='append', required=True, help='[NAME=]MODEL.json, repeatable')
     e.add_argument('--out', required=True)
     e.add_argument('--workers', type=int, default=6)
     e.add_argument('--evidence', action='store_true')
     e.add_argument('--methods', default='')
-    e.add_argument('--certifier-q-margin', type=float, default=None,
-                   help='learned PC plans must keep the standard-atmosphere dynamic pressure below (1-margin) q_max')
+    e.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e.add_argument('--development-reuse', action='store_true',
                    help='allow already exposed configured splits; never for an independent test')
     a = ap.parse_args()
-    dict(telemetry=telemetry, fit=fit, evaluate=evaluate)[a.cmd](a)
+    dict(telemetry=telemetry, fit=fit, evaluate=evaluate, collect=collect,
+         **{'train-policy': train_policy})[a.cmd](a)
 
 
 if __name__ == '__main__':

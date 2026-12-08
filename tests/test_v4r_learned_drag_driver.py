@@ -1,0 +1,84 @@
+"""Driver helpers: model parsing, method comparisons, fit-seed overlap and summary schema."""
+import importlib.util
+from pathlib import Path
+import sys
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'src'))
+
+
+@pytest.fixture(scope='module')
+def driver():
+    spec = importlib.util.spec_from_file_location('v4r_learned_drag', ROOT/'scripts'/'v4r_learned_drag.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_parse_models_names_and_rejects_duplicates(driver, tmp_path):
+    one = tmp_path/'a.json'
+    two = tmp_path/'b.json'
+    parsed = driver.parse_models([str(one), f'nn_pc={two}'])
+    assert parsed[driver.DEFAULT_MODEL_METHOD] == str(one.resolve())
+    assert parsed['nn_pc'] == str(two.resolve())
+    with pytest.raises(SystemExit):
+        driver.parse_models([str(one), f'{driver.DEFAULT_MODEL_METHOD}={two}'])
+    with pytest.raises(SystemExit):
+        driver.parse_models([f'{driver.BASELINE}={one}'])
+
+
+def test_comparisons_pair_every_method_with_baseline_then_chained(driver):
+    assert driver.comparisons(('strong_pc_morph', 'poly')) == [('poly', 'strong_pc_morph')]
+    assert driver.comparisons(('strong_pc_morph', 'poly', 'nn')) == [
+        ('poly', 'strong_pc_morph'), ('nn', 'strong_pc_morph'), ('nn', 'poly')]
+    assert all(isinstance(p, tuple) for p in driver.comparisons(('a', 'b', 'c', 'd')))
+
+
+def test_refuse_fit_overlap_uses_scenario_seeds(driver):
+    model = {'fit_cases': ['ld_66000_F', 'ld_66000_M', 'ld_66001_F']}
+    cases = [dict(scenario=dict(seed=66001))]
+    with pytest.raises(SystemExit):
+        driver._refuse_fit_overlap(cases, {'m': model})
+    driver._refuse_fit_overlap([dict(scenario=dict(seed=66002))], {'m': model})
+
+
+def _rows(methods, hits):
+    rows = []
+    for m in methods:
+        for i, hit in enumerate(hits[m]):
+            rows.append(dict(method=m, case_id=f'ld_{8000+i//2}_{"FM"[i % 2]}', scenario_id=f'ld_{8000+i//2}',
+                             stratum='FM'[i % 2], hit=hit, G=float(hit), dD_km=1., dV_mps=2., n_switches=1,
+                             failure_category='hit' if hit else 'miss_distance', physical_violation=False,
+                             total_failure=False))
+    return rows
+
+
+def test_summarize_reports_per_method_and_paired_lists(driver):
+    methods = ('strong_pc_morph', 'poly', 'nn')
+    hits = {'strong_pc_morph': [1, 0, 0, 1, 0, 0, 1, 0],
+            'poly': [1, 1, 0, 1, 0, 1, 1, 0],
+            'nn': [1, 1, 1, 1, 0, 1, 1, 1]}
+    rows = _rows(methods, hits)
+    cases = [dict(case_id=f'ld_{8000+i//2}_{"FM"[i % 2]}', scenario_id=f'ld_{8000+i//2}') for i in range(8)]
+    out = driver.summarize(rows, methods, cases)
+    assert out['cases'] == 8 and out['scenarios'] == 4
+    assert out['methods']['strong_pc_morph']['hits'] == 3
+    assert out['methods']['nn']['hit_rate'] == pytest.approx(7/8)
+    assert out['methods']['poly']['by_stratum']['F'] == [2, 4]
+    assert [p['comparison'] for p in out['paired']] == [
+        'poly minus strong_pc_morph', 'nn minus strong_pc_morph', 'nn minus poly']
+    chained = out['paired'][2]
+    assert chained['rescued'] == ['ld_8001_F', 'ld_8003_M']
+    assert chained['lost'] == []
+    assert chained['mean_hit_difference'] == pytest.approx(.25)
+
+
+def test_summarize_requires_a_complete_denominator(driver):
+    methods = ('strong_pc_morph', 'nn')
+    rows = _rows(methods, {'strong_pc_morph': [1, 0], 'nn': [1]})
+    cases = [dict(case_id='ld_8000_F', scenario_id='ld_8000'), dict(case_id='ld_8000_M', scenario_id='ld_8000')]
+    with pytest.raises(ValueError):
+        driver.summarize(rows, methods, cases)

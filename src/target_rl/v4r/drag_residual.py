@@ -85,8 +85,12 @@ def detach_recorder(env):
     _SINKS.pop(id(env.est), None)
 
 
-def telemetry_flight(case, cfg):
-    """One unchanged strong-PC flight returning its outcome and per-0.5 s estimator inputs."""
+def telemetry_flight(case, cfg, model=None, certifier_q_margin=None):
+    """One certified flight returning its outcome and per-0.5 s estimator inputs.
+
+    Without a model this is the unchanged strong PC; with one it is the learned-drag PC
+    (on-policy data for the next model fit).
+    """
     from .flights import pc_flight, new_flight
     from . import flights as FL
     created = []
@@ -97,7 +101,10 @@ def telemetry_flight(case, cfg):
         return env
     FL.new_flight = tracked
     try:
-        out = pc_flight(case, True, cfg)
+        if model is None:
+            out = pc_flight(case, True, cfg)
+        else:
+            out = learned_pc_flight(case, cfg, model, None, certifier_q_margin)
     finally:
         FL.new_flight = new_flight
         for env, _ in created:
@@ -181,6 +188,12 @@ def fit_model(flights, holdout_frac=.25, seed=20261207, fit_identity=None):
 
 
 def verify_model(model):
+    from . import drag_nn
+    if model.get('schema') == drag_nn.SCHEMA:
+        return drag_nn.verify_nn_model(model)
+    if model.get('schema', '').startswith('v4r-mbrl-policy/'):
+        from . import policy_control
+        return policy_control.verify_policy(model)
     if model.get('schema') != SCHEMA or model.get('sha256') != content_hash({k: v for k, v in model.items()
                                                                            if k != 'sha256'}):
         raise ValueError('Learned drag model identity mismatch')
@@ -196,18 +209,25 @@ def verify_model(model):
 # ---------------------------------------------------------------------------------------------- controller
 class LearnedDrag:
     def __init__(self, model):
+        from . import drag_nn
         self.model = verify_model(deepcopy(model))
-        self.bh = np.asarray(self.model['h']['beta'], float)
-        self.bg = np.asarray(self.model['g']['beta'], float)
         self.clip = float(self.model['log_clip'])
         self.bounds = tuple(map(float, self.model['scale_bounds']))
         self.prior = math.exp(float(self.model['prior_log_scale']))
+        if self.model['schema'] == drag_nn.SCHEMA:
+            self._h = drag_nn.Table(self.model['h']['table'])
+            self._g = drag_nn.Table(self.model['g']['table'])
+        else:
+            bh = np.asarray(self.model['h']['beta'], float)
+            bg = np.asarray(self.model['g']['beta'], float)
+            self._h = lambda mach, cl, w: float(basis(mach, cl, w)@bh)
+            self._g = lambda mach, cl, w: float(basis(mach, cl, w)@bg)
 
     def h(self, mach, cl, w):
-        return float(np.clip(basis(mach, cl, w)@self.bh, -self.clip, self.clip))
+        return float(min(max(self._h(mach, cl, w), -self.clip), self.clip))
 
     def g(self, mach, cl, w_eff):
-        return float(np.clip(basis(mach, cl, min(max(w_eff, 0.), 1.))@self.bg, -self.clip, self.clip))
+        return float(min(max(self._g(mach, cl, min(max(w_eff, 0.), 1.)), -self.clip), self.clip))
 
     def scale(self, env):
         """Scenario drag scale relative to the learned model, from the existing online estimate."""
