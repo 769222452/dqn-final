@@ -1,0 +1,241 @@
+{
+  "development_hits": {
+    "mbrl_v1": 26,
+    "mbrl_v2": 9,
+    "mbrl_v3": 28
+  },
+  "selected": "mbrl_v3",
+  "unique_npz_count": 1536,
+  "collection_rounds": {
+    "r0": {
+      "index_sha256": "017b718d3b32585dcf1c4b2eff739da27c7f62e973c9d042e912e01e7d6da61c",
+      "files": 512,
+      "plans": 12793,
+      "collection_hits": 489
+    },
+    "r1": {
+      "index_sha256": "3570dbbbd583deb6d63240762cf058c28ae78193c3eb21cb021712a7101a3e52",
+      "files": 512,
+      "plans": 12800,
+      "collection_hits": 410
+    },
+    "r2": {
+      "index_sha256": "4a65140b374cc36111ae409d3599ce186c2bec9f4740558bf10304b2ed0e0c9d",
+      "files": 512,
+      "plans": 12781,
+      "collection_hits": 67
+    }
+  },
+  "policies": {
+    "mbrl_v1": {
+      "policy_file_sha256": "18db420dbc340d010af1f41e50817f3043b1774a283ba8825a2fbefe942518dc",
+      "rounds": [
+        {
+          "index_sha256": "017b718d3b32585dcf1c4b2eff739da27c7f62e973c9d042e912e01e7d6da61c",
+          "seed_range": [
+            66400,
+            66655
+          ],
+          "counts": {
+            "train_first_cycle": 384,
+            "train_corrections": 9214,
+            "internal_validation_first_cycle": 128,
+            "internal_validation_corrections": 3067
+          },
+          "short_flights": [],
+          "pooled_by_split": {
+            "train": {
+              "corrections": 9214,
+              "components": 55284,
+              "clipped_components": 754,
+              "clipped_fraction": 0.01363866579842269,
+              "original_plan_rmse": 0.029796418722137043,
+              "clipped_delta_rmse": 0.027048854715619283
+            },
+            "internal_validation": {
+              "corrections": 3067,
+              "components": 18402,
+              "clipped_components": 225,
+              "clipped_fraction": 0.012226931855233127,
+              "original_plan_rmse": 0.030842403389254994,
+              "clipped_delta_rmse": 0.028747698991033074
+            }
+          }
+        }
+      ],
+      "teacher_previous_plan": "NOT_RECORDED"
+    },
+    "mbrl_v2": {
+      "policy_file_sha256": "9c99c5b888002023c77de7c7329476628df48a6a579ffbd0decb8f8ec9ed1f10",
+      "rounds": [
+        {
+          "index_sha256": "017b718d3b32585dcf1c4b2eff739da27c7f62e973c9d042e912e01e7d6da61c",
+          "seed_range": [
+            66400,
+            66655
+          ],
+          "counts": {
+            "train_first_cycle": 386,
+            "train_corrections": 9257,
+            "internal_validation_first_cycle": 126,
+            "internal_validation_corrections": 3024
+          },
+          "short_flights": [],
+          "pooled_by_split": {
+            "train": {
+              "corrections": 9257,
+              "components": 55542,
+              "clipped_components": 735,
+              "clipped_fraction": 0.013233228907853516,
+              "original_plan_rmse": 0.040673132285683984,
+              "clipped_delta_rmse": 0.03889631042540844
+            },
+            "internal_validation": {
+              "corrections": 3024,
+              "components": 18144,
+              "clipped_components": 244,
+              "clipped_fraction": 0.013447971781305114,
+              "original_plan_rmse": 0.04489092324101999,
+              "clipped_delta_rmse": 0.04343402896472017
+            }
+          }
+        },
+        {
+          "index_sha256": "3570dbbbd583deb6d63240762cf058c28ae78193c3eb21cb021712a7101a3e52",
+          "seed_range": [
+            66656,
+            66911
+          ],
+          "counts": {
+            "train_first_cycle": 382,
+            "train_corrections": 9168,
+            "internal_validation_first_cycle": 130,
+            "internal_validation_corrections": 3120
+          },
+          "short_flights": [],
+          "pooled_by_split": {
+            "train": {
+              "corrections": 9168,
+              "components": 55008,
+              "clipped_components": 9517,
+              "clipped_fraction": 0.173011198371146,
+              "original_plan_rmse": 0.09621201623086933,
+              "clipped_delta_rmse": 0.07543054832107207
+            },
+            "internal_validation": {
+              "corrections": 3120,
+              "components": 18720,
+              "clipped_components": 2552,
+              "clipped_fraction": 0.1363247863247863,
+              "original_plan_rmse": 0.09757180651402426,
+              "clipped_delta_rmse": 0.07998349027462992
+            }
+          }
+        }
+      ],
+      "teacher_previous_plan": "NOT_RECORDED"
+    },
+    "mbrl_v3": {
+      "policy_file_sha256": "d2363cf2b698214df8f7954623602730bffa786ec1dfcd642de6dfb54d452956",
+      "rounds": [
+        {
+          "index_sha256": "017b718d3b32585dcf1c4b2eff739da27c7f62e973c9d042e912e01e7d6da61c",
+          "seed_range": [
+            66400,
+            66655
+          ],
+          "counts": {
+            "train_first_cycle": 382,
+            "train_corrections": 9161,
+            "internal_validation_first_cycle": 130,
+            "internal_validation_corrections": 3120
+          },
+          "short_flights": [],
+          "pooled_by_split": {
+            "train": {
+              "corrections": 9161,
+              "components": 54966,
+              "clipped_components": 714,
+              "clipped_fraction": 0.012989848269839538,
+              "original_plan_rmse": 0.04365378910187591,
+              "clipped_delta_rmse": 0.042179832163928094
+            },
+            "internal_validation": {
+              "corrections": 3120,
+              "components": 18720,
+              "clipped_components": 265,
+              "clipped_fraction": 0.014155982905982906,
+              "original_plan_rmse": 0.04735425142031157,
+              "clipped_delta_rmse": 0.04557214449673725
+            }
+          }
+        },
+        {
+          "index_sha256": "3570dbbbd583deb6d63240762cf058c28ae78193c3eb21cb021712a7101a3e52",
+          "seed_range": [
+            66656,
+            66911
+          ],
+          "counts": {
+            "train_first_cycle": 394,
+            "train_corrections": 9456,
+            "internal_validation_first_cycle": 118,
+            "internal_validation_corrections": 2832
+          },
+          "short_flights": [],
+          "pooled_by_split": {
+            "train": {
+              "corrections": 9456,
+              "components": 56736,
+              "clipped_components": 9219,
+              "clipped_fraction": 0.16248942470389172,
+              "original_plan_rmse": 0.09379920289194064,
+              "clipped_delta_rmse": 0.07419264444404969
+            },
+            "internal_validation": {
+              "corrections": 2832,
+              "components": 16992,
+              "clipped_components": 2850,
+              "clipped_fraction": 0.16772598870056496,
+              "original_plan_rmse": 0.09629691455025569,
+              "clipped_delta_rmse": 0.0753249136912567
+            }
+          }
+        },
+        {
+          "index_sha256": "4a65140b374cc36111ae409d3599ce186c2bec9f4740558bf10304b2ed0e0c9d",
+          "seed_range": [
+            66912,
+            67167
+          ],
+          "counts": {
+            "train_first_cycle": 376,
+            "train_corrections": 9005,
+            "internal_validation_first_cycle": 136,
+            "internal_validation_corrections": 3264
+          },
+          "short_flights": [],
+          "pooled_by_split": {
+            "train": {
+              "corrections": 9005,
+              "components": 54030,
+              "clipped_components": 16313,
+              "clipped_fraction": 0.30192485656116974,
+              "original_plan_rmse": 0.14087264653364182,
+              "clipped_delta_rmse": 0.06726339108022904
+            },
+            "internal_validation": {
+              "corrections": 3264,
+              "components": 19584,
+              "clipped_components": 6249,
+              "clipped_fraction": 0.3190870098039216,
+              "original_plan_rmse": 0.14777908774508955,
+              "clipped_delta_rmse": 0.07695461460202932
+            }
+          }
+        }
+      ],
+      "teacher_previous_plan": "NOT_RECORDED"
+    }
+  }
+}

@@ -54,6 +54,19 @@ def test_real_scientific_failure_in_denominator():
     assert audit['missing_flat_fields']['exception'] == 2
 
 
+@pytest.mark.parametrize('dr,dv,hit,expected', [(5.,25.,True,1.), (10.,0.,False,-.5),
+                                                  (6.,40.,False,-.5), (1000.,0.,False,-3.)])
+def test_terminal_reward_including_tolerance_and_cap(dr, dv, hit, expected):
+    rows, cases = sample()
+    row = rows[0]
+    row.update(range_km=100.+dr, V_end=1250.+dv, dD_km=dr, dV_mps=dv, hit=hit, G=expected,
+               failure_category='COMPLETED_HIT' if hit else 'COMPLETED_MISS')
+    assert audit_rows(rows, ['pc'], cases)['errors'] == []
+    row['G'] = expected-.01 if hit else expected+.01
+    errors = audit_rows(rows, ['pc'], cases)['errors']
+    assert len(errors) == 1 and 'line 1: G disagrees' in errors[0]
+
+
 @pytest.mark.parametrize('text', ['{"x":NaN}', '{"x":Infinity}', '{"x":1e999}', '{"x":0,"x":1}'])
 def test_strict_json(text):
     with pytest.raises(ValueError):

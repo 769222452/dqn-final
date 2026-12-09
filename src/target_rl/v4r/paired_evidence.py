@@ -70,7 +70,7 @@ def number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def check_row(row, case):
+def check_row(row, case, cfg):
     from target_rl.plan_evidence import classify_failure
 
     if row.get('scenario_id') != case['scenario_id'] or row.get('stratum') != case['case_id'].rsplit('_', 1)[-1]:
@@ -115,8 +115,6 @@ def check_row(row, case):
     completed = row['failure_category'] in ('COMPLETED_HIT', 'COMPLETED_MISS')
     if row['feasible'] != completed or (row['reason'] == 'END') != completed:
         raise ValueError("feasibility or terminal reason contradicts failure category")
-    if not completed and row['G'] != -4.:
-        raise ValueError("scientific failure contradicts frozen failure reward")
     target = case['target']
     for end, error, field in [('range_km', 'dD_km', 'range_km'), ('V_end', 'dV_mps', 'speed_mps')]:
         if not math.isclose(row[end] - target[field], row[error], rel_tol=0, abs_tol=1e-7):
@@ -125,9 +123,25 @@ def check_row(row, case):
                           ('target_speed_mps', target['speed_mps'])]:
         if key in row and row[key] != expected:
             raise ValueError(f"{key} contradicts manifest")
-    hit = completed and abs(row['dD_km']) <= 5 and abs(row['dV_mps']) <= 25
+    # Reconstruct directly from endpoints and the separately supplied case target.
+    dr = row['range_km'] - target['range_km']
+    dv = row['V_end'] - target['speed_mps']
+    limits, reward = cfg['hit'], cfg['reward']
+    hit = completed and abs(dr) <= limits['range_km'] and abs(dv) <= limits['speed_mps']
     if row['hit'] != hit or (row['failure_category'] == 'COMPLETED_HIT') != hit:
         raise ValueError("hit contradicts terminal status or frozen tolerances")
+    if not completed:
+        expected = reward['violation']
+    elif hit:
+        expected = reward['hit_bonus']
+    elif reward.get('shape') == 'log_tol':
+        z = math.hypot(dr / limits['range_km'], dv / limits['speed_mps'])
+        expected = -min(0.5 * math.log2(max(z, 1.0)), reward['miss_cap'])
+    else:
+        raise ValueError("unsupported reward shape for the frozen learned-drag experiment")
+    atol = 1e-12 if completed and not hit else 0.
+    if not number(row['G']) or not math.isclose(row['G'], expected, rel_tol=0., abs_tol=atol):
+        raise ValueError(f"G disagrees with frozen terminal reward: recorded={row['G']}, expected={expected}")
 
 
 def check_controller(row, identities):
@@ -147,16 +161,6 @@ def check_evidence(folder, row, case):
         raise ValueError("evidence path or digest mismatch")
     with gzip.open(path, 'rt', encoding='utf-8') as stream:
         header = strict_json(stream.readline())
-        ctrl = row['controller']
-        roles = {'legacy_pc': 'strong_pc_morph', 'mbrl_policy': 'mbrl_policy_morph',
-                 'legacy_pc_learned_drag': 'learned_drag_pc_morph'}
-        meta = header.get('metadata', {})
-        if (header.get('schema') != 'plan-flight-evidence/1' or header.get('kind') != 'header'
-                or meta.get('case') != case['case_id'] or meta.get('method') != roles.get(ctrl['kind'])):
-            raise ValueError("evidence header does not match case/controller")
-        for key in ('policy_sha256', 'model_sha256'):
-            if key in ctrl and meta.get(key) != ctrl[key]:
-                raise ValueError(f"evidence {key} mismatch")
         footer = None
         for line in stream:
             if footer is not None:
@@ -164,19 +168,39 @@ def check_evidence(folder, row, case):
             record = strict_json(line)
             if record['kind'] == 'outcome':
                 footer = record
-        if footer is None:
-            raise ValueError("missing terminal evidence outcome")
-        for key in ('G', 'hit', 'reason', 't_end', 'feasible', 'range_km', 'V_end', 'h_end',
-                    'dD_km', 'dV_mps', 'failure_category', 'physical_violation', 'total_failure',
-                    'n_switches', 'channels', 'min_margin', 'evidence_stats'):
-            if footer[key] != row[key]:
-                raise ValueError(f"evidence outcome disagrees on {key}")
-        if footer['target'] != case['target']['name'] or footer['exception'] is not None:
-            raise ValueError("evidence target mismatch or recorded exception")
+    check_evidence_endpoints(header, footer, row, case)
 
 
-def audit_rows(rows, methods, cases, identities=None, evidence=None):
+def check_evidence_endpoints(header, footer, row, case):
+    ctrl = row['controller']
+    roles = {'legacy_pc': 'strong_pc_morph', 'mbrl_policy': 'mbrl_policy_morph',
+             'legacy_pc_learned_drag': 'learned_drag_pc_morph'}
+    meta = header.get('metadata', {})
+    if (header.get('schema') != 'plan-flight-evidence/1' or header.get('kind') != 'header'
+            or meta.get('case') != case['case_id'] or meta.get('method') != roles.get(ctrl['kind'])):
+        raise ValueError("evidence header does not match case/controller")
+    for key in ('policy_sha256', 'model_sha256'):
+        if key in ctrl and meta.get(key) != ctrl[key]:
+            raise ValueError(f"evidence {key} mismatch")
+    if footer is None or footer.get('kind') != 'outcome':
+        raise ValueError("missing terminal evidence outcome")
+    for key in ('G', 'hit', 'reason', 't_end', 'feasible', 'range_km', 'V_end', 'h_end',
+                'dD_km', 'dV_mps', 'failure_category', 'physical_violation', 'total_failure',
+                'n_switches', 'channels', 'min_margin', 'evidence_stats'):
+        if footer[key] != row[key]:
+            raise ValueError(f"evidence outcome disagrees on {key}")
+    if footer['target'] != case['target']['name'] or footer['exception'] is not None:
+        raise ValueError("evidence target mismatch or recorded exception")
+    for key, field in [('target_range_km', 'range_km'), ('target_speed_mps', 'speed_mps')]:
+        if key in footer and footer[key] != case['target'][field]:
+            raise ValueError(f"archived {key} differs from the case manifest")
+
+
+def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
     """Errors refer to original 1-based JSONL lines, including both copies of a duplicate."""
+    from target_rl import config
+    if cfg is None:
+        cfg = config.load(config.ROOT / 'configs/v4r_decision_restart_s23.yaml')
     by_case = validate_manifest(cases, methods)
     seen = {}
     errors = []
@@ -191,7 +215,7 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None):
             if key in seen:
                 raise ValueError(f"duplicate {key}, first seen on line {seen[key]}")
             seen[key] = line
-            check_row(row, by_case[key[1]])
+            check_row(row, by_case[key[1]], cfg)
             if identities is not None:
                 check_controller(row, identities)
             if evidence is not None:

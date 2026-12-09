@@ -1,0 +1,352 @@
+{
+  "status": "VALID",
+  "errors": [],
+  "expected": 1024,
+  "missing_flat_fields": {
+    "exception": 1024,
+    "target": 1024
+  },
+  "controller_identity": "VERIFIED",
+  "evidence_files": "EXPORTED_DIGEST_HEADER_OUTCOME_MATCHED",
+  "manifest_origin": "EXTERNALLY_SUPPLIED_HISTORICAL_MANIFEST",
+  "archive_files_matched": 1024,
+  "historical_preregistered_gates": {
+    "hit_rate_above_90pct": false,
+    "paired_interval_excludes_zero": true,
+    "both_met": false
+  },
+  "directional_superiority": {
+    "hit_rate_above_90pct": false,
+    "paired_interval_strictly_positive": true,
+    "both_met": false
+  },
+  "summary": {
+    "cases": 512,
+    "scenarios": 256,
+    "methods": {
+      "strong_pc_morph": {
+        "hits": 397,
+        "hit_rate": 0.775390625,
+        "hit_rate_95pct": [
+          0.734375,
+          0.8125
+        ],
+        "by_stratum": {
+          "F": [
+            208,
+            256
+          ],
+          "M": [
+            189,
+            256
+          ]
+        },
+        "mean_G": 0.5779787982654838,
+        "mean_abs_dD_km": 12.153671628710855,
+        "mean_abs_dV_mps": 22.879216229682086,
+        "physical_violations": 1,
+        "total_failures": 3,
+        "failure_categories": {
+          "CERTIFICATION_REJECTED": 2,
+          "COMPLETED_HIT": 397,
+          "COMPLETED_MISS": 112,
+          "PHYSICAL_CONSTRAINT_VIOLATION": 1
+        },
+        "mean_switches": 9.607421875,
+        "nonhits": 115,
+        "strata": {
+          "F": {
+            "cases": 256,
+            "hits": 208,
+            "mean_G": 0.6610537988696171,
+            "mean_abs_dD_km": 8.783032479675187,
+            "mean_abs_dV_mps": 15.725493208241144,
+            "failure_categories": {
+              "COMPLETED_HIT": 208,
+              "COMPLETED_MISS": 47,
+              "CERTIFICATION_REJECTED": 1
+            }
+          },
+          "M": {
+            "cases": 256,
+            "hits": 189,
+            "mean_G": 0.49490379766135056,
+            "mean_abs_dD_km": 15.524310777746521,
+            "mean_abs_dV_mps": 30.032939251123047,
+            "failure_categories": {
+              "COMPLETED_MISS": 65,
+              "COMPLETED_HIT": 189,
+              "PHYSICAL_CONSTRAINT_VIOLATION": 1,
+              "CERTIFICATION_REJECTED": 1
+            }
+          }
+        },
+        "timing_and_events": {
+          "unit": "mean cumulative wall seconds per flight; measured component scopes may overlap",
+          "flight_wall_s": 34.83501670494297,
+          "plan_inference_wall_s": null,
+          "pc_optimization_wall_s": 4.913171664283254,
+          "recording_wall_s": 4.375482919039314,
+          "nominal_audit_rejections": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "pre": 0,
+            "post": 0
+          },
+          "separately_unrecorded_wall_s": [
+            "initialization_and_compilation",
+            "coarse_prediction",
+            "ocp_only"
+          ],
+          "certification_rejected_flights": 2,
+          "physical_violation_flights": 1
+        }
+      },
+      "mbrl_policy": {
+        "hits": 449,
+        "hit_rate": 0.876953125,
+        "hit_rate_95pct": [
+          0.84375,
+          0.90625
+        ],
+        "by_stratum": {
+          "F": [
+            220,
+            256
+          ],
+          "M": [
+            229,
+            256
+          ]
+        },
+        "mean_G": 0.8229529709732004,
+        "mean_abs_dD_km": 4.818864410621824,
+        "mean_abs_dV_mps": 14.477866145086328,
+        "physical_violations": 1,
+        "total_failures": 1,
+        "failure_categories": {
+          "COMPLETED_HIT": 449,
+          "COMPLETED_MISS": 62,
+          "PHYSICAL_CONSTRAINT_VIOLATION": 1
+        },
+        "mean_switches": 11.142578125,
+        "nonhits": 63,
+        "strata": {
+          "F": {
+            "cases": 256,
+            "hits": 220,
+            "mean_G": 0.8108974057048784,
+            "mean_abs_dD_km": 1.8614409287406266,
+            "mean_abs_dV_mps": 13.227423849412192,
+            "failure_categories": {
+              "COMPLETED_MISS": 36,
+              "COMPLETED_HIT": 220
+            }
+          },
+          "M": {
+            "cases": 256,
+            "hits": 229,
+            "mean_G": 0.8350085362415226,
+            "mean_abs_dD_km": 7.776287892503021,
+            "mean_abs_dV_mps": 15.728308440760465,
+            "failure_categories": {
+              "COMPLETED_HIT": 229,
+              "COMPLETED_MISS": 26,
+              "PHYSICAL_CONSTRAINT_VIOLATION": 1
+            }
+          }
+        },
+        "timing_and_events": {
+          "unit": "mean cumulative wall seconds per flight; measured component scopes may overlap",
+          "flight_wall_s": 30.453417408785754,
+          "plan_inference_wall_s": 0.010313077516002522,
+          "pc_optimization_wall_s": null,
+          "recording_wall_s": 4.380578803435128,
+          "nominal_audit_rejections": 0,
+          "oracle_attempts": 0,
+          "oracle_solver_calls": {
+            "pre": 0,
+            "post": 0
+          },
+          "separately_unrecorded_wall_s": [
+            "initialization_and_compilation",
+            "coarse_prediction",
+            "ocp_only"
+          ],
+          "certification_rejected_flights": 0,
+          "physical_violation_flights": 1
+        }
+      }
+    },
+    "paired": [
+      {
+        "comparison": "mbrl_policy minus strong_pc_morph",
+        "clusters": 256,
+        "mean_hit_difference": 0.1015625,
+        "hit_95pct": [
+          0.060546875,
+          0.142578125
+        ],
+        "mean_G_difference": 0.24497417270771651,
+        "G_95pct": [
+          0.1703217057520463,
+          0.3252529658292192
+        ],
+        "bootstrap": 10000,
+        "resampling": "whole disturbance scenario with both targets",
+        "rescued": [
+          "ld_72001_M",
+          "ld_72005_M",
+          "ld_72007_M",
+          "ld_72009_M",
+          "ld_72010_M",
+          "ld_72017_F",
+          "ld_72017_M",
+          "ld_72019_M",
+          "ld_72020_F",
+          "ld_72022_M",
+          "ld_72025_M",
+          "ld_72026_M",
+          "ld_72029_F",
+          "ld_72043_M",
+          "ld_72050_M",
+          "ld_72051_M",
+          "ld_72054_F",
+          "ld_72059_M",
+          "ld_72066_M",
+          "ld_72068_M",
+          "ld_72069_M",
+          "ld_72072_M",
+          "ld_72073_F",
+          "ld_72073_M",
+          "ld_72077_M",
+          "ld_72082_F",
+          "ld_72082_M",
+          "ld_72083_F",
+          "ld_72083_M",
+          "ld_72084_M",
+          "ld_72090_M",
+          "ld_72092_M",
+          "ld_72096_M",
+          "ld_72099_F",
+          "ld_72099_M",
+          "ld_72101_F",
+          "ld_72105_M",
+          "ld_72109_M",
+          "ld_72113_M",
+          "ld_72114_F",
+          "ld_72115_F",
+          "ld_72117_F",
+          "ld_72117_M",
+          "ld_72120_M",
+          "ld_72124_F",
+          "ld_72125_F",
+          "ld_72127_F",
+          "ld_72132_F",
+          "ld_72133_F",
+          "ld_72140_M",
+          "ld_72142_F",
+          "ld_72144_M",
+          "ld_72146_F",
+          "ld_72151_F",
+          "ld_72151_M",
+          "ld_72160_M",
+          "ld_72163_M",
+          "ld_72166_F",
+          "ld_72168_F",
+          "ld_72169_M",
+          "ld_72172_M",
+          "ld_72181_M",
+          "ld_72184_F",
+          "ld_72189_F",
+          "ld_72200_M",
+          "ld_72209_F",
+          "ld_72210_M",
+          "ld_72214_F",
+          "ld_72215_M",
+          "ld_72218_F",
+          "ld_72219_F",
+          "ld_72219_M",
+          "ld_72221_M",
+          "ld_72229_F",
+          "ld_72231_M",
+          "ld_72234_F",
+          "ld_72234_M",
+          "ld_72237_M",
+          "ld_72238_F",
+          "ld_72238_M",
+          "ld_72239_M",
+          "ld_72240_M",
+          "ld_72244_M",
+          "ld_72246_M",
+          "ld_72255_F"
+        ],
+        "lost": [
+          "ld_72003_F",
+          "ld_72003_M",
+          "ld_72010_F",
+          "ld_72011_F",
+          "ld_72012_F",
+          "ld_72014_F",
+          "ld_72028_F",
+          "ld_72030_M",
+          "ld_72036_M",
+          "ld_72041_M",
+          "ld_72049_F",
+          "ld_72095_F",
+          "ld_72103_F",
+          "ld_72110_F",
+          "ld_72115_M",
+          "ld_72116_M",
+          "ld_72126_M",
+          "ld_72133_M",
+          "ld_72134_M",
+          "ld_72139_F",
+          "ld_72156_F",
+          "ld_72160_F",
+          "ld_72172_F",
+          "ld_72178_M",
+          "ld_72185_F",
+          "ld_72192_F",
+          "ld_72196_M",
+          "ld_72197_F",
+          "ld_72201_F",
+          "ld_72235_F",
+          "ld_72242_F",
+          "ld_72251_M",
+          "ld_72252_M"
+        ],
+        "table": {
+          "both_hit": 364,
+          "left_only": 85,
+          "right_only": 33,
+          "neither": 30
+        },
+        "descriptive_stratum_hit_difference": {
+          "F": 0.046875,
+          "M": 0.15625
+        }
+      }
+    ]
+  },
+  "physical_trajectory_replay": "NOT_PERFORMED",
+  "inputs_sha256": {
+    "manifest": "af9ada36dda6d90c50216e1ddbe4089546e5d29cef79d6c84dfcc08730f5e62c",
+    "opened": "f9e2b45730a07ea6ad80188a6da69318628c3b2e8d34926bd103757d50326594",
+    "flights": "2159da8981e22933eae09d71ea16aa79f8eb0190d528d2579c3c1084750e6f2c",
+    "result": "4fa00bf2f55b039582d01ccfff20000e0edced655e56b56abcc3c74e635cb1ca",
+    "archive_index": "ea6f2442d10bb0ec9a1807192ea55090e481f2147f7a034780799ef6ecc0ec79"
+  },
+  "frozen_source_commit": "dadd94b181f2a8746c462f195336bdc6f40b8338",
+  "source_blob_sha256": {
+    "configs/v4r_decision_restart_s23.yaml": "6ea7f9bbf57fb2ef97ecca17249a10f956fe22e3a8a59d22810c67defd0e31ae",
+    "experiments/plan_feasibility_20261201/inputs/region.json": "40518f6d2ee3c9cc8a381599e31f784f3a7afc9a70cac9b1d40fa7e1439fde0e",
+    "src/target_rl/v4r/contracts.py": "9920b5360e4ea35209b2c6b2f417ad1d229c361f91a0666f70fe8c0d4e1f8a1b",
+    "src/target_rl/region.py": "827e2d381a3f205b1e40a6836b3684758e3e2bba4668ff63fce54ddf27f84f43",
+    "src/target_rl/flight.py": "770467f8affca26e4a3e048cca11b7f380272f4275b175a114fc4793e404167c"
+  },
+  "selection_input_sha256": {
+    "dev_eval_result.json": "f9d6a12ce3bc029c9c82115d78938e8b13983787829beadfddf1559d50461ce4",
+    "selected.json": "32c29447a07c1ffca05f5ccd3496f1ec5d1c273a085b416ff6e05b4b684b4d26"
+  }
+}

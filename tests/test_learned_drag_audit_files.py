@@ -11,7 +11,8 @@ from test_learned_drag_evidence import sample
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
-from audit_learned_drag import audit_files
+from audit_learned_drag import audit_files, check_archive_index
+from index_paired_archive import receipt
 from audit_plan_labels import audit as label_audit
 from describe_paired_targets import describe
 from v4r_learned_drag import policy_test_gates, summarize
@@ -49,8 +50,18 @@ def test_historical_and_bound_file_reports(tmp_path):
 @pytest.mark.parametrize('rate,interval,passes', [(.90,[.01,.1],False), (.95,[-.02,.1],False),
                                                   (.91,[.001,.12],True)])
 def test_gate_is_strict_and_conjunctive(rate, interval, passes):
-    s = dict(methods=dict(mbrl_policy=dict(hit_rate=rate)), paired=[dict(hit_95pct=interval)])
+    s = dict(methods=dict(mbrl_policy=dict(hit_rate=rate)),
+             paired=[dict(comparison='mbrl_policy minus strong_pc_morph', hit_95pct=interval)])
     assert policy_test_gates(s)['both_met'] == passes
+
+
+@pytest.mark.parametrize('interval,historical', [([-.12,-.01], True), ([-.12,0.], False), ([0.,.12], False)])
+def test_superiority_rejects_negative_or_zero_touching_intervals(interval, historical):
+    s = dict(methods=dict(mbrl_policy=dict(hit_rate=.95)), paired=[
+        dict(comparison='other minus strong_pc_morph', hit_95pct=[.03,.2]),
+        dict(comparison='mbrl_policy minus strong_pc_morph', hit_95pct=interval)])
+    assert policy_test_gates(s, historical=True)['both_met'] is historical
+    assert not policy_test_gates(s)['both_met']
 
 
 def test_target_geometry_without_sampling():
@@ -64,6 +75,34 @@ def test_target_geometry_without_sampling():
     _, r = describe(manifest, region)
     assert r['strata']['M']['eligible_area_share'] == pytest.approx(.5)
     assert r['strata']['M']['common_tolerance_rectangle'] == [[3.,-19.],[13.,31.]]
+
+
+def test_archive_receipts_detect_missing_duplicate_digest_and_wrong_endpoint(tmp_path):
+    import gzip
+    rows, cases = sample()
+    archive = tmp_path / 'pc'
+    archive.mkdir()
+    entries = []
+    for r, c in zip(rows, cases):
+        path = archive / (c['case_id'] + '.jsonl.gz')
+        header = dict(kind='header', schema='plan-flight-evidence/1',
+                      metadata=dict(case=c['case_id'], method='strong_pc_morph'))
+        footer = dict(r, kind='outcome', target=c['target']['name'], exception=None)
+        with gzip.open(path, 'wt', encoding='utf-8') as stream:
+            stream.write(json.dumps(header)+'\n'+json.dumps({'filler': 'x'*(2**20+21)})+'\n'+json.dumps(footer))
+        entries.append(receipt(path))
+        r['evidence_sha256'] = file_sha256(path)
+    index = tmp_path / 'archive.jsonl'
+    def write_entries(items):
+        index.write_text('\n'.join(map(json.dumps, items)), encoding='utf-8')
+    write_entries(entries)
+    assert check_archive_index(index, rows, cases) == 2
+    for items, message in [(entries[:1], 'missing'), (entries+entries[:1], 'repeated'),
+                           ([dict(entries[0], sha256='0'*64), entries[1]], 'digest'),
+                           ([dict(entries[0], outcome=dict(entries[0]['outcome'], G=0)), entries[1]], 'outcome')]:
+        write_entries(items)
+        with pytest.raises(ValueError, match=message):
+            check_archive_index(index, rows, cases)
 
 
 def test_readonly_label_audit_uses_real_index_and_flags_short_sample(tmp_path):
@@ -91,6 +130,8 @@ def test_readonly_label_audit_uses_real_index_and_flags_short_sample(tmp_path):
     metrics = r['correction_dimensions_by_phase']['train/phase_1']
     assert metrics['clipped_fraction'] == [1.]*6
     assert metrics['original_plan_rmse'] != metrics['clipped_delta_rmse']
+    assert r['pooled_by_split']['train']['clipped_components'] == 6
+    assert r['pooled_by_split']['train']['components'] == 6
     with (tmp_path/'ld_1_M.npz').open('ab') as stream:
         stream.write(b'!')
     with pytest.raises(ValueError, match='digest'):

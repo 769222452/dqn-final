@@ -101,14 +101,27 @@ def audit(policy_path, folders):
         if round_ids != expected:
             raise ValueError(f"missing cases: {sorted(expected-round_ids)}")
         metrics = {}
+        pooled = {}
         for key, group in groups.items():
             frac, amount, original, clipped = group['sums']/group['n']
             metrics[key] = dict(corrections=group['n'], clipped_fraction=frac.tolist(),
                                 mean_abs_clipped_amount=amount.tolist(),
                                 original_plan_rmse=np.sqrt(original).tolist(),
                                 clipped_delta_rmse=np.sqrt(clipped).tolist())
+        for split in ('train', 'internal_validation'):
+            members = [g for key, g in groups.items() if key.startswith(split+'/')]
+            n = sum(g['n'] for g in members)
+            if n:
+                # Pool component counts and squared errors before taking square roots.
+                sums = sum(g['sums'].sum(axis=1) for g in members)
+                size = n * limit.size
+                pooled[split] = dict(corrections=n, components=size, clipped_components=int(sums[0]),
+                                     clipped_fraction=float(sums[0]/size),
+                                     original_plan_rmse=float(np.sqrt(sums[2]/size)),
+                                     clipped_delta_rmse=float(np.sqrt(sums[3]/size)))
         report['rounds'].append(dict(index_sha256=expected_hash, seed_range=seeds, counts=dict(counts),
-                                     short_flights=skipped, correction_dimensions_by_phase=metrics))
+                                     short_flights=skipped, correction_dimensions_by_phase=metrics,
+                                     pooled_by_split=pooled))
     if included != fit or len(included) != model['n_flights'] or total_plans != model['n_plans']:
         raise ValueError("sample set does not match policy fit")
     return report

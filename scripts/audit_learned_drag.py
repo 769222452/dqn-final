@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from target_rl.plan_identity import content_hash, file_sha256
-from target_rl.v4r.paired_evidence import audit_rows, strict_json
+from target_rl.v4r.paired_evidence import audit_rows, check_evidence_endpoints, strict_json
 
 
 def load(path):
@@ -39,8 +39,32 @@ def compare_summary(expected, recorded, path='summary', legacy=False):
         raise ValueError(f"mismatch at {path}")
 
 
-def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=None):
+def check_archive_index(path, rows, cases):
+    """Check archived compressed-byte digests and first/last records against independent inputs."""
+    pending = {(r['method'], r['case_id']): r for r in rows}
+    by_id = {c['case_id']: c for c in cases}
+    with path.open(encoding='utf-8') as stream:
+        for line, text in enumerate(stream, 1):
+            receipt = strict_json(text)
+            key = (receipt['method'], receipt['case_id'])
+            if key not in pending:
+                raise ValueError(f"unexpected or repeated archive entry on line {line}: {key}")
+            row = pending.pop(key)
+            if row['evidence_sha256'] != receipt['sha256'] or len(receipt['sha256']) != 64:
+                raise ValueError(f"archive digest mismatch: {key}")
+            try:
+                check_evidence_endpoints(receipt['header'], receipt['outcome'], row, by_id[key[1]])
+            except (KeyError, ValueError, TypeError) as exc:
+                raise ValueError(f"archive entry {key}: {exc}") from exc
+    if pending:
+        raise ValueError(f"archive index missing {len(pending)} entries")
+    return len(rows)
+
+
+def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=None, archive_index=None):
     from v4r_learned_drag import _summarize_valid_rows, policy_test_gates
+    if evidence is not None and archive_index is not None:
+        raise ValueError("select one evidence source")
     manifest, opened, result = map(load, (manifest_path, opened_path, result_path))
     methods, cases = manifest['methods'], manifest['cases']
     if result.get('schema') != 'v4r-learned-drag-paired-test/2':
@@ -65,21 +89,32 @@ def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=
             except ValueError as exc:
                 rows.append(None)  # retain subsequent original line numbers
                 parse_errors.append(f"line {line}: {exc}")
-    audit = audit_rows(rows, methods, cases, manifest['controllers'], evidence)
+    audit = audit_rows(rows, methods, cases, manifest['controllers'], evidence, cfg=manifest.get('resolved_config'))
     audit['errors'][:0] = parse_errors
     audit['manifest_origin'] = ('BOUND_AT_OPENING' if 'manifest_sha256' in opened
                                 else 'EXTERNALLY_SUPPLIED_HISTORICAL_MANIFEST')
     if not audit['errors']:
+        if archive_index is not None:
+            audit['archive_files_matched'] = check_archive_index(archive_index, rows, cases)
+            audit['evidence_files'] = 'EXPORTED_DIGEST_HEADER_OUTCOME_MATCHED'
         current = _summarize_valid_rows(rows, methods, cases)
         legacy = 'manifest_sha256' not in opened
         compare_summary(current, result['summary'], legacy=legacy)
         formal = methods == ['strong_pc_morph', 'mbrl_policy'] and opened.get('seeds') == [72000, 72255]
+        if formal:
+            audit['historical_preregistered_gates'] = policy_test_gates(current, historical=True)
+            audit['directional_superiority'] = policy_test_gates(current)
         if 'preregistered_gates' in result or (formal and not legacy):
-            compare_summary(policy_test_gates(current), result['preregistered_gates'], 'preregistered_gates')
+            compare_summary(policy_test_gates(current, historical=True), result['preregistered_gates'], 'preregistered_gates')
+        if 'directional_superiority' in result:
+            compare_summary(policy_test_gates(current), result['directional_superiority'], 'directional_superiority')
         audit['summary'] = current
+    audit['physical_trajectory_replay'] = 'NOT_PERFORMED'
     audit['inputs_sha256'] = {k: file_sha256(v) for k, v in
                               [('manifest', manifest_path), ('opened', opened_path),
                                ('flights', flights_path), ('result', result_path)]}
+    if archive_index is not None:
+        audit['inputs_sha256']['archive_index'] = file_sha256(archive_index)
     audit['status'] = 'INVALID' if audit['errors'] else 'VALID'
     return audit
 
@@ -88,16 +123,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('manifest', 'opened', 'flights', 'result', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
-    parser.add_argument('--evidence', type=Path, help='optional directory of method/case.jsonl.gz files')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--evidence', type=Path, help='directory of method/case.jsonl.gz files')
+    group.add_argument('--archive-index', type=Path, help='JSONL from index_paired_archive.py on the archive host')
     a = parser.parse_args()
     # Resolve paths before importing the historical driver (which sets its working directory).
     paths = [path.resolve() for path in (a.manifest, a.opened, a.flights, a.result)]
     output = a.output.resolve()
     evidence = a.evidence.resolve() if a.evidence else None
+    archive_index = a.archive_index.resolve() if a.archive_index else None
     if output.exists():
         parser.error("output exists; choose a new audit file")
     try:
-        report = audit_files(*paths, evidence)
+        report = audit_files(*paths, evidence, archive_index)
     except (KeyError, TypeError, ValueError, OSError) as exc:
         report = dict(status='INVALID', errors=[str(exc)])
     with output.open('x', encoding='utf-8') as stream:

@@ -1,5 +1,6 @@
 """Driver helpers: model parsing, method comparisons, fit-seed overlap and summary schema."""
 import importlib.util
+import math
 from pathlib import Path
 import sys
 
@@ -51,7 +52,8 @@ def _rows(methods, hits):
         for i, hit in enumerate(hits[m]):
             delta = 1. if hit else 6.
             rows.append(dict(method=m, case_id=f'ld_{8000+i//2}_{"FM"[i % 2]}', scenario_id=f'ld_{8000+i//2}',
-                             stratum='FM'[i % 2], hit=bool(hit), G=float(hit), dD_km=delta, dV_mps=2.,
+                             stratum='FM'[i % 2], hit=bool(hit),
+                             G=1. if hit else -.5 * math.log2(math.hypot(delta/5., 2./25.)), dD_km=delta, dV_mps=2.,
                              range_km=100.+delta, V_end=502., t_end=1200., h_end=100., min_margin=.1,
                              n_switches=1, reason='END', feasible=True, wall_s=.1,
                              failure_category='COMPLETED_HIT' if hit else 'COMPLETED_MISS', physical_violation=False,

@@ -433,13 +433,15 @@ def evaluate(a):
             for c in cases for m in methods]
     with (out/'flights.jsonl').open('x', encoding='utf-8') as stream:
         rows = _pool(_eval_job, jobs, a.workers, stream)
-    validation = audit_rows(rows, methods, cases, controllers, out/'evidence' if a.evidence else None)
+    validation = audit_rows(rows, methods, cases, controllers, out/'evidence' if a.evidence else None,
+                            cfg=manifest['resolved_config'])
     _write(out/'validation.json', json.dumps(validation, indent=1, allow_nan=False))
     require_valid(validation)
     summary = _summarize_valid_rows(rows, methods, cases)
     result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened, summary=summary)
     if methods == (BASELINE, 'mbrl_policy') and tuple(a.seeds) == (72000, 72255):
-        result['preregistered_gates'] = policy_test_gates(summary)
+        result['preregistered_gates'] = policy_test_gates(summary, historical=True)
+        result['directional_superiority'] = policy_test_gates(summary)
     _write(out/'result.json', json.dumps(result, indent=1))
     print('EVALUATION_RESULT '+json.dumps({k: v for k, v in summary.items() if k != 'paired'}), flush=True)
     for p in summary['paired']:
@@ -447,12 +449,21 @@ def evaluate(a):
               'rescued', len(p['rescued']), 'lost', len(p['lost']), flush=True)
 
 
-def policy_test_gates(summary):
-    rate_pass = summary['methods']['mbrl_policy']['hit_rate'] > .9
-    lo, hi = summary['paired'][0]['hit_95pct']
-    interval_pass = lo > 0 or hi < 0
-    return dict(hit_rate_above_90pct=rate_pass, paired_interval_excludes_zero=interval_pass,
-                both_met=rate_pass and interval_pass)
+def policy_test_gates(summary, *, historical=False):
+    """The 2026-12-08 protocol used exclusion of zero in either direction."""
+    rate = summary['methods']['mbrl_policy']['hit_rate']
+    pairs = [p for p in summary['paired'] if p['comparison'] == 'mbrl_policy minus strong_pc_morph']
+    if len(pairs) != 1:
+        raise ValueError("expected one student-minus-baseline comparison")
+    lo, hi = pairs[0]['hit_95pct']
+    if not (0 <= rate <= 1 and -1 <= lo <= hi <= 1):
+        raise ValueError("invalid hit rate or paired interval")
+    if historical:
+        excludes_zero = lo > 0 or hi < 0
+        return dict(hit_rate_above_90pct=rate > .9, paired_interval_excludes_zero=excludes_zero,
+                    both_met=rate > .9 and excludes_zero)
+    return dict(hit_rate_above_90pct=rate > .9, paired_interval_strictly_positive=lo > 0,
+                both_met=rate > .9 and lo > 0)
 
 
 def _pool(fn, jobs, workers, stream=None):

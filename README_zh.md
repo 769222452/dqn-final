@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-**当前 learned-drag 实验（2026-12-08）**研究冻结教师规划器的蒸馏与 DAgger 式数据聚合。按原实验报告，学生与强 PC 在同一批案例上分别命中 449/512 和 397/512。方法定义、预注册门槛、计时范围及对照缺口见[当前实验说明](experiments/v4r/mbrl_policy_20261208/IMPLEMENTATION_AUDIT_ZH.md)。
+**当前 learned-drag 实验（2026-12-08）**研究冻结教师规划器的蒸馏与 DAgger 式数据聚合。归档复核确认，学生与强 PC 在同一批案例上分别命中 449/512 和 397/512。平均回报、分层结果与三代学生的训练标签统计见[归档复核报告](experiments/v4r/mbrl_policy_20261208/analysis/audit_20261209/REPORT_ZH.md)。方法定义与预注册判据见[实验说明](experiments/v4r/mbrl_policy_20261208/IMPLEMENTATION_AUDIT_ZH.md)。
 
 ## 仓库分支说明（2026-11-04 整理）
 
