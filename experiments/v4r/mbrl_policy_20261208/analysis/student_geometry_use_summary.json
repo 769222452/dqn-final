@@ -1,0 +1,35 @@
+{
+  "method": "mbrl_policy",
+  "cases": 512,
+  "scope": "Independent test; all committed morph-transition starts",
+  "source": "deployment/mbrl_policy_20261208/evaluation/evidence/mbrl_policy",
+  "flight_index_sha256": "2159da8981e22933eae09d71ea16aa79f8eb0190d528d2579c3c1084750e6f2c",
+  "verified_gzip_sha256_count": 512,
+  "destination_switch_counts": {
+    "total": 5705,
+    "BrakeLadder": 4118,
+    "F8D": 1587
+  },
+  "distinct_destinations": {
+    "BrakeLadder": 24,
+    "F8D": 12
+  },
+  "time_seconds": {
+    "all_executed": 613527,
+    "settled_BrakeLadder": 440741,
+    "settled_F8D": 127146,
+    "transition": 45640
+  },
+  "equal_lift_CD_vs_source_at_switch": {
+    "increased": 2430,
+    "decreased": 3275,
+    "unchanged": 0,
+    "missing": 0,
+    "absolute_tie_tolerance": 1e-12
+  },
+  "requested_w_at_switch": {
+    "at_least_0_8": 605,
+    "below_0_8": 5100
+  },
+  "interpretation": "BrakeLadder is a library family; higher/lower CD is relative to the prior shape at the same event Mach and lift. Requested w is the command and does not measure achieved CD rank."
+}

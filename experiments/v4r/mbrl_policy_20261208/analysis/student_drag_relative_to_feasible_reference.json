@@ -1,0 +1,65 @@
+{
+  "method": "mbrl_policy",
+  "scope": "completed transition starts in the 512 independent-test student flights; one vote per switch",
+  "coefficient": "P2 pressure-only CD at archived event Mach_preview and CL_cmd; destination shape, not transition-averaged drag",
+  "denominator": "all geometries feasible at the same Mach and CL in the original full-candidate model; equal weight per feasible ID",
+  "definitions": {
+    "feasible_mean": "arithmetic mean over feasible shape IDs",
+    "feasible_midrange": "half the sum of the minimum and maximum feasible CD",
+    "feasible_median": "median feasible CD"
+  },
+  "metric": "100*(destination_CD-reference_CD)/reference_CD computed per switch; side means conditional on that side",
+  "tie_absolute_CD_tolerance": 1e-12,
+  "verification": {
+    "verified_flight_hashes": 512,
+    "flight_index_sha256": "2159da8981e22933eae09d71ea16aa79f8eb0190d528d2579c3c1084750e6f2c",
+    "grid_sha256": "3ba5c5bba7bd415d3cb0baae8f62cb047855cae4551e04644812102f6869a1aa",
+    "aero_source_lf_sha256": "8289fcb61c97898c595cd8f8eaed0a1ec4d9a7ecbe85d0066d427be7189dabd4",
+    "max_abs_target_CD_difference": 0.0
+  },
+  "switches": 5705,
+  "results": {
+    "feasible_mean": {
+      "below": {
+        "events": 1556,
+        "share_pct": 27.274320771253286,
+        "mean_abs_deviation_pct": 5.984186526564372
+      },
+      "above": {
+        "events": 4149,
+        "share_pct": 72.72567922874671,
+        "mean_abs_deviation_pct": 78.26612060709553
+      },
+      "ties": 0,
+      "net_signed_mean_pct": 55.28742158869504
+    },
+    "feasible_midrange": {
+      "below": {
+        "events": 4309,
+        "share_pct": 75.53023663453111,
+        "mean_abs_deviation_pct": 22.915968347143814
+      },
+      "above": {
+        "events": 1396,
+        "share_pct": 24.469763365468886,
+        "mean_abs_deviation_pct": 24.121212845996418
+      },
+      "ties": 0,
+      "net_signed_mean_pct": -11.406081415395565
+    },
+    "feasible_median": {
+      "below": {
+        "events": 1556,
+        "share_pct": 27.274320771253286,
+        "mean_abs_deviation_pct": 5.047405834726364
+      },
+      "above": {
+        "events": 4149,
+        "share_pct": 72.72567922874671,
+        "mean_abs_deviation_pct": 82.11454354091207
+      },
+      "ties": 0,
+      "net_signed_mean_pct": 58.34171387772303
+    }
+  }
+}
