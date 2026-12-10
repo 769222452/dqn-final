@@ -1,4 +1,4 @@
-"""Physics-and-data fused model-based RL: a policy network replaces the PC optimizer in flight.
+"""DAgger-style supervised plan imitation using a physics-and-data planner as teacher.
 
 The world model fuses the certified chain's nominal physics with the drag residual
 learned from flight data (drag_residual.LearnedDrag). Policy improvement happens

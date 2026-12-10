@@ -25,7 +25,9 @@ def write(path, value):
 
 def test_historical_and_bound_file_reports(tmp_path):
     rows, cases = sample()
-    manifest = dict(methods=['pc'], cases=cases, controllers={'pc': {'kind':'legacy_pc'}}, models={})
+    from target_rl import config
+    manifest = dict(methods=['pc'], cases=cases, controllers={'pc': {'kind':'legacy_pc'}}, models={},
+                    resolved_config=config.load('configs/v4r_decision_restart_s23.yaml'))
     mf = write(tmp_path/'manifest.json', manifest)
     opened = dict(methods=['pc'], cases=2, models={})
     op = write(tmp_path/'opened.json', opened)

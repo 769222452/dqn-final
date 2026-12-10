@@ -74,6 +74,8 @@ def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=
         raise ValueError("opening, independent manifest and result identities differ")
     if 'manifest_sha256' in opened and content_hash(manifest) != opened['manifest_sha256']:
         raise ValueError("frozen manifest digest mismatch")
+    if 'manifest_sha256' in opened and 'resolved_config' not in manifest:
+        raise ValueError("bound manifest is missing the resolved configuration")
     if 'source' in manifest and opened['source']['commit'] != manifest['source']['commit']:
         raise ValueError("source commit mismatch")
     for name, identity in manifest['models'].items():

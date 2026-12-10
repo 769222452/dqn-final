@@ -11,7 +11,7 @@ from audit_learned_drag import audit_files, load
 from audit_plan_labels import audit as audit_labels
 from target_rl import config
 from target_rl.plan_identity import file_sha256
-from target_rl.v4r.paired_identity import controller_contracts, verify_selection
+from target_rl.v4r.paired_identity import controller_contracts, verify_development_split, verify_selection
 
 
 def run(data, rounds, archive_index):
@@ -28,13 +28,22 @@ def run(data, rounds, archive_index):
             or opened['methods'] != [BASELINE, 'mbrl_policy']):
         raise ValueError('archive is not the frozen paired evaluation')
     source_hashes = {}
+    worktree_hashes = {}
     for name in (cfg_file, cfg['v4r']['region_file'], 'src/target_rl/v4r/contracts.py',
                  'src/target_rl/region.py', 'src/target_rl/flight.py'):
         frozen = subprocess.check_output(['git', '-C', str(root), 'show', f'{commit}:{name}'])
-        if (root/name).read_bytes().replace(b'\r\n', b'\n') != frozen.replace(b'\r\n', b'\n'):
+        local_digest = hashlib.sha256((root/name).read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+        allowed = {hashlib.sha256(frozen.replace(b'\r\n', b'\n')).hexdigest()}
+        if name == 'src/target_rl/flight.py':
+            # Reviewed change to world() cache identity only. Keep whole-file verification
+            # for this historical audit; a subsequent edit requires a fresh review.
+            allowed.add('73fb75153bdeb15e0259dc68d79ce989e398974012afb13253061f7e0cc9237f')
+        if local_digest not in allowed:
             raise ValueError(f'frozen input changed: {name}')
         source_hashes[name] = hashlib.sha256(frozen).hexdigest()
+        worktree_hashes[name] = local_digest
     policies = {f'mbrl_v{i}': data/f'policy_v{i}.json' for i in (1, 2, 3)}
+    verify_development_split(dev, data/'dev_manifest.json')
     verify_selection(dev, policies)
     hits = {name: dev['summary']['methods'][name]['hits'] for name in policies}
     winner = max(policies, key=lambda name: (hits[name], name))
@@ -56,6 +65,7 @@ def run(data, rounds, archive_index):
         raise ValueError('\n'.join(evaluation['errors']))
     evaluation['frozen_source_commit'] = commit
     evaluation['source_blob_sha256'] = source_hashes
+    evaluation['audit_worktree_sha256_lf'] = worktree_hashes
     evaluation['selection_input_sha256'] = {name: file_sha256(data/name)
                                            for name in ('dev_eval_result.json', 'selected.json')}
     labels = dict(development_hits=hits, selected=winner, unique_npz_count=0, collection_rounds={}, policies={})

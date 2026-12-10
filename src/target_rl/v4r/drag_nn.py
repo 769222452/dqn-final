@@ -4,7 +4,8 @@ Same targets and within-flight loss as the polynomial model in drag_residual:
 the unknown per-flight scale is removed by demeaning both the label and the
 network output inside every flight, so only the shape over (Mach, CL, morph)
 is learned. Each member is a 3-32-32-1 tanh network trained with Adam on a
-bootstrap sample of whole flights and early-stopped on its out-of-bag flights.
+subset of distinct flights from a bootstrap draw; repeated indices carry no extra
+weight. Early stopping uses omitted flights when available.
 For flight the ensemble mean and spread are tabulated on a fixed grid and read
 by trilinear interpolation, which keeps a prediction as fast as before.
 """
@@ -132,7 +133,7 @@ def _member_job(args):
 
 
 def fit_ensemble(data, n_members, seed, cfg=TRAIN, pool=None):
-    """Bootstrap over whole flights; out-of-bag flights early-stop each member."""
+    """Deduplicate sampled indices; if all flights were drawn, validation overlaps training."""
     rng = np.random.default_rng(seed)
     n = len(data)
     jobs = []

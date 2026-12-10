@@ -12,8 +12,8 @@
 Collect labels every visited 48 s cycle state with the plan the learned-drag planner
 optimizes there; without --policy the planner flies (round-0 distillation data), with
 --policy the policy flies and the planner relabels (DAgger). train-policy distills the
-labeled plans into the flight policy network (model-based RL with a physics+data fused
-world model). A policy json passed to evaluate flies target_rl.v4r.policy_control.
+labeled plans into the flight policy network by supervised imitation. A policy json
+passed to evaluate flies target_rl.v4r.policy_control.
 
 Telemetry without a model records the unchanged strong PC; with a model it records the
 learned-drag PC itself (on-policy data for the next fit). In evaluate, every model becomes
@@ -24,7 +24,9 @@ V4R target sampler). Output directories are created exclusively and never overwr
 from __future__ import annotations
 
 import argparse
+import hashlib
 from collections import Counter
+from functools import lru_cache
 from datetime import datetime, timezone
 import json
 import os
@@ -44,7 +46,7 @@ os.chdir(ROOT)
 from target_rl.v4r.paired_evidence import (audit_rows, require_valid, strict_json, stratum_summary,
                                           timing_and_events, validate_manifest)
 from target_rl.v4r.paired_identity import (check_label_identity, check_policy_contract, controller_contracts,
-                                          evaluation_manifest)
+                                          collection_manifest, evaluation_manifest, verify_collection_index)
 
 BASELINE = 'strong_pc_morph'
 DEFAULT_MODEL_METHOD = 'learned_drag_pc_morph'
@@ -90,19 +92,36 @@ def _source():
     return dict(commit=commit, tracked_changes=bool(dirty))
 
 
-_MODEL = {}
+@lru_cache(maxsize=4)
+def _decode_model(raw):
+    from target_rl.v4r.drag_residual import verify_model
+    return verify_model(strict_json(raw.decode('utf-8')))
 
 
-def _load_model(path):
-    path = str(Path(path).resolve())
-    if path not in _MODEL:
-        from target_rl.v4r.drag_residual import verify_model
-        model = verify_model(strict_json(Path(path).read_text(encoding='utf-8')))
-        if model['schema'].startswith('v4r-mbrl-policy/'):
-            from target_rl import config
-            check_policy_contract(model, config.load())
-        _MODEL[path] = model
-    return _MODEL[path]
+def _load_model(path, expected_sha256=None):
+    raw = Path(path).read_bytes()
+    if expected_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError(f"model file changed since collection opened: {path}")
+    model = _decode_model(raw)
+    if model['schema'].startswith('v4r-mbrl-policy/'):
+        from target_rl import config
+        check_policy_contract(model, config.load())
+    return model
+
+
+def _open_collection(out, stage, cases, metadata, paths, workers):
+    from target_rl import config
+    from target_rl.plan_identity import content_hash
+    files = {}
+    for name, path in paths.items():
+        digest = _sha(path)
+        loaded = _load_model(path, digest)
+        files[name] = dict(sha256=loaded['sha256'], file_sha256=digest, schema=loaded['schema'])
+    manifest = collection_manifest(ROOT, config.load(), cases, stage, metadata, files, workers)
+    out.mkdir(parents=True, exist_ok=False)
+    _write(out/'collection_manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
+    source = dict(commit=manifest['source']['commit'], source_clean=manifest['source']['source_clean'])
+    return dict(**metadata, source=source, manifest_sha256=content_hash(manifest)), files
 
 
 def _fit_seeds(model):
@@ -121,11 +140,11 @@ def _refuse_fit_overlap(cases, models):
 
 # ------------------------------------------------------------------------------------------- telemetry
 def _telemetry_job(args):
-    case, out, model_path, q_margin = args
+    case, out, model_path, q_margin, digest = args
     from target_rl import config
     from target_rl.v4r.drag_residual import telemetry_flight
     t0 = time.perf_counter()
-    model = _load_model(model_path) if model_path else None
+    model = _load_model(model_path, digest) if model_path else None
     result, rows = telemetry_flight(case, config.load(), model, q_margin)
     path = Path(out)/f"{case['case_id']}.npy"
     np.save(path, rows)
@@ -143,13 +162,19 @@ def telemetry(a):
         controller = dict(kind='learned_drag_pc', model_sha256=model['sha256'], model_file_sha256=_sha(a.model),
                           certifier_q_margin=a.certifier_q_margin)
     out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=False)
     model_path = str(Path(a.model).resolve()) if a.model else None
-    rows = _pool(_telemetry_job, [(c, str(out), model_path, a.certifier_q_margin) for c in cases], a.workers)
     from target_rl.v4r.drag_residual import TELEMETRY_SCHEMA, TELEMETRY_COLUMNS
-    index = dict(schema=TELEMETRY_SCHEMA, columns=list(TELEMETRY_COLUMNS), seeds=list(a.seeds),
-                 source=_source(), created=datetime.now(timezone.utc).isoformat(), controller=controller,
+    metadata = dict(columns=list(TELEMETRY_COLUMNS), seeds=list(a.seeds), controller=controller)
+    opening, files = _open_collection(out, 'telemetry', cases, metadata,
+                                      {'controller': model_path} if model_path else {}, a.workers)
+    digest = files['controller']['file_sha256'] if model_path else None
+    if model_path and (controller['model_sha256'], controller['model_file_sha256']) != (
+            files['controller']['sha256'], digest):
+        raise ValueError("controller changed during collection setup")
+    rows = _pool(_telemetry_job, [(c, str(out), model_path, a.certifier_q_margin, digest) for c in cases], a.workers)
+    index = dict(schema=TELEMETRY_SCHEMA, **opening, created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
+    verify_collection_index(index, out, 'telemetry')
     _write(out/'index.json', json.dumps(index, indent=1))
     print('TELEMETRY_COMPLETE', sum(r['hit'] for r in rows), '/', len(rows), flush=True)
 
@@ -164,13 +189,14 @@ def fit(a):
     flights, identity = [], []
     for d in a.telemetry:
         d = Path(d)
-        index = json.loads((d/'index.json').read_text(encoding='utf-8'))
+        index = strict_json((d/'index.json').read_text(encoding='utf-8'))
+        binding = verify_collection_index(index, d, 'telemetry')
         for f in index['flights']:
             path = d/f"{f['case']}.npy"
             if _sha(path) != f['sha256']:
                 raise SystemExit('Telemetry file changed: '+str(path))
             flights.append((f['case'], measurements(np.load(path))))
-        identity.append(dict(seeds=index['seeds'], source=index['source'], index_sha256=_sha(d/'index.json'),
+        identity.append(dict(seeds=index['seeds'], source=index['source'], index_sha256=_sha(d/'index.json'), binding=binding,
                              controller=index.get('controller', dict(kind='strong_pc'))))
     fit_identity = dict(telemetry=identity, id=content_hash(identity))
     t0 = time.perf_counter()
@@ -192,12 +218,12 @@ def fit(a):
 
 # ------------------------------------------------------------------------------------------- policy
 def _collect_job(args):
-    case, out, model_path, q_margin, policy_path = args
+    case, out, model_path, q_margin, policy_path, files = args
     from target_rl import config
     from target_rl.v4r.policy_control import collect_flight
     t0 = time.perf_counter()
-    policy = _load_model(policy_path) if policy_path else None
-    row = collect_flight(case, config.load(), _load_model(model_path), q_margin, policy)
+    policy = _load_model(policy_path, files['policy']['file_sha256']) if policy_path else None
+    row = collect_flight(case, config.load(), _load_model(model_path, files['drag_model']['file_sha256']), q_margin, policy)
     path = Path(out)/f"{case['case_id']}.npz"
     np.savez(path, obs=row['obs'], plans=row['plans'])
     r = row['result']
@@ -218,17 +244,22 @@ def collect(a):
                                   certifier_q_margin=actor['certifier_q_margin']), model, a.certifier_q_margin)
     _refuse_fit_overlap(cases, actors)
     out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=False)
     model_path = str(Path(a.model).resolve())
     policy_path = str(Path(a.policy).resolve()) if a.policy else None
-    rows = _pool(_collect_job, [(c, str(out), model_path, a.certifier_q_margin, policy_path) for c in cases],
+    metadata = dict(seeds=list(a.seeds),
+                    planner=dict(drag_model_sha256=model['sha256'], certifier_q_margin=a.certifier_q_margin),
+                    actor=dict(kind='policy', policy_sha256=actors['policy']['sha256']) if a.policy else dict(kind='planner'))
+    paths = {'drag_model': model_path}
+    if policy_path:
+        paths['policy'] = policy_path
+    opening, files = _open_collection(out, 'collect', cases, metadata, paths, a.workers)
+    if any(files[name]['sha256'] != actor['sha256'] for name, actor in actors.items()):
+        raise ValueError("model changed during collection setup")
+    rows = _pool(_collect_job, [(c, str(out), model_path, a.certifier_q_margin, policy_path, files) for c in cases],
                  a.workers)
-    index = dict(schema='v4r-mbrl-plan-data/1', seeds=list(a.seeds), source=_source(),
-                 created=datetime.now(timezone.utc).isoformat(),
-                 planner=dict(drag_model_sha256=model['sha256'], certifier_q_margin=a.certifier_q_margin),
-                 actor=dict(kind='policy', policy_sha256=actors['policy']['sha256']) if a.policy
-                 else dict(kind='planner'),
+    index = dict(schema='v4r-mbrl-plan-data/2', **opening, created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
+    verify_collection_index(index, out, 'collect')
     _write(out/'index.json', json.dumps(index, indent=1))
     print('COLLECT_COMPLETE', sum(r['hit'] for r in rows), '/', len(rows), flush=True)
 
@@ -243,7 +274,8 @@ def train_policy(a):
     samples, identity, dropped = [], [], 0
     for d in a.data:
         d = Path(d)
-        index = json.loads((d/'index.json').read_text(encoding='utf-8'))
+        index = strict_json((d/'index.json').read_text(encoding='utf-8'))
+        binding = verify_collection_index(index, d, 'collect')
         check_label_identity(index['planner'], model, a.certifier_q_margin)
         for f in index['flights']:
             path = d/f"{f['case']}.npz"
@@ -256,7 +288,7 @@ def train_policy(a):
                 dropped += 1
                 continue
             samples.append((f['case'], z['obs'], z['plans']))
-        identity.append(dict(seeds=index['seeds'], source=index['source'], actor=index['actor'],
+        identity.append(dict(seeds=index['seeds'], source=index['source'], actor=index['actor'], binding=binding,
                              index_sha256=_sha(d/'index.json')))
     if dropped:
         print('SKIPPED_SHORT_FLIGHTS', dropped, flush=True)
@@ -347,8 +379,9 @@ def comparisons(methods):
     return pairs
 
 
-def summarize(rows, methods, cases):
-    require_valid(audit_rows(rows, methods, cases))
+def summarize(rows, methods, cases, *, cfg=None):
+    from target_rl import config
+    require_valid(audit_rows(rows, methods, cases, cfg=config.load() if cfg is None else cfg))
     return _summarize_valid_rows(rows, methods, cases)
 
 

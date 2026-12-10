@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from target_rl import config
 from target_rl.plan_identity import file_sha256
 from target_rl.v4r.paired_evidence import strict_json
-from target_rl.v4r.paired_identity import check_label_identity, check_policy_contract
+from target_rl.v4r.paired_identity import check_label_identity, check_policy_contract, verify_collection_index
 
 
 def read(path):
@@ -40,8 +40,7 @@ def audit(policy_path, folders):
         if file_sha256(index_path) != expected_hash:
             raise ValueError(f"round index digest mismatch: {index_path}")
         index = read(index_path)
-        if index['schema'] != 'v4r-mbrl-plan-data/1':
-            raise ValueError("unknown plan-data schema")
+        verify_collection_index(index, folder, 'collect')
         check_label_identity(index['planner'], model['drag_model'], model['certifier_q_margin'])
         seeds = index['seeds']
         expected = {f'ld_{seed}_{s}' for seed in range(seeds[0], seeds[1]+1) for s in 'FM'}

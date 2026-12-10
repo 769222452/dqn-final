@@ -24,9 +24,9 @@ _W = {}
 
 
 def world(morph=True):
-    key = (config.library_name(), bool(morph))
-    if key not in _W:
-        cfg = config.load()
+    cfg = config.load()
+    key = (config.library_name(cfg), bool(morph))
+    if key not in _W or _W[key]['cfg'] is not cfg:
         m = cfg['mission']
         _W[key] = dict(cfg=cfg, model=dynamics.Model(cfg), limits=dynamics.Limits(cfg), drag=aero.Drag(morph, cfg),
                        x0=list(m['initial_state']), T=m['duration_s'], dt=m['inner_dt_s'], decision=m['decision_s'],

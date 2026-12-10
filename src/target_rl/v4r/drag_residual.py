@@ -31,7 +31,7 @@ from target_rl.joint_plan import JointController, action_to_target, nominal_pred
 from target_rl.plan_identity import content_hash
 
 SCHEMA = 'v4r-learned-drag-residual/1'
-TELEMETRY_SCHEMA = 'v4r-drag-telemetry/1'
+TELEMETRY_SCHEMA = 'v4r-drag-telemetry/2'
 SPEC = dict(id='v4r_pc_learned_drag', kind='legacy_pc', phases=[400., 800.])
 BASIS_NAMES = ('m', 'c', 'w', 'm2', 'c2', 'w2', 'mc', 'mw', 'cw', 'mw2', 'cw2', 'm2w')
 TELEMETRY_COLUMNS = ('t_after_step', 'h0', 'V0', 'gamma0', 's0', 'h1', 'V1', 'gamma1', 's1', 'CL_lib', 'CD_lib',

@@ -161,6 +161,13 @@ def check_evidence(folder, row, case):
         raise ValueError("evidence path or digest mismatch")
     with gzip.open(path, 'rt', encoding='utf-8') as stream:
         header = strict_json(stream.readline())
+        stats = row['evidence_stats']
+        timeline = 'attempted_steps' in stats or 'committed_steps' in stats
+        attempted = committed = 0
+        if timeline:
+            last_time = header['initial_state']['attributes']['t']
+            if not number(last_time):
+                raise ValueError("invalid archive start time")
         footer = None
         for line in stream:
             if footer is not None:
@@ -168,7 +175,18 @@ def check_evidence(folder, row, case):
             record = strict_json(line)
             if record['kind'] == 'outcome':
                 footer = record
+            elif timeline and record['kind'] == 'decision':
+                start, end = record['before']['t'], record['t_end']
+                if not number(start) or not number(end) or start != last_time or end < start:
+                    raise ValueError("discontinuous archive decision timeline")
+                last_time = end
+                attempted += 1
+                committed += int(bool(record.get('execution')))
     check_evidence_endpoints(header, footer, row, case)
+    if timeline and (attempted != stats['attempted_steps'] or committed != stats['committed_steps']
+                     or last_time != footer['t_end']):
+        raise ValueError("archive decision counts or terminal time disagree")
+    return timeline
 
 
 def check_evidence_endpoints(header, footer, row, case):
@@ -205,6 +223,7 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
     seen = {}
     errors = []
     missing_fields = Counter()
+    verified_timelines = 0
     for line, row in enumerate(rows, 1):
         try:
             if not isinstance(row, dict):
@@ -219,7 +238,7 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
             if identities is not None:
                 check_controller(row, identities)
             if evidence is not None:
-                check_evidence(evidence, row, by_case[key[1]])
+                verified_timelines += int(check_evidence(evidence, row, by_case[key[1]]))
             missing_fields.update(k for k in ('exception', 'target') if k not in row)
         except (InvalidScientificOutcome, KeyError, TypeError, ValueError, AttributeError, OSError, OverflowError, EOFError) as exc:
             errors.append(f"line {line}: {exc}")
@@ -229,6 +248,7 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
             errors.append(f"{method}: missing {len(missing)} cases: {', '.join(missing)}")
     return dict(status='INVALID' if errors else 'VALID', errors=errors, expected=len(methods)*len(cases),
                 missing_flat_fields=dict(missing_fields),
+                decision_timelines_verified=verified_timelines,
                 controller_identity=('NOT_VERIFIED' if identities is None else 'INVALID' if errors else 'VERIFIED'),
                 evidence_files=('NOT_VERIFIED' if evidence is None else 'INVALID' if errors else 'DIGEST_HEADER_OUTCOME_VERIFIED'))
 

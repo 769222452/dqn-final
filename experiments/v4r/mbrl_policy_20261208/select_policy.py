@@ -10,12 +10,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/'src'))
 from target_rl.plan_identity import file_sha256
 from target_rl.v4r.paired_evidence import strict_json
-from target_rl.v4r.paired_identity import verify_selection
+from target_rl.v4r.paired_identity import verify_development_split, verify_selection
 
 dev, out_json, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
 paths = dict(zip(('mbrl_v1', 'mbrl_v2', 'mbrl_v3'), sys.argv[4:7]))
 dev_path = Path(dev)/'result.json'
 result = strict_json(dev_path.read_text(encoding='utf-8'))
+verify_development_split(result, dev_path.with_name('manifest.json'))
 identities = verify_selection(result, paths)
 methods = result['summary']['methods']
 order = ['mbrl_v1', 'mbrl_v2', 'mbrl_v3']

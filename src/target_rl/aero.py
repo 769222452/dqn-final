@@ -13,6 +13,7 @@ the requested w to the library shapes available at the current Mach and CL (Drag
 transitions to the new shape linearly in 8 s (flight.TargetFlight._morph_exec). Tables are cached in runs/cache/.
 """
 import hashlib
+import json
 import math
 import os
 import time
@@ -123,8 +124,10 @@ def _store_cache(cache, t):
 def tables(cfg=None):
     cfg = cfg or config.load()
     lib = config.library(cfg)
-    key = '_'.join(s[:12] for s in (lib['sha256'] if isinstance(lib['sha256'], list) else [lib['sha256']]))
-    cache = config.ROOT/'runs'/'cache'/f"aero_{key}_{lib['fixed_geometry']}_lv.npz"      # _lv: tables with the shape levels (v2)
+    settings = dict(cfg['aero'], **lib)
+    inputs = {k: settings[k] for k in ('sha256', 'fixed_geometry', 'cl_table', 'alpha_step_deg')}
+    key = hashlib.sha256(json.dumps(inputs, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    cache = config.ROOT/'runs'/'cache'/f"aero_lv2_{key}.npz"
     t = _load_cache(cache)
     if t is not None:
         return t

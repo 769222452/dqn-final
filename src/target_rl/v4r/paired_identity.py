@@ -95,3 +95,65 @@ def verify_selection(dev_result, paths):
                 or ident['schema'] != policy['schema']):
             raise ValueError(f"model identity differs from dev evaluation: {name}")
     return recorded
+
+
+def verify_development_split(result, manifest_path):
+    """Check the frozen selection cohort before looking at the winning score."""
+    opened, summary = result['opened'], result['summary']
+    expected = {'strong_pc_morph', 'mbrl_v1', 'mbrl_v2', 'mbrl_v3'}
+    if (opened['seeds'] != [68000, 68015] or opened['cases'] != 32
+            or summary['cases'] != 32 or summary['scenarios'] != 16
+            or len(opened['methods']) != len(expected) or set(opened['methods']) != expected
+            or set(summary['methods']) != expected or set(opened['models']) != expected - {'strong_pc_morph'}
+            or opened.get('development_reuse_of_configured_split') is not False):
+        raise ValueError("unexpected development split, method set or denominator")
+    for name, row in summary['methods'].items():
+        strata = row['by_stratum']
+        if set(strata) != {'F', 'M'} or any(
+                len(pair) != 2 or type(pair[0]) is not int or not 0 <= pair[0] <= 16 or pair[1] != 16
+                for pair in strata.values()):
+            raise ValueError(f"invalid development stratum counts: {name}")
+        if (type(row['hits']) is not int or row['hits'] != sum(pair[0] for pair in strata.values())
+                or row['hit_rate'] != row['hits'] / 32):
+            raise ValueError(f"inconsistent development hit count: {name}")
+    if 'manifest_sha256' in opened or manifest_path.exists():
+        manifest = strict_json(manifest_path.read_text(encoding='utf-8'))
+        if content_hash(manifest) != opened.get('manifest_sha256'):
+            raise ValueError("development manifest digest mismatch")
+        cases = validate_manifest(manifest['cases'], manifest['methods'])
+        case_ids = {f'ld_{seed}_{s}' for seed in range(68000, 68016) for s in 'FM'}
+        if (set(cases) != case_ids or any(c['scenario']['seed'] != int(k.split('_')[1]) for k, c in cases.items())
+                or manifest['methods'] != opened['methods'] or manifest['models'] != opened['models']):
+            raise ValueError("development manifest differs from the registered cases or models")
+
+
+def collection_manifest(root, cfg, cases, stage, collection, models, workers):
+    validate_manifest(cases, [stage])
+    return dict(schema='learned-drag-collection/1', stage=stage, cases=cases, collection=collection,
+                models=models, resolved_config=cfg, config_sha256=content_hash(cfg), source=source_identity(root),
+                dependencies=dependency_manifest(cfg, root, active_only=True),
+                target_region=file_manifest(root, [cfg['v4r']['region_file']]), runtime=runtime_versions(),
+                configured_workers=workers)
+
+
+def verify_collection_index(index, folder, stage):
+    family = {'telemetry': 'v4r-drag-telemetry', 'collect': 'v4r-mbrl-plan-data'}[stage]
+    path = folder/'collection_manifest.json'
+    if index['schema'] == family+'/1' and not path.exists() and 'manifest_sha256' not in index:
+        return 'HISTORICAL_INDEX_ONLY'
+    if index['schema'] != family+'/2':
+        raise ValueError("unexpected collection index schema")
+    manifest = strict_json(path.read_text(encoding='utf-8'))
+    if manifest['schema'] != 'learned-drag-collection/1' or content_hash(manifest) != index['manifest_sha256']:
+        raise ValueError("collection manifest digest mismatch")
+    if (manifest['stage'] != stage or manifest['source']['commit'] != index['source']['commit']
+            or content_hash(manifest['resolved_config']) != manifest['config_sha256']
+            or any(index[k] != v for k, v in manifest['collection'].items())):
+        raise ValueError("collection index differs from opening")
+    cases = validate_manifest(manifest['cases'], [stage])
+    actual = [f['case'] for f in index['flights']]
+    lo, hi = index['seeds']
+    if (len(actual) != len(cases) or set(actual) != set(cases)
+            or set(actual) != {f'ld_{n}_{s}' for n in range(lo, hi+1) for s in 'FM'}):
+        raise ValueError("missing, repeated or unexpected collection case")
+    return 'BOUND_AT_OPENING'
