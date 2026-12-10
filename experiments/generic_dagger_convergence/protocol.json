@@ -1,0 +1,33 @@
+{
+  "schema": "single-zone-dagger/1",
+  "description": "Independent single-zone building temperature control; no aircraft imports",
+  "steps_per_day": 24,
+  "step_hours": 1.0,
+  "scenario_counts": {"train_per_seed": 1600, "development": 400, "test": 800},
+  "seeds": {"training": [17, 23, 41, 59, 83], "development": 20261211, "test": 20261212},
+  "strata": ["initial_temperature", "outside_mean", "conductance", "hvac_power"],
+  "ranges": {
+    "initial_temperature_c": [14.0, 32.0],
+    "outside_mean_c": [-12.0, 38.0],
+    "conductance_kw_per_k": [0.10, 0.60],
+    "hvac_power_kw": [4.0, 12.0],
+    "thermal_capacity_kwh_per_k": [2.0, 8.0],
+    "outside_amplitude_c": [2.0, 12.0],
+    "weather_phase_rad": [-3.141592653589793, 3.141592653589793],
+    "solar_peak_kw": [0.0, 2.0],
+    "occupancy_peak_kw": [0.0, 1.5],
+    "occupied_setpoint_c": [20.0, 25.0]
+  },
+  "teacher": {"energy_weight": 0.08, "slew_weight": 0.05},
+  "baseline": {"proportional_gain": 0.35},
+  "training": {"max_generations": 30, "min_generations": 8, "hidden": 48,
+    "steps_per_generation": 250, "batch_size": 512, "learning_rate": 0.001,
+    "validation_every": 25, "validation_patience": 6, "internal_validation_fraction": 0.20,
+    "checkpoint_validation_limit": 10000},
+  "convergence": {"window": 5, "stable_windows": 3,
+    "best_cost_relative_improvement_limit": 0.005,
+    "dev_cost_spread_limit": 0.01,
+    "normalized_policy_difference_limit": 0.03,
+    "validation_deterioration_limit": 0.01},
+  "statistics": {"bootstrap_replicates": 4000, "bootstrap_seed": 20261213}
+}
