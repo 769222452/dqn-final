@@ -110,12 +110,17 @@ def test_archive_receipts_detect_missing_duplicate_digest_and_wrong_endpoint(tmp
 def test_readonly_label_audit_uses_real_index_and_flags_short_sample(tmp_path):
     drag = json.loads((ROOT/'experiments/v4r/mbrl_policy_20261208/nn_drag_model.json').read_text())
     cases = []
-    for side, n in [('F', 2), ('M', 1)]:
+    for side, n in [('F', 4), ('M', 1)]:
         cid = 'ld_1_'+side
         obs = np.zeros((n, 30))
-        obs[:,19] = 1.
+        obs[:, -6:] = .4
+        obs[np.arange(n), 19 + np.maximum(0, np.arange(n)-1)] = 1.
+        plans = np.full((n, 6), .9)
+        for phase in range(1, n-1):
+            plans[phase+1, :phase] = .4
+            plans[phase+1, 3:3+phase] = .4
         path = tmp_path/(cid+'.npz')
-        np.savez(path, obs=obs, plans=np.full((n, 6), .6))
+        np.savez(path, obs=obs, plans=plans)
         cases.append(dict(case=cid, n_plans=n, sha256=file_sha256(path)))
     ix = write(tmp_path/'index.json', dict(schema='v4r-mbrl-plan-data/1', seeds=[1,1], flights=cases,
                planner=dict(drag_model_sha256=drag['sha256'], certifier_q_margin=.05)))
@@ -124,7 +129,7 @@ def test_readonly_label_audit_uses_real_index_and_flags_short_sample(tmp_path):
                  obs_mean=[0.]*30, obs_std=[1.]*30, phases=[400.,800.], cycle_s=48.,
                  bounds=[[.3]*3+[0.]*3,[.95]*3+[1.]*3], delta=[.08,.08,.3,.1,.25,.3],
                  drag_model=drag, certifier_q_margin=.05, fit_cases=['ld_1_F'], holdout_scenarios=[],
-                 n_flights=1, n_plans=2, fit_identity=dict(plan_data=[dict(index_sha256=file_sha256(ix))]))
+                 n_flights=1, n_plans=4, fit_identity=dict(plan_data=[dict(index_sha256=file_sha256(ix))]))
     model['sha256'] = content_hash(model)
     path = write(tmp_path/'frozen.json', model)
     r = label_audit(path, [tmp_path])['rounds'][0]
@@ -132,8 +137,17 @@ def test_readonly_label_audit_uses_real_index_and_flags_short_sample(tmp_path):
     metrics = r['correction_dimensions_by_phase']['train/phase_1']
     assert metrics['clipped_fraction'] == [1.]*6
     assert metrics['original_plan_rmse'] != metrics['clipped_delta_rmse']
-    assert r['pooled_by_split']['train']['clipped_components'] == 6
-    assert r['pooled_by_split']['train']['components'] == 6
+    assert r['pooled_by_split']['train']['clipped_components'] == 12
+    assert r['pooled_by_split']['train']['components'] == 18
+    relevance = r['components_by_phase_status']['train']
+    assert relevance['active']['corrections'] == 3
+    assert relevance['active']['components'] == 12
+    assert relevance['active']['clipped_components'] == 12
+    assert relevance['active']['original_plan_rmse'] == pytest.approx(.5)
+    assert relevance['expired']['corrections'] == 2
+    assert relevance['expired']['components'] == 6
+    assert relevance['expired']['clipped_components'] == 0
+    assert relevance['expired']['original_plan_rmse'] == pytest.approx(0.)
     with (tmp_path/'ld_1_M.npz').open('ab') as stream:
         stream.write(b'!')
     with pytest.raises(ValueError, match='digest'):

@@ -88,6 +88,15 @@ def test_collection_opening_and_missing_or_duplicate_cases(tmp_path, monkeypatch
         identity.verify_collection_index(dict(idx, schema='v4r-mbrl-plan-data/1'), folder, 'collect')
     with pytest.raises(ValueError, match='digest'):
         identity.verify_collection_index(dict(idx, manifest_sha256='0'), folder, 'collect')
+    with pytest.raises(ValueError, match='differs from opening'):
+        identity.verify_collection_index(dict(idx, source=dict(opening['source'], source_clean=False)), folder, 'collect')
+    manifest_path = folder/'collection_manifest.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    for case in manifest['cases']:
+        case.update(scenario_id='L2_8', scenario=dict(level='L2', seed=8))
+    manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
+    with pytest.raises(ValueError, match='scenario seed'):
+        identity.verify_collection_index(dict(idx, manifest_sha256=identity.content_hash(manifest)), folder, 'collect')
 
 
 def test_dev_selection_checks_cohort_before_ranking(tmp_path):
@@ -152,7 +161,8 @@ def test_summary_uses_supplied_reward():
     assert driver.summarize(rows, ['pc'], cs, cfg=cfg)['methods']['pc']['mean_G'] == 0.5
 
 
-@pytest.mark.parametrize('error', [None, 'gap', 'duplicate', 'wrong_count', 'wrong_end'])
+@pytest.mark.parametrize('error', [None, 'gap', 'duplicate', 'wrong_count', 'wrong_end', 'fractional_count',
+                                  'missing_count', 'invalid_execution'])
 def test_full_evidence_chronology(tmp_path, error):
     import gzip
     from target_rl.v4r.paired_evidence import check_evidence
@@ -160,10 +170,16 @@ def test_full_evidence_chronology(tmp_path, error):
     rows, cs = sample()
     row, case = rows[0], cs[0]
     row['evidence_stats'].update(attempted_steps=3 if error == 'wrong_count' else 2, committed_steps=2)
+    if error == 'fractional_count':
+        row['evidence_stats']['committed_steps'] = 2.0
+    if error == 'missing_count':
+        del row['evidence_stats']['attempted_steps']
     header = dict(kind='header', schema='plan-flight-evidence/1', initial_state={'attributes': {'t': 1194.}},
                   metadata=dict(case=case['case_id'], method='strong_pc_morph'))
     first = dict(kind='decision', before={'t':1194.}, t_end=1197., execution={'recorded':True})
     last = dict(first, before={'t':1198. if error == 'gap' else 1197.}, t_end=1199. if error == 'wrong_end' else 1200.)
+    if error == 'invalid_execution':
+        last['execution'] = True
     records = [header, first, last, dict(row, kind='outcome', target=case['target']['name'], exception=None)]
     if error == 'duplicate':
         records.insert(2, first)

@@ -146,7 +146,11 @@ def verify_collection_index(index, folder, stage):
     manifest = strict_json(path.read_text(encoding='utf-8'))
     if manifest['schema'] != 'learned-drag-collection/1' or content_hash(manifest) != index['manifest_sha256']:
         raise ValueError("collection manifest digest mismatch")
-    if (manifest['stage'] != stage or manifest['source']['commit'] != index['source']['commit']
+    source = manifest['source']
+    indexed_source = index['source']
+    if (manifest['stage'] != stage or source['commit'] != indexed_source['commit']
+            or type(indexed_source.get('source_clean')) is not bool
+            or source['source_clean'] is not indexed_source['source_clean']
             or content_hash(manifest['resolved_config']) != manifest['config_sha256']
             or any(index[k] != v for k, v in manifest['collection'].items())):
         raise ValueError("collection index differs from opening")
@@ -156,4 +160,7 @@ def verify_collection_index(index, folder, stage):
     if (len(actual) != len(cases) or set(actual) != set(cases)
             or set(actual) != {f'ld_{n}_{s}' for n in range(lo, hi+1) for s in 'FM'}):
         raise ValueError("missing, repeated or unexpected collection case")
+    if any(type(c.get('scenario', {}).get('seed')) is not int
+           or c['scenario']['seed'] != int(cid.split('_')[1]) for cid, c in cases.items()):
+        raise ValueError("collection case ID disagrees with its scenario seed")
     return 'BOUND_AT_OPENING'

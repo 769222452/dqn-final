@@ -18,6 +18,19 @@ def read(path):
     return strict_json(path.read_text(encoding='utf-8'))
 
 
+def pool_component_metrics(groups):
+    corrections = sum(n for n, sums in groups if sums.shape[1] > 0)
+    components = sum(n * sums.shape[1] for n, sums in groups)
+    if not components:
+        return dict(corrections=0, components=0, clipped_components=0, clipped_fraction=None,
+                    original_plan_rmse=None, clipped_delta_rmse=None)
+    sums = sum(values.sum(axis=1) for _, values in groups)
+    return dict(corrections=corrections, components=components, clipped_components=int(sums[0]),
+                clipped_fraction=float(sums[0]/components),
+                original_plan_rmse=float(np.sqrt(sums[2]/components)),
+                clipped_delta_rmse=float(np.sqrt(sums[3]/components)))
+
+
 def audit(policy_path, folders):
     from target_rl.v4r.policy_control import forward, squash, verify_policy
     model = verify_policy(read(policy_path))
@@ -34,6 +47,7 @@ def audit(policy_path, folders):
     lo, hi = np.asarray(model['bounds'])
     limit = np.array(model['delta'])
     weights = [np.array(w) for w in model['correction_head']]
+    component_phases = np.tile(np.arange(3), 2)  # [r1, r2, r3, w1, w2, w3]
     total_plans = 0
     for folder, expected_hash in zip(folders, source_hashes):
         index_path = folder/'index.json'
@@ -90,8 +104,7 @@ def audit(policy_path, folders):
                 mask = phases[:, phase] == 1
                 if not mask.any():
                     continue
-                group = groups.setdefault(f'{split}/phase_{phase+1}',
-                                          dict(n=0, sums=np.zeros((4, 6))))
+                group = groups.setdefault((split, phase), dict(n=0, sums=np.zeros((4, 6))))
                 group['n'] += int(mask.sum())
                 group['sums'] += np.stack([(raw[mask] != used[mask]).sum(axis=0),
                                           np.abs(raw[mask]-used[mask]).sum(axis=0),
@@ -101,26 +114,25 @@ def audit(policy_path, folders):
             raise ValueError(f"missing cases: {sorted(expected-round_ids)}")
         metrics = {}
         pooled = {}
-        for key, group in groups.items():
+        by_phase_status = {}
+        for (split, phase), group in groups.items():
             frac, amount, original, clipped = group['sums']/group['n']
-            metrics[key] = dict(corrections=group['n'], clipped_fraction=frac.tolist(),
-                                mean_abs_clipped_amount=amount.tolist(),
-                                original_plan_rmse=np.sqrt(original).tolist(),
-                                clipped_delta_rmse=np.sqrt(clipped).tolist())
+            metrics[f'{split}/phase_{phase+1}'] = dict(
+                corrections=group['n'], clipped_fraction=frac.tolist(),
+                mean_abs_clipped_amount=amount.tolist(), original_plan_rmse=np.sqrt(original).tolist(),
+                clipped_delta_rmse=np.sqrt(clipped).tolist())
         for split in ('train', 'internal_validation'):
-            members = [g for key, g in groups.items() if key.startswith(split+'/')]
-            n = sum(g['n'] for g in members)
-            if n:
-                # Pool component counts and squared errors before taking square roots.
-                sums = sum(g['sums'].sum(axis=1) for g in members)
-                size = n * limit.size
-                pooled[split] = dict(corrections=n, components=size, clipped_components=int(sums[0]),
-                                     clipped_fraction=float(sums[0]/size),
-                                     original_plan_rmse=float(np.sqrt(sums[2]/size)),
-                                     clipped_delta_rmse=float(np.sqrt(sums[3]/size)))
+            members = [(phase, g['n'], g['sums']) for (side, phase), g in groups.items() if side == split]
+            if members:
+                pooled[split] = pool_component_metrics([(n, sums) for _, n, sums in members])
+                by_phase_status[split] = dict(
+                    active=pool_component_metrics([(n, sums[:, component_phases >= phase])
+                                                   for phase, n, sums in members]),
+                    expired=pool_component_metrics([(n, sums[:, component_phases < phase])
+                                                    for phase, n, sums in members]))
         report['rounds'].append(dict(index_sha256=expected_hash, seed_range=seeds, counts=dict(counts),
                                      short_flights=skipped, correction_dimensions_by_phase=metrics,
-                                     pooled_by_split=pooled))
+                                     pooled_by_split=pooled, components_by_phase_status=by_phase_status))
     if included != fit or len(included) != model['n_flights'] or total_plans != model['n_plans']:
         raise ValueError("sample set does not match policy fit")
     return report

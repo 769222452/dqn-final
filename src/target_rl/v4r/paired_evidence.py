@@ -162,9 +162,13 @@ def check_evidence(folder, row, case):
     with gzip.open(path, 'rt', encoding='utf-8') as stream:
         header = strict_json(stream.readline())
         stats = row['evidence_stats']
-        timeline = 'attempted_steps' in stats or 'committed_steps' in stats
+        step_keys = ('attempted_steps', 'committed_steps')
+        timeline = any(key in stats for key in step_keys)
         attempted = committed = 0
         if timeline:
+            if (any(type(stats.get(key)) is not int or stats[key] < 0 for key in step_keys)
+                    or stats['committed_steps'] > stats['attempted_steps']):
+                raise ValueError("invalid archive decision counts")
             last_time = header['initial_state']['attributes']['t']
             if not number(last_time):
                 raise ValueError("invalid archive start time")
@@ -179,9 +183,12 @@ def check_evidence(folder, row, case):
                 start, end = record['before']['t'], record['t_end']
                 if not number(start) or not number(end) or start != last_time or end < start:
                     raise ValueError("discontinuous archive decision timeline")
+                execution = record.get('execution')
+                if execution is not None and not isinstance(execution, dict):
+                    raise ValueError("invalid execution record in archive decision timeline")
                 last_time = end
                 attempted += 1
-                committed += int(bool(record.get('execution')))
+                committed += int(bool(execution))
     check_evidence_endpoints(header, footer, row, case)
     if timeline and (attempted != stats['attempted_steps'] or committed != stats['committed_steps']
                      or last_time != footer['t_end']):
