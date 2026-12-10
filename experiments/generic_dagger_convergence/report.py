@@ -34,6 +34,11 @@ def create_report(out: Path, cfg: dict, rows: list[dict], per_seed: dict,
               f"数值失败 {report['baseline_numerical_failures']}。",
               f"- 选中学生平均成本：{report['selected_student']['mean_cost']:.6f}；"
               f"数值失败 {report['selected_student']['numerical_failures']}。",
+              f"- 学生平均成本 95% 场景重采样区间："
+              f"[{report['selected_student']['mean_cost_ci95'][0]:.6f}, "
+              f"{report['selected_student']['mean_cost_ci95'][1]:.6f}]；"
+              f"基线区间：[{report['baseline_mean_cost_ci95'][0]:.6f}, "
+              f"{report['baseline_mean_cost_ci95'][1]:.6f}]。",
               f"- 配对差（基线减学生）：{report['selected_student']['baseline_minus_student']['mean']:.6f}；"
               f"按完整场景重采样的 95% 区间 "
               f"[{report['selected_student']['baseline_minus_student']['ci95'][0]:.6f}, "

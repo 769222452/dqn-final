@@ -56,11 +56,15 @@ def effective_protocol(smoke: bool) -> dict:
 def identity(cfg: dict) -> dict:
     files = {p.name: sha(p) for p in sorted(ROOT.glob('*.py'))}
     files['protocol.json'] = sha(ROOT / 'protocol.json')
-    try:
-        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT,
-                                         text=True, stderr=subprocess.DEVNULL).strip()
-    except (OSError, subprocess.CalledProcessError):
-        commit = 'unavailable'
+    commit_file = ROOT / 'commit.txt'
+    if commit_file.exists():
+        commit = commit_file.read_text(encoding='ascii').strip()
+    else:
+        try:
+            commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT,
+                                             text=True, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.CalledProcessError):
+            commit = 'unavailable'
     return dict(schema='single-zone-dagger-run/1', git_commit=commit, source_sha256=files,
                 effective_protocol=cfg,
                 experiment_sha256=hashlib.sha256(json.dumps(dict(files=files, cfg=cfg),
@@ -143,8 +147,12 @@ def train_seed(seed: int, train_batch: dict, dev_batch: dict, cfg: dict,
         else:
             actor = 'teacher' if generation == 0 else previous
             batch_data = rollout(train_batch, actor, cfg, collect=True)
-            sample = {k: batch_data[k] for k in ('states', 'labels', 'valid')}
+            sample = {k: batch_data[k] for k in ('states', 'labels', 'valid',
+                'cost', 'failures', 'comfort_rmse_c', 'mean_squared_control',
+                'final_temperature_c', 'actions', 'temperatures')}
             write_npz(data_file, **sample)
+        save_rows(home / f'collection_R{generation}_cases.jsonl',
+                  outcome_rows(train_batch, sample))
         collected_seconds = time.monotonic() - start
         collected.append(sample)
         x, y = flat_data(collected, fit_mask)
@@ -169,6 +177,7 @@ def train_seed(seed: int, train_batch: dict, dev_batch: dict, cfg: dict,
         summary = dict(seed=seed, generation=generation + 1, collection_round=f'R{generation}',
                        collection_actor='teacher' if generation == 0 else f'v{generation}',
                        collected_scenarios=n, collected_states=int(sample['valid'].sum()),
+                       collection_failures=int(sample['failures'].sum()),
                        aggregated_fit_states=len(x), aggregated_validation_states=len(vx),
                        training_loss=fit['train_loss'], validation_loss=fit['validation_loss'],
                        development_cost=float(np.mean(dev['cost'])),
@@ -210,6 +219,14 @@ def bootstrap_difference(a: np.ndarray, b: np.ndarray, repeats: int, seed: int) 
     for i in range(repeats):
         samples[i] = delta[rng.integers(len(delta), size=len(delta))].mean()
     return dict(mean=float(delta.mean()), ci95=[float(q) for q in np.quantile(samples, [.025, .975])])
+
+
+def bootstrap_mean(values: np.ndarray, repeats: int, seed: int) -> list[float]:
+    rng = np.random.default_rng(seed)
+    means = np.empty(repeats)
+    for i in range(repeats):
+        means[i] = values[rng.integers(len(values), size=len(values))].mean()
+    return [float(q) for q in np.quantile(means, [.025, .975])]
 
 
 def main() -> None:
@@ -303,6 +320,8 @@ def main() -> None:
             cost = tested['cost']
             seed_results[seed_text] = dict(generation=info['best_generation'],
                 mean_cost=float(cost.mean()), cost_std_across_scenarios=float(cost.std(ddof=1)),
+                mean_cost_ci95=bootstrap_mean(cost, cfg['statistics']['bootstrap_replicates'],
+                    cfg['statistics']['bootstrap_seed'] + int(seed_text) + 100000),
                 numerical_failures=int(tested['failures'].sum()), denominator=len(cost),
                 baseline_minus_student=bootstrap_difference(baseline['cost'], cost,
                     cfg['statistics']['bootstrap_replicates'],
@@ -322,6 +341,8 @@ def main() -> None:
             selected_seed=selection['selected_seed'], selected_generation=selection['selected_generation'],
             test_dataset_sha256=digests['test'], test_denominator=len(test['case_id']),
             baseline_mean_cost=float(baseline['cost'].mean()),
+            baseline_mean_cost_ci95=bootstrap_mean(baseline['cost'],
+                cfg['statistics']['bootstrap_replicates'], cfg['statistics']['bootstrap_seed']),
             baseline_numerical_failures=int(baseline['failures'].sum()),
             selected_student=seed_results[selected_seed], all_seed_models=seed_results,
             training_seed_mean_test_cost=float(np.mean([x['mean_cost'] for x in seed_results.values()])),
