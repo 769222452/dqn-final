@@ -51,14 +51,14 @@ def run(args):
 
 def protocol():
     p = read_json(HERE/'protocol.json')
-    if (len(p['training_seed_ranges']) != 5 or p['train_scenarios_per_seed'] != 1600
+    if (len(p['training_seed_ranges']) != 5 or p['train_scenarios_per_seed'] != 400
             or p['minimum_generations'] != 8 or p['maximum_generations'] != 30):
         raise RuntimeError('frozen training protocol has unexpected dimensions')
     ranges = [tuple(pair) for pair in p['training_seed_ranges'].values()]
     ranges += [tuple(p['development_scenario_range']), tuple(p['test_scenario_range'])]
-    if any(hi-lo+1 != expected for (lo, hi), expected in zip(ranges, [1600]*5+[400, 800])):
+    if any(hi-lo+1 != expected for (lo, hi), expected in zip(ranges, [400]*5+[400, 800])):
         raise RuntimeError('scenario cohort sizes differ from protocol')
-    if len({n for lo, hi in ranges for n in range(lo, hi+1)}) != 9200:
+    if len({n for lo, hi in ranges for n in range(lo, hi+1)}) != 3200:
         raise RuntimeError('scenario cohorts overlap')
     return p
 

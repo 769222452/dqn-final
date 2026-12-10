@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 BASE=/publicfs05/fs05-t6/home/t6s012851/v4r_cloud_20261203
-OPS="$BASE/deployment/full_flight_dagger_96_20261210"
-SRC="$BASE/incoming/full_flight_dagger_96_source_20261210"
+OPS="$BASE/deployment/full_flight_dagger_400_20261210"
+SRC="$BASE/incoming/full_flight_dagger_400_source_20261210"
 HERE=experiments/v4r/full_dagger_convergence_20261210
 PY="$BASE/repo/.venv/bin/python"
 cd "$SRC"

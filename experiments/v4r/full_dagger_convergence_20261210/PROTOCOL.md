@@ -11,15 +11,15 @@ in `../mbrl_policy_20261208/nn_drag_model.json`, with q cap margin 0.05.
 ## Frozen cohorts and budgets
 
 Five independent fitting seeds are 17, 23, 41, 59 and 83. Each seed has its
-own 1600 disturbance scenarios, and each scenario carries both F and M targets:
+own 400 disturbance scenarios, and each scenario carries both F and M targets:
 
 | Fit seed | Training scenario seeds |
 |---:|---:|
-| 17 | 80000–81599 |
-| 23 | 82000–83599 |
-| 41 | 84000–85599 |
-| 59 | 86000–87599 |
-| 83 | 88000–89599 |
+| 17 | 80000–80399 |
+| 23 | 82000–82399 |
+| 41 | 84000–84399 |
+| 59 | 86000–86399 |
+| 83 | 88000–88399 |
 
 The frozen development cohort is 90000–90399 (400 scenarios, 800 flight cases).
 The unopened final test cohort is 91000–91799 (800 scenarios, 1600 flight
@@ -27,7 +27,7 @@ cases). None overlaps the NN teacher fit, historical R0–R2, or configured V4R
 splits. Existing sampler rules are retained. Their target coverage, including
 any narrow M cluster, is measured and reported without changing targets.
 
-R0 uses the teacher to fly and label each training seed's same 1600 scenarios.
+R0 uses the teacher to fly and label each training seed's same 400 scenarios.
 R1–R29 use the previous student as actor and the frozen teacher to relabel its
 visited states. Each new version fits the full historical aggregate for that
 seed. Round-specific sample keys keep repeated visits distinct; all visits to

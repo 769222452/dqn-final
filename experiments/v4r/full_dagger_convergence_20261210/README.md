@@ -33,3 +33,15 @@ attempt remains preserved with its own immutable identity; no partial flights
 are silently relabeled as 96-core results. All physics, scenario cohorts,
 training rules, thresholds, model definitions, and iteration budgets are
 unchanged.
+
+## 400-scenario training amendment
+
+At the user's request on 2026-12-10, this independent version uses 400
+disturbance scenarios and 800 F/M flights per generation for each training
+seed. The five training seed ranges are shortened without changing their
+starting seeds. Development remains 400 independent scenarios; the final
+test remains 800 independent scenarios. Five fitting seeds, 8–30 generations,
+the convergence rule, physical execution chain, and 96-core/88-worker
+allocation remain unchanged. The former 1600-scenario version and its raw
+partial results stay in separate directories. Any imported R0 flights must
+pass exact case-input and SHA-256 verification with recorded provenance.
