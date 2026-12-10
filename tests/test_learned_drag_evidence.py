@@ -54,6 +54,42 @@ def test_real_scientific_failure_in_denominator():
     assert audit['missing_flat_fields']['exception'] == 2
 
 
+@pytest.mark.parametrize('change', [
+    {'min_margin': .3},
+    {'evidence_stats': dict(committed_steps=1, attempted_steps=1, minimum_margins={'q': .2},
+                            actual_truth_violation_steps=1, nominal_audit_rejections=0, oracle_attempts=0)},
+    {'evidence_stats': dict(committed_steps=1, attempted_steps=1, minimum_margins={'q': -.1},
+                            actual_truth_violation_steps=0, nominal_audit_rejections=0, oracle_attempts=0)},
+])
+def test_executed_constraint_evidence_must_agree(change):
+    from certified_flight.diagnostics import MARGIN_NAMES
+    rows, cases = sample()
+    for row in rows:
+        row['evidence_stats'].update(committed_steps=1, attempted_steps=1,
+                                     minimum_margins=dict.fromkeys(MARGIN_NAMES, .2))
+    assert audit_rows(rows, ['pc'], cases)['status'] == 'VALID'
+    rows[0].update(change)
+    assert audit_rows(rows, ['pc'], cases)['status'] == 'INVALID'
+
+
+def test_terminal_errors_separate_completion_and_pair_on_same_cases():
+    from copy import deepcopy
+    from target_rl.v4r.paired_evidence import paired_completed_errors, terminal_errors
+    rows, _ = sample()
+    pc, policy = [deepcopy(rows[0]), deepcopy(rows[1])], [deepcopy(rows[0]), deepcopy(rows[1])]
+    pc[0].update(hit=False, G=-4., reason='NOT_CERTIFIED', t_end=33., feasible=False,
+                 failure_category='CERTIFICATION_REJECTED', total_failure=True, dD_km=20.)
+    policy[0]['dD_km'] = 2.
+    pc[1]['dD_km'] = 4.
+    policy[1]['dD_km'] = 1.
+    own = terminal_errors(pc)
+    assert own['all_recorded_end_states']['cases'] == 2
+    assert own['all_recorded_end_states']['mean_abs_dD_km'] == 12.
+    assert own['completed_at_mission_time']['cases'] == 1
+    paired = paired_completed_errors({r['case_id']: r for r in pc}, {r['case_id']: r for r in policy})
+    assert paired['cases'] == 1 and paired['left_minus_right_abs_dD_km'] == 3.
+
+
 @pytest.mark.parametrize('dr,dv,hit,expected', [(5.,25.,True,1.), (10.,0.,False,-.5),
                                                   (6.,40.,False,-.5), (1000.,0.,False,-3.)])
 def test_terminal_reward_including_tolerance_and_cap(dr, dv, hit, expected):

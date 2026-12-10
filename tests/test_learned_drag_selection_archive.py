@@ -13,7 +13,8 @@ from test_learned_drag_evidence import sample
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
-from v4r_learned_drag import summarize
+from v4r_learned_drag import summarize, cases_for
+from target_rl.v4r.paired_identity import evaluation_manifest
 
 
 @pytest.mark.parametrize('fault', [None, 'summary', 'missing_row', 'unbound'])
@@ -32,19 +33,20 @@ def test_selection_checks_paired_rows_before_ranking(tmp_path, fault):
         policies.append(path)
         models[method] = dict(schema=policy['schema'], sha256=policy['sha256'], file_sha256=file_sha256(path))
         controllers[method] = {'kind': 'mbrl_policy', 'policy_sha256': policy['sha256']}
-    cases, rows = [], []
-    for seed in range(68000, 68016):
-        for stratum, original in zip('FM', original_rows):
-            cid, sid = f'ld_{seed}_{stratum}', f'L2_{seed}'
-            cases.append(dict(case_id=cid, scenario_id=sid, scenario=dict(seed=seed, level='L2'),
-                              target=dict(name=stratum, range_km=100., speed_mps=1250.)))
-            for method in methods:
-                rows.append(dict(original, case_id=cid, scenario_id=sid, method=method,
-                                 controller=controllers[method]))
     cfg = config.load(ROOT/'configs/v4r_decision_restart_s23.yaml')
-    manifest = dict(cases=cases, methods=methods, controllers=controllers, models=models, resolved_config=cfg)
+    cases = cases_for(68000, 68015, allow_configured=True)
+    rows = []
+    for case in cases:
+        original = original_rows[0 if case['case_id'].endswith('_F') else 1]
+        for method in methods:
+            target = case['target']
+            rows.append(dict(original, case_id=case['case_id'], scenario_id=case['scenario_id'],
+                             stratum=case['case_id'][-1], method=method, controller=controllers[method],
+                             range_km=target['range_km'], V_end=target['speed_mps']))
+    manifest = evaluation_manifest(ROOT, cfg, cases, methods, controllers, models, 1)
     opening = dict(seeds=[68000, 68015], cases=len(cases), methods=methods, models=models,
-                   manifest_sha256=content_hash(manifest), development_reuse_of_configured_split=False)
+                   source=manifest['source'], manifest_sha256=content_hash(manifest),
+                   development_reuse_of_configured_split=False)
     summary = summarize(rows, methods, cases, cfg=cfg)
     if fault == 'summary':
         record = summary['methods']['mbrl_v3']
@@ -76,4 +78,4 @@ def test_selection_checks_paired_rows_before_ranking(tmp_path, fault):
         assert chosen['dev_hits'] == 32
         assert chosen['dev_manifest_file_sha256'] == file_sha256(tmp_path/'manifest.json')
         assert chosen['dev_flights_sha256'] == file_sha256(flights)
-        assert pointer.read_text(encoding='utf-8').strip() == policies[-1].name
+        assert Path(pointer.read_text(encoding='utf-8').strip()).name == policies[-1].name

@@ -116,7 +116,7 @@ def run_from_snapshot(
     if env.G is None:
         raise RuntimeError("Certified flight ended without a task return")
     result = flight_result(env, time.perf_counter() - start)
-    validate_outcome(result, context='same-snapshot certified suffix')
+    validate_outcome(result, context='same-snapshot certified suffix', cfg=cfg)
     close_evidence(env)
     return dict(result=result, choices=choices, decisions=decisions)
 
@@ -149,8 +149,8 @@ def paired_label(
     )
     base_result = baseline["result"]
     candidate_result = candidate_outcome["result"]
-    validate_outcome(base_result, context='paired baseline')
-    validate_outcome(candidate_result, context='paired candidate')
+    validate_outcome(base_result, context='paired baseline', cfg=cfg)
+    validate_outcome(candidate_result, context='paired candidate', cfg=cfg)
     if candidate.action_id == baseline_action:
         for key in ("G", "t_end", "range_km", "V_end", "reason", "n_switches"):
             if candidate_result[key] != base_result[key]:

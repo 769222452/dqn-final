@@ -137,7 +137,7 @@ def test_candidate_changed_state_reselects_frozen_parent_next_macro(cfg, monkeyp
     monkeypatch.setattr(rollout, 'execute_macro', execute)
     monkeypatch.setattr(rollout, 'flight_result',
                         lambda env, wall_s: dict(G=env.G, t_end=env.t, wall_s=wall_s))
-    monkeypatch.setattr(rollout, 'validate_outcome', lambda result, context: None)
+    monkeypatch.setattr(rollout, 'validate_outcome', lambda result, context, cfg: None)
     monkeypatch.setattr(rollout, 'close_evidence', lambda env: None)
 
     snapshot = dict(attributes=dict(morph=False), state=-1.0)

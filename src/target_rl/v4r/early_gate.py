@@ -42,9 +42,9 @@ def _read(path):
     return row
 
 
-def _context(out, manifest, parent, candidate, cases, baseline, minimum_gain):
+def _context(out, manifest, cfg, parent, candidate, cases, baseline, minimum_gain):
     ids = [c['case_id'] for c in cases]
-    validate_evaluation_outcomes(baseline, ids, method='gate_parent')
+    validate_evaluation_outcomes(baseline, ids, method='gate_parent', cfg=cfg)
     key = dict(schema='v4r-certain-gate/1', experiment_id=manifest['id'],
                parent=parent.identity, candidate=candidate.identity,
                case_manifest_sha256=content_hash(cases), minimum_gain=float(minimum_gain),
@@ -59,7 +59,7 @@ def _read_completed(store, cases, candidate):
                    evidence=False, morph=store.morph)
         if store.store.read_result('flights', key, content_hash(key)) is not None:
             rows[case['case_id']] = store.read_verified_flight(case, 'policy', candidate)['outcome']['result']
-    validate_evaluation_outcomes(rows, list(rows), method='gate_partial')
+    validate_evaluation_outcomes(rows, list(rows), method='gate_partial', cfg=store.cfg)
     return rows
 
 
@@ -77,7 +77,7 @@ def _verify_decision(decision, key, baseline, completed):
 
 
 def verify_rejection(out, manifest, cfg, parent, candidate, cases, baseline, minimum_gain):
-    folder, key = _context(out, manifest, parent, candidate, cases, baseline, minimum_gain)
+    folder, key = _context(out, manifest, cfg, parent, candidate, cases, baseline, minimum_gain)
     _reject_engineering_failure(folder, key)
     decision, terminal = _read(folder/'decision.json'), _read(folder/'terminal.json')
     store = V4RStore(out, manifest, cfg, candidate.manifest['morph'])
@@ -111,7 +111,7 @@ def _reject_engineering_failure(folder, key):
 def candidate_gate(out, manifest, cfg, parent, candidate, cases, baseline,
                    minimum_gain, workers, budget):
     from .runner import _dispatch, _paired_gate
-    folder, key = _context(out, manifest, parent, candidate, cases, baseline, minimum_gain)
+    folder, key = _context(out, manifest, cfg, parent, candidate, cases, baseline, minimum_gain)
     _reject_engineering_failure(folder, key)
     if (folder/'terminal.json').exists():
         return verify_rejection(out, manifest, cfg, parent, candidate, cases, baseline, minimum_gain)
@@ -136,7 +136,8 @@ def candidate_gate(out, manifest, cfg, parent, candidate, cases, baseline,
     def receive(row):
         if row['case'] in completed:
             raise IdentityMismatch('Duplicate candidate gate result')
-        validate_evaluation_outcomes({row['case']: row['outcome']}, [row['case']], method='gate_candidate')
+        validate_evaluation_outcomes({row['case']: row['outcome']}, [row['case']],
+                                     method='gate_candidate', cfg=cfg)
         completed[row['case']] = row['outcome']
 
     drain = dict(recovered_after_decision=recovered, cancelled=[], drained=[])

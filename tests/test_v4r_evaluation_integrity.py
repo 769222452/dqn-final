@@ -2,14 +2,25 @@
 
 import gzip
 import json
+from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from target_rl import config
 
 from target_rl.plan_identity import (IdentityMismatch, RECORD_SCHEMA,
                                      content_hash, file_sha256)
 from target_rl.v4r import report, runner, stage_integrity
 from target_rl.v4r.validation import InvalidScientificOutcome
+
+
+def _cfg(seeds=(17,), bootstrap=None):
+    cfg = deepcopy(config.load(Path(__file__).resolve().parents[1]/'configs/v4r_full.yaml'))
+    cfg['v4r']['training_seeds'] = list(seeds)
+    if bootstrap is not None:
+        cfg['experiment']['bootstrap'] = bootstrap
+    return cfg
 
 
 def _terminal():
@@ -81,7 +92,7 @@ def _write_flight_evidence(out, case, *, morph=False, policy_hash='legacy_False'
 
 def test_cached_flight_requires_complete_matching_gzip(tmp_path):
     case = {'case_id': 'case_0'}
-    manifest = {'id': 'experiment'}
+    manifest = {'id': 'experiment', 'resolved_config': _cfg()}
     outcome = _terminal()
     evidence = _write_flight_evidence(tmp_path, case, outcome=outcome)
     assert stage_integrity.verify_flight_evidence(
@@ -103,7 +114,7 @@ def test_cached_flight_footer_must_match_aggregate(tmp_path):
     changed = outcome | {'G': 0.1}
     with pytest.raises(IdentityMismatch, match='aggregate differs'):
         stage_integrity.verify_flight_evidence(
-            tmp_path, {'id': 'experiment'}, case, False, 'legacy_False', changed)
+            tmp_path, {'id': 'experiment', 'resolved_config': _cfg()}, case, False, 'legacy_False', changed)
 
 
 def test_cached_flight_rejects_valid_but_modified_gzip(tmp_path):
@@ -116,7 +127,7 @@ def test_cached_flight_rejects_valid_but_modified_gzip(tmp_path):
         stream.write(json.dumps(dict(kind='outcome', **footer))+'\n')
     with pytest.raises(IdentityMismatch, match='gzip evidence differs'):
         stage_integrity.verify_flight_evidence(
-            tmp_path, {'id': 'experiment'}, case, False, 'legacy_False', outcome)
+            tmp_path, {'id': 'experiment', 'resolved_config': _cfg()}, case, False, 'legacy_False', outcome)
 
 
 def test_run_evaluate_cached_aggregate_missing_gzip_does_not_rerun(tmp_path, monkeypatch):
@@ -134,7 +145,7 @@ def test_run_evaluate_cached_aggregate_missing_gzip_does_not_rerun(tmp_path, mon
                         lambda *args, **kwargs: pytest.fail('cached flight was rerun'))
     with pytest.raises(IdentityMismatch, match='full-flight result is missing'):
         runner.run_evaluate(tmp_path, {'id': 'experiment'},
-                            {'v4r': {'training_seeds': [17]}},
+                            _cfg(),
                             {'splits': {'test': cases}}, 1, None)
 
 
@@ -152,7 +163,7 @@ def test_run_evaluate_rejects_validly_hashed_cached_engineering_result(tmp_path,
     path.write_text(json.dumps(record), encoding='utf-8')
     with pytest.raises(InvalidScientificOutcome, match='legacy_fixed/case_13'):
         runner.run_evaluate(tmp_path, {'id': 'experiment'},
-                            {'v4r': {'training_seeds': [17]}},
+                            _cfg(),
                             {'splits': {'test': cases}}, 1, None)
 
 
@@ -164,7 +175,7 @@ def test_run_evaluate_rejects_new_incomplete_result_before_write(tmp_path, monke
     monkeypatch.setattr(runner, '_flight_pairs', lambda *args, **kwargs: outcomes)
     with pytest.raises(InvalidScientificOutcome, match='legacy_fixed/case_44'):
         runner.run_evaluate(tmp_path, {'id': 'experiment'},
-                            {'v4r': {'training_seeds': [17]}},
+                            _cfg(),
                             {'splits': {'test': cases}}, 1, None)
     assert not (tmp_path/'evaluation'/'legacy_fixed.json').exists()
 
@@ -188,7 +199,7 @@ def test_build_report_rejects_cached_pc_without_terminal(tmp_path):
     path.write_text(json.dumps(row), encoding='utf-8')
     with pytest.raises(InvalidScientificOutcome, match='strong_pc_fixed/case_3'):
         report.build_report(tmp_path, {'id': 'experiment'},
-                            {'v4r': {'training_seeds': [17]}}, cases)
+                            _cfg(), cases)
     assert not (tmp_path/'V4R_REPORT.json').exists()
 
 
@@ -208,8 +219,7 @@ def test_build_report_accepts_valid_rl_morph_method_identity(tmp_path):
         (folder/f'{name}.json').write_text(json.dumps(row), encoding='utf-8')
     result = report.build_report(tmp_path,
                                  {'id': 'experiment', 'source': {'commit': 'abc'}},
-                                 {'v4r': {'training_seeds': seeds},
-                                  'experiment': {'bootstrap': 10}}, cases)
+                                 _cfg(seeds, 10), cases)
     assert result['test_cases'] == 1024
     assert result['method_summaries']['rl_morph_s17']['cases'] == 1024
 
@@ -254,7 +264,7 @@ def test_cached_evaluation_stage_rechecks_policy_and_scientific_case(tmp_path, m
         row['sha256'] = content_hash(row)
         (folder/f'{name}.json').write_text(json.dumps(row), encoding='utf-8')
         marker[name] = {'cases': 1024, 'path': f'evaluation/{name}.json'}
-    cfg = {'v4r': {'training_seeds': [17]}}
+    cfg = _cfg()
     manifest = {'id': 'experiment'}
     rows = stage_integrity.verify_evaluation(tmp_path, manifest, cfg, cases, marker)
     assert set(rows) == set(names)
@@ -284,7 +294,7 @@ def test_cached_report_stage_rechecks_markdown_and_figures(tmp_path):
         row['sha256'] = content_hash(row)
         (folder/f'{name}.json').write_text(json.dumps(row), encoding='utf-8')
     manifest = {'id': 'experiment', 'source': {'commit': 'abc'}}
-    cfg = {'v4r': {'training_seeds': seeds}, 'experiment': {'bootstrap': 10}}
+    cfg = _cfg(seeds, 10)
     built = report.build_report(tmp_path, manifest, cfg, cases)
     marker = {'path': 'V4R_REPORT_ZH.md', 'report_hash': built['sha256'],
               'markdown_sha256': file_sha256(tmp_path/'V4R_REPORT_ZH.md')}

@@ -44,7 +44,7 @@ def _write_text_once(path, value):
             os.unlink(temp)
 
 
-def validate_evaluation_outcomes(outcomes, case_ids, *, method):
+def validate_evaluation_outcomes(outcomes, case_ids, *, method, cfg=None):
     """Reject incomplete or invalid certified terminals before test aggregation.
 
     Both a newly dispatched evaluation and an identity-matching cached result
@@ -71,7 +71,7 @@ def validate_evaluation_outcomes(outcomes, case_ids, *, method):
 
     for case_id in expected:
         context = f'{method}/{case_id}'
-        row = validate_outcome(outcomes[case_id], context=context)
+        row = validate_outcome(outcomes[case_id], context=context, cfg=cfg)
         require_finite(row, context)
         for key in ('hit', 'physical_violation', 'total_failure'):
             if type(row.get(key)) is not bool:
@@ -266,7 +266,7 @@ def build_report(out, manifest, cfg, cases):
                 (row.get('policy_hash') is None) != name.startswith('strong_pc_') or
                 row.get('sha256') != content_hash(raw)):
             raise ValueError('Test result identity mismatch: '+name)
-        methods[name] = validate_evaluation_outcomes(row.get('outcomes'), ids, method=name)
+        methods[name] = validate_evaluation_outcomes(row.get('outcomes'), ids, method=name, cfg=cfg)
     summary = {name: _summarize(rows) for name, rows in methods.items()}
     seeds = cfg['v4r']['training_seeds']
     comparisons = [

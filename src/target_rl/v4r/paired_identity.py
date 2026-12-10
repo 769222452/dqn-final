@@ -75,6 +75,9 @@ def evaluation_manifest(root, cfg, cases, methods, controllers, models, workers)
     return dict(schema='learned-drag-evaluation-manifest/1', cases=cases, methods=list(methods),
                 controllers=controllers, models=models, resolved_config=cfg, config_sha256=content_hash(cfg),
                 source=source_identity(root), dependencies=deps, target_region=file_manifest(root, [region]),
+                **({'protocol_sha256': file_sha256(
+                    root/'experiments/v4r/mbrl_policy_20261208/PROTOCOL.md')}
+                   if any(name.startswith('mbrl_') for name in methods) else {}),
                 policy_feature_order=features, feature_units='dimensionless after source-defined scaling',
                 timing_units='wall seconds', runtime=runtime_versions(), configured_workers=workers,
                 scheduler_allocation={key: os.environ.get(key) for key in
@@ -97,7 +100,8 @@ def verify_selection(dev_result, paths):
     return recorded
 
 
-def verify_development_split(result, manifest_path):
+def verify_development_split(result, manifest_path, *, expected_cfg=None, expected_cases=None,
+                             expected_root=None, require_manifest=False):
     """Check the frozen selection cohort before looking at the winning score."""
     opened, summary = result['opened'], result['summary']
     expected = {'strong_pc_morph', 'mbrl_v1', 'mbrl_v2', 'mbrl_v3'}
@@ -125,6 +129,24 @@ def verify_development_split(result, manifest_path):
         if (set(cases) != case_ids or any(c['scenario']['seed'] != int(k.split('_')[1]) for k, c in cases.items())
                 or manifest['methods'] != opened['methods'] or manifest['models'] != opened['models']):
             raise ValueError("development manifest differs from the registered cases or models")
+        if expected_cfg is not None and (manifest.get('resolved_config') != expected_cfg
+                                          or manifest.get('config_sha256') != content_hash(expected_cfg)):
+            raise ValueError('development configuration differs from the frozen experiment')
+        if expected_cases is not None and manifest['cases'] != expected_cases:
+            raise ValueError('development case targets or scenarios differ from the frozen sampler')
+        if expected_root is not None:
+            root = Path(expected_root)
+            current_source = source_identity(root)
+            if (manifest.get('source') != current_source
+                    or manifest.get('dependencies') != dependency_manifest(expected_cfg, root, active_only=True)
+                    or manifest.get('target_region') != file_manifest(root, [expected_cfg['v4r']['region_file']])
+                    or manifest.get('protocol_sha256') != file_sha256(
+                        root/'experiments/v4r/mbrl_policy_20261208/PROTOCOL.md')):
+                raise ValueError('development source, target region, or protocol differs from the frozen experiment')
+        return 'BOUND_AT_OPENING'
+    if require_manifest:
+        raise ValueError('development selection requires a manifest bound at opening')
+    return 'HISTORICAL_COHORT_ONLY'
 
 
 def collection_manifest(root, cfg, cases, stage, collection, models, workers):

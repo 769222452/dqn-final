@@ -128,6 +128,73 @@ def test_dev_selection_checks_cohort_before_ranking(tmp_path):
             identity.verify_development_split(result, path)
 
 
+def test_dev_selection_requires_exact_frozen_config_and_cases(tmp_path):
+    methods = ['strong_pc_morph', 'mbrl_v1', 'mbrl_v2', 'mbrl_v3']
+    models = dict.fromkeys(methods[1:], {})
+    cfg = {'mission': {'duration_s': 1200}, 'v4r': {'region_file': 'region.json'}}
+    registered = cases(range(68000, 68016))
+    manifest = dict(cases=registered, methods=methods, models=models,
+                    resolved_config=cfg, config_sha256=content_hash(cfg))
+    path = tmp_path/'manifest.json'
+    path.write_text(json.dumps(manifest), encoding='utf-8')
+    counts = dict(hits=14, hit_rate=14/32, by_stratum={'F':[6,16], 'M':[8,16]})
+    result = dict(opened=dict(seeds=[68000,68015], methods=methods, models=models, cases=32,
+                              development_reuse_of_configured_split=False,
+                              manifest_sha256=content_hash(manifest)),
+                  summary=dict(cases=32, scenarios=16, methods=dict.fromkeys(methods, counts)))
+    assert identity.verify_development_split(result, path, expected_cfg=cfg,
+                                             expected_cases=registered, require_manifest=True) == 'BOUND_AT_OPENING'
+    with pytest.raises(ValueError, match='configuration'):
+        identity.verify_development_split(result, path, expected_cfg=dict(cfg, mission={'duration_s': 900}),
+                                          expected_cases=registered, require_manifest=True)
+    changed = deepcopy(registered)
+    changed[0]['target']['range_km'] += 1
+    with pytest.raises(ValueError, match='case targets'):
+        identity.verify_development_split(result, path, expected_cfg=cfg,
+                                          expected_cases=changed, require_manifest=True)
+    path.unlink()
+    with pytest.raises((ValueError, OSError), match='manifest'):
+        identity.verify_development_split(result, path, expected_cfg=cfg,
+                                          expected_cases=registered, require_manifest=True)
+
+
+def test_dev_selection_binds_source_physics_region_and_protocol(tmp_path, monkeypatch):
+    methods = ['strong_pc_morph', 'mbrl_v1', 'mbrl_v2', 'mbrl_v3']
+    models = dict.fromkeys(methods[1:], {})
+    cfg = {'v4r': {'region_file': 'region.json'}}
+    registered = cases(range(68000, 68016))
+    source = {'commit': 'frozen', 'source_clean': True}
+    dependencies, region = {'physics': 'digest'}, {'region.json': 'digest'}
+    monkeypatch.setattr(identity, 'source_identity', lambda root: source)
+    monkeypatch.setattr(identity, 'dependency_manifest', lambda *a, **kw: dependencies)
+    monkeypatch.setattr(identity, 'file_manifest', lambda *a: region)
+    monkeypatch.setattr(identity, 'file_sha256', lambda *a: 'protocol-digest')
+    manifest = dict(cases=registered, methods=methods, models=models, resolved_config=cfg,
+                    config_sha256=content_hash(cfg), source=source, dependencies=dependencies,
+                    target_region=region, protocol_sha256='protocol-digest')
+    counts = dict(hits=14, hit_rate=14/32, by_stratum={'F':[6,16], 'M':[8,16]})
+    opened = dict(seeds=[68000,68015], methods=methods, models=models, cases=32,
+                  development_reuse_of_configured_split=False)
+    result = dict(opened=opened,
+                  summary=dict(cases=32, scenarios=16, methods=dict.fromkeys(methods, counts)))
+    path = tmp_path/'manifest.json'
+
+    def verify(value):
+        path.write_text(json.dumps(value), encoding='utf-8')
+        opened['manifest_sha256'] = content_hash(value)
+        return identity.verify_development_split(result, path, expected_cfg=cfg,
+                                                 expected_cases=registered,
+                                                 expected_root=tmp_path, require_manifest=True)
+
+    assert verify(manifest) == 'BOUND_AT_OPENING'
+    for changed in (dict(source={'commit': 'other', 'source_clean': True}),
+                    dict(dependencies={'physics': 'other'}),
+                    dict(target_region={'region.json': 'other'}),
+                    dict(protocol_sha256='other')):
+        with pytest.raises(ValueError, match='source, target region, or protocol'):
+            verify(dict(manifest, **changed))
+
+
 @pytest.mark.parametrize('stage', ['telemetry', 'collect'])
 def test_public_collection_entry_binds_index_before_dispatch(tmp_path, monkeypatch, stage):
     source = dict(commit='review', source_clean=True)
@@ -179,6 +246,24 @@ def test_summary_uses_supplied_duration_and_failure_reward():
     assert driver.summarize(rows, ['pc'], cases, cfg=cfg)['methods']['pc']['mean_G'] == -2.
 
 
+def test_all_outcome_validation_entries_use_supplied_config():
+    from target_rl.v4r.validation import validate_outcome, validate_payload, InvalidScientificOutcome
+    from target_rl.v4r.report import validate_evaluation_outcomes
+    from test_learned_drag_evidence import sample
+    rows, _ = sample()
+    cfg = deepcopy(config.load(ROOT/'configs/v4r_decision_restart_s23.yaml'))
+    cfg['mission']['duration_s'] = 900.
+    cfg['reward']['hit_bonus'] = 0.5
+    row = rows[0]
+    row.update(G=0.5, t_end=900.)
+    assert validate_outcome(row, cfg=cfg) is row
+    assert validate_payload({'outcome': {'result': row}}, cfg=cfg)
+    assert validate_evaluation_outcomes({'case_F': row}, ['case_F'], method='pc', cfg=cfg)
+    row['t_end'] = 1200.
+    with pytest.raises(InvalidScientificOutcome, match='terminal time outside task'):
+        validate_payload({'outcome': {'result': row}}, cfg=cfg)
+
+
 @pytest.mark.parametrize('section,key,value,error', [
     ('mission', 'end', 'speed', 'fixed-duration'),
     ('mission', 'duration_s', True, 'positive and finite'),
@@ -196,9 +281,11 @@ def test_summary_rejects_invalid_config(section, key, value, error):
 
 
 @pytest.mark.parametrize('error', [None, 'gap', 'duplicate', 'wrong_count', 'wrong_end', 'fractional_count',
-                                  'missing_count', 'invalid_execution'])
+                                  'missing_count', 'invalid_execution', 'zero_duration', 'state_gap',
+                                  'rollout_mismatch', 'margin_mismatch', 'footer_state'])
 def test_full_evidence_chronology(tmp_path, error):
     import gzip
+    from certified_flight.diagnostics import MARGIN_NAMES
     from target_rl.v4r.paired_evidence import check_evidence
     from test_learned_drag_evidence import sample
     rows, cs = sample()
@@ -208,10 +295,26 @@ def test_full_evidence_chronology(tmp_path, error):
         row['evidence_stats']['committed_steps'] = 2.0
     if error == 'missing_count':
         del row['evidence_stats']['attempted_steps']
-    header = dict(kind='header', schema='plan-flight-evidence/1', initial_state={'attributes': {'t': 1194.}},
+    x0, x1, x2 = [1., 2., 3., 4.], [5., 6., 7., 8.], [20000., 1250., 0., 100004.]
+    margins = [.2]*len(MARGIN_NAMES)
+    row['evidence_stats']['minimum_margins'] = dict.fromkeys(MARGIN_NAMES, .2)
+    header = dict(kind='header', schema='plan-flight-evidence/1',
+                  initial_state={'attributes': {'t': 1194., 'x': x0, 's0': 4.}},
                   metadata=dict(case=case['case_id'], method='strong_pc_morph'))
-    first = dict(kind='decision', before={'t':1194.}, t_end=1197., execution={'recorded':True})
-    last = dict(first, before={'t':1198. if error == 'gap' else 1197.}, t_end=1199. if error == 'wrong_end' else 1200.)
+    first = dict(kind='decision', before={'t':1194., 'x':x0}, t_end=1197., x_end=x1,
+                 execution={'truth_rollout': {'x': [x0, x1], 'margins': margins}})
+    last = dict(kind='decision', before={'t':1198. if error == 'gap' else 1197.,
+                                         'x':x0 if error == 'state_gap' else x1},
+                t_end=1199. if error == 'wrong_end' else 1200., x_end=x2,
+                execution={'truth_rollout': {'x': [x1, x0 if error == 'rollout_mismatch' else x2],
+                                             'margins': margins}})
+    if error == 'zero_duration':
+        last['t_end'] = 1197.
+    if error == 'margin_mismatch':
+        last['execution']['truth_rollout']['margins'] = [.1]*len(MARGIN_NAMES)
+    if error == 'footer_state':
+        last['x_end'] = [21000., 1250., 0., 100004.]
+        last['execution']['truth_rollout']['x'][-1] = last['x_end']
     if error == 'invalid_execution':
         last['execution'] = True
     records = [header, first, last, dict(row, kind='outcome', target=case['target']['name'], exception=None)]
@@ -225,7 +328,7 @@ def test_full_evidence_chronology(tmp_path, error):
             stream.write(json.dumps(record)+'\n')
     row['evidence_sha256'] = driver._sha(path)
     if error:
-        with pytest.raises(ValueError, match='timeline|counts'):
+        with pytest.raises(ValueError, match='timeline|counts|duration|state|endpoint|execution|margins'):
             check_evidence(tmp_path, row, case)
     else:
         assert check_evidence(tmp_path, row, case)

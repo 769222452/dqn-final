@@ -41,7 +41,7 @@ def verify_flight_evidence(out, manifest, case, morph, policy_hash, aggregate):
     if (not isinstance(result, dict) or result.get('schema') != 'v4r-full-flight/1' or
             canonical_bytes(result.get('key')) != canonical_bytes(key)):
         raise IdentityMismatch('Completed V4R full-flight payload changed: '+str(path))
-    validate_payload(result, context=f'cached flight {case["case_id"]}')
+    validate_payload(result, context=f'cached flight {case["case_id"]}', cfg=manifest['resolved_config'])
     outcome = result['outcome']['result']
     if outcome != aggregate:
         raise IdentityMismatch('Evaluation aggregate differs from certified flight: '+case['case_id'])
@@ -142,7 +142,7 @@ def verify_evaluation(out, manifest, cfg, test_cases, marker):
                 record.get('policy_hash') != policy_hash or
                 record.get('sha256') != content_hash(raw)):
             raise IdentityMismatch('Evaluation aggregate identity changed: '+name)
-        rows[name] = validate_evaluation_outcomes(record.get('outcomes'), ids, method=name)
+        rows[name] = validate_evaluation_outcomes(record.get('outcomes'), ids, method=name, cfg=cfg)
         for case in test_cases:
             verify_flight_evidence(out, manifest, case, morph, policy_hash,
                                    rows[name][case['case_id']])

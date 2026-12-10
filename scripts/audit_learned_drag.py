@@ -16,7 +16,11 @@ def load(path):
 
 def compare_summary(expected, recorded, path='summary', legacy=False):
     # Legacy reports predate the new descriptive fields, but all original fields are required.
-    optional = {'timing_and_events', 'nonhits', 'strata', 'table', 'descriptive_stratum_hit_difference'}
+    optional = {'timing_and_events', 'nonhits', 'strata', 'table', 'descriptive_stratum_hit_difference',
+                'terminal_error_denominators', 'common_completed_terminal_errors',
+                'all_flights', 'completed_flights', 'early_terminated_flights',
+                'completed_flight_wall_s', 'early_terminated_flight_wall_s',
+                'wall_s_scope', 'not_separately_identified_wall_s'}
     if isinstance(expected, dict) and isinstance(recorded, dict):
         extra = set(recorded)-set(expected)
         if extra:

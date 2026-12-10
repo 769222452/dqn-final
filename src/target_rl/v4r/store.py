@@ -35,11 +35,11 @@ def _complete_gzip(path: Path):
     return last
 
 
-def _validate_flight_wrapper(row, key):
+def _validate_flight_wrapper(row, key, cfg):
     if (not isinstance(row, dict) or row.get('schema') != 'v4r-full-flight/1' or
             row.get('key') != key):
         raise IdentityMismatch('Completed V4R flight has a different nested identity')
-    validate_payload(row, context=f'cached flight {key}')
+    validate_payload(row, context=f'cached flight {key}', cfg=cfg)
     return row
 
 
@@ -115,7 +115,7 @@ class V4RStore:
         started_at = _now()
         try:
             output = operation()
-            validate_payload(output, context=f'{key}')
+            validate_payload(output, context=f'{key}', cfg=self.cfg)
             if completed_hashes and content_hash(output) not in completed_hashes:
                 raise IdentityMismatch('Recomputed V4R job differs from an unpublished completed attempt: '+
                                        str(folder))
@@ -146,7 +146,7 @@ class V4RStore:
         dependency = content_hash(key)
         cached = self.store.read_result('baselines', key, dependency)
         if cached is not None:
-            validate_payload(cached, context=f'cached baseline {key}')
+            validate_payload(cached, context=f'cached baseline {key}', cfg=self.cfg)
             return cached
         outcome = self._attempt(key, lambda: run_from_snapshot(snapshot, parent, self.cfg))
         self.store.write_result('baselines', key, outcome, dependency)
@@ -156,7 +156,7 @@ class V4RStore:
         state_case = self.state_case(case['case_id'], parent)
         existing = self.store.read_plan(state_case, t, action_id)
         if existing is not None:
-            validate_payload(existing['row'], context=f'cached label {state_case}/{t}/{action_id}')
+            validate_payload(existing['row'], context=f'cached label {state_case}/{t}/{action_id}', cfg=self.cfg)
             return existing['row']
         snapshot = self.read_snapshot(case, t, parent)
         base = self.baseline(case, t, parent)
@@ -196,7 +196,7 @@ class V4RStore:
             for action in self.options:
                 record = self.store.read_plan(state['case'], state['t'], action.action_id)
                 row = record['row']
-                validate_payload(row, context=f'training label {state["case"]}/{state["t"]}/{action.action_id}')
+                validate_payload(row, context=f'training label {state["case"]}/{state["t"]}/{action.action_id}', cfg=self.cfg)
                 if compact:
                     keep = ('schema', 'experiment_id', 'scenario_id', 'target_id', 'case_id',
                             'snapshot_hash', 'parent_policy_hash', 'action_manifest_hash',
@@ -229,7 +229,7 @@ class V4RStore:
         dep = content_hash(key)
         cached = self.store.read_result('flights', key, dep)
         if cached is not None:
-            _validate_flight_wrapper(cached, key)
+            _validate_flight_wrapper(cached, key, self.cfg)
             if evidence:
                 path = self.out / cached['evidence_file']
                 _complete_gzip(path)
@@ -265,7 +265,7 @@ class V4RStore:
         cached = self.store.read_result('flights', key, content_hash(key))
         if cached is None:
             raise IdentityMismatch('Completed V4R flight is missing: '+str(key))
-        _validate_flight_wrapper(cached, key)
+        _validate_flight_wrapper(cached, key, self.cfg)
         if evidence:
             path = self.out / cached['evidence_file']
             footer = _complete_gzip(path)

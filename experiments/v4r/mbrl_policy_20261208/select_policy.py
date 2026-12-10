@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/'scripts'))
 sys.path.insert(0, str(ROOT/'src'))
 from audit_learned_drag import audit_files, load
+from target_rl import config
 from target_rl.plan_identity import file_sha256
 from target_rl.v4r.paired_identity import verify_development_split, verify_selection
 
@@ -25,15 +26,19 @@ def main():
     args = parser.parse_args()
     dev, out_json, out_path = (p.resolve() for p in (args.dev, args.out_json, args.out_path))
     order = ('mbrl_v1', 'mbrl_v2', 'mbrl_v3')
-    paths = dict(zip(order, args.policies))
+    paths = dict(zip(order, (str(Path(p).resolve()) for p in args.policies)))
     manifest, opened, flights, result_path = (dev/name for name in
                                             ('manifest.json', 'opened.json', 'flights.jsonl', 'result.json'))
     try:
+        # The driver pins its repository cwd at import time. Resolve caller paths first.
+        from v4r_learned_drag import cases_for
         result_sha256 = file_sha256(result_path)
         result = load(result_path)
         if 'manifest_sha256' not in result['opened']:
             raise ValueError('selection requires a development manifest bound at opening')
-        verify_development_split(result, manifest)
+        verify_development_split(result, manifest, expected_cfg=config.load(),
+                                 expected_cases=cases_for(68000, 68015, allow_configured=True),
+                                 expected_root=ROOT, require_manifest=True)
         identities = verify_selection(result, {name: Path(p).resolve() for name, p in paths.items()})
         audit = audit_files(manifest, opened, flights, result_path)
         if audit['status'] != 'VALID':

@@ -963,7 +963,7 @@ def run_evaluate(out, manifest, cfg, splits, workers, budget):
                                      test, workers, budget, evidence=True,
                                      method='strong_pc' if parent is None else 'policy',
                                      morph=morph)
-        validate_evaluation_outcomes(outcomes, test_ids, method=name)
+        validate_evaluation_outcomes(outcomes, test_ids, method=name, cfg=cfg)
         for case in test:
             verify_flight_evidence(out, manifest, case, morph,
                                    None if parent is None else parent.identity,

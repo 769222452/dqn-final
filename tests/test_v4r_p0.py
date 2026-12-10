@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from target_rl import baselines as B, config, flight as F
-from target_rl.chain import ChainFlight, core
+from target_rl.chain import ChainFlight, core, _CORE
 from target_rl.scenario import Target, scenario
 from target_rl.v4r import policy_control as P
 
@@ -14,7 +14,10 @@ from target_rl.v4r import policy_control as P
 def configured(monkeypatch):
     monkeypatch.setenv('TARGET_RL_CONFIG', 'configs/v4r_full.yaml')
     config.load.cache_clear()
+    # Other profile tests may have populated this process-wide certified chain.
+    _CORE.clear()
     yield
+    _CORE.clear()
     config.load.cache_clear()
 
 

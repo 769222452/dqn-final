@@ -16,12 +16,19 @@ _VALID_CATEGORIES = {
 }
 
 
-def validate_outcome(result, *, context='V4R certified flight', duration_s=1200., reward_bounds=(-4., 1.)):
+def validate_outcome(result, *, context='V4R certified flight', cfg=None,
+                     duration_s=None, reward_bounds=None):
     """Require an explicit scientific terminal and finite reward/endpoint fields.
 
     Scientific failures stay in the denominator. Program, numerical, missing
     and ambiguous terminals stop the stage and retain their attempt evidence.
     """
+    if duration_s is None or reward_bounds is None:
+        from target_rl import config
+        from .paired_evidence import validate_paired_config
+        resolved_duration, resolved_bounds = validate_paired_config(config.load() if cfg is None else cfg)
+        duration_s = resolved_duration if duration_s is None else duration_s
+        reward_bounds = resolved_bounds if reward_bounds is None else reward_bounds
     if not isinstance(result, dict):
         raise InvalidScientificOutcome(f'{context}: result is not an object')
     category = result.get('failure_category')
@@ -49,7 +56,7 @@ def validate_outcome(result, *, context='V4R certified flight', duration_s=1200.
     return result
 
 
-def validate_payload(value, *, context='V4R job'):
+def validate_payload(value, *, context='V4R job', cfg=None):
     """Check every nested certified terminal before publishing a job result."""
     if not isinstance(value, dict):
         raise InvalidScientificOutcome(f'{context}: job output is not an object')
@@ -57,10 +64,10 @@ def validate_payload(value, *, context='V4R job'):
     for key in ('result', 'outcome', 'baseline', 'candidate'):
         part = value.get(key)
         if isinstance(part, dict) and 'failure_category' in part:
-            validate_outcome(part, context=f'{context}/{key}')
+            validate_outcome(part, context=f'{context}/{key}', cfg=cfg)
             checked += 1
         elif isinstance(part, dict) and key == 'outcome' and isinstance(part.get('result'), dict):
-            validate_outcome(part['result'], context=f'{context}/outcome/result')
+            validate_outcome(part['result'], context=f'{context}/outcome/result', cfg=cfg)
             checked += 1
     if not checked:
         raise InvalidScientificOutcome(f'{context}: no certified terminal result')

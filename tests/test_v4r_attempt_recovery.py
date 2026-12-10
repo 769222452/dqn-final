@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from target_rl import config
 
 from target_rl.plan_identity import IdentityMismatch, content_hash
 from target_rl.v4r.store import V4RStore
@@ -15,6 +16,7 @@ def _store(folder):
     store.out = folder
     store.identity = 'frozen-test-identity'
     store.morph = False
+    store.cfg = config.load(Path(__file__).resolve().parents[1]/'configs/v4r_full.yaml')
     return store
 
 

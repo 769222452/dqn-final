@@ -44,6 +44,7 @@ sys.path.insert(0, str(ROOT/'src'))
 os.chdir(ROOT)
 
 from target_rl.v4r.paired_evidence import (audit_rows, require_valid, strict_json, stratum_summary,
+                                          terminal_errors, paired_completed_errors,
                                           timing_and_events, validate_manifest)
 from target_rl.v4r.paired_identity import (check_label_identity, check_policy_contract, controller_contracts,
                                           collection_manifest, evaluation_manifest, verify_collection_index)
@@ -391,6 +392,7 @@ def _summarize_valid_rows(rows, methods, cases):
     out = dict(cases=len(ids), scenarios=len({c['scenario_id'] for c in cases}), methods={}, paired=[])
     for m in methods:
         rr = list(per[m].values())
+        errors = terminal_errors(rr)
         out['methods'][m] = dict(
             hits=sum(r['hit'] for r in rr), hit_rate=float(np.mean([r['hit'] for r in rr])),
             hit_rate_95pct=hit_rate_interval(rows, m),
@@ -399,6 +401,7 @@ def _summarize_valid_rows(rows, methods, cases):
             mean_G=float(np.mean([r['G'] for r in rr])),
             mean_abs_dD_km=float(np.mean([abs(r['dD_km']) for r in rr])),
             mean_abs_dV_mps=float(np.mean([abs(r['dV_mps']) for r in rr])),
+            terminal_error_denominators=errors,
             physical_violations=sum(bool(r['physical_violation']) for r in rr),
             total_failures=sum(bool(r['total_failure']) for r in rr),
             failure_categories=dict(sorted(Counter(r['failure_category'] for r in rr).items())),
@@ -413,6 +416,7 @@ def _summarize_valid_rows(rows, methods, cases):
         pair['table'] = dict(both_hit=sum(per[a][c]['hit'] and per[b][c]['hit'] for c in ids),
                              left_only=len(pair['rescued']), right_only=len(pair['lost']),
                              neither=sum(not per[a][c]['hit'] and not per[b][c]['hit'] for c in ids))
+        pair['common_completed_terminal_errors'] = paired_completed_errors(per[a], per[b])
         pair['descriptive_stratum_hit_difference'] = {
             s: (out['methods'][a]['strata'][s]['hits']-out['methods'][b]['strata'][s]['hits'])
                / out['methods'][a]['strata'][s]['cases'] for s in 'FM'}

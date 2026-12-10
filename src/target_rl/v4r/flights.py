@@ -39,7 +39,7 @@ def prefix_snapshots(case, parent: ParentPolicy, cfg, selected_times, store, *, 
     dep = content_hash(key)
     cached = store.store.read_result('prefixes', key, dep)
     if cached is not None:
-        validate_outcome(cached['outcome'], context=f'cached prefix {case["case_id"]}')
+        validate_outcome(cached['outcome'], context=f'cached prefix {case["case_id"]}', cfg=cfg)
         for t in cached['reached_times']:
             store.read_snapshot(case, t, parent)
         return cached
@@ -60,7 +60,7 @@ def prefix_snapshots(case, parent: ParentPolicy, cfg, selected_times, store, *, 
         option = actions[parent.choose(observe(env))]
         execute_macro(env, option, cfg)
     outcome = flight_result(env, time.perf_counter() - start)
-    validate_outcome(outcome, context=f'prefix {case["case_id"]}')
+    validate_outcome(outcome, context=f'prefix {case["case_id"]}', cfg=cfg)
     close_evidence(env)
     for t in sorted(selected - set(reached)):
         store.unreachable(case, t, parent, dict(prefix_t_end=env.t,
