@@ -154,11 +154,45 @@ def test_summary_uses_supplied_reward():
     rows, cs = sample()
     cfg = deepcopy(config.load(ROOT/'configs/v4r_decision_restart_s23.yaml'))
     cfg['reward']['hit_bonus'] = 0.5
+    rows[0]['G'] = 0.4
+    rows[1]['G'] = 0.5
     with pytest.raises(ValueError, match='terminal reward'):
         driver.summarize(rows, ['pc'], cs, cfg=cfg)
-    for row in rows:
-        row['G'] = 0.5
+    rows[0]['G'] = 0.5
     assert driver.summarize(rows, ['pc'], cs, cfg=cfg)['methods']['pc']['mean_G'] == 0.5
+
+
+def test_summary_uses_supplied_duration_and_failure_reward():
+    from test_learned_drag_evidence import sample
+    rows, cases = sample()
+    cfg = deepcopy(config.load(ROOT/'configs/v4r_decision_restart_s23.yaml'))
+    cfg['mission']['duration_s'] = 900.
+    cfg['reward']['violation'] = -5.
+    with pytest.raises(ValueError, match='terminal time outside task'):
+        driver.summarize(rows, ['pc'], cases, cfg=cfg)
+    rows[0]['t_end'] = 899.
+    rows[1]['t_end'] = 900.
+    with pytest.raises(ValueError, match='END without 900 s completion'):
+        driver.summarize(rows, ['pc'], cases, cfg=cfg)
+    rows[0].update(hit=False, G=-5., reason='NOT_CERTIFIED', feasible=False,
+                   failure_category='CERTIFICATION_REJECTED', total_failure=True)
+    assert driver.summarize(rows, ['pc'], cases, cfg=cfg)['methods']['pc']['mean_G'] == -2.
+
+
+@pytest.mark.parametrize('section,key,value,error', [
+    ('mission', 'end', 'speed', 'fixed-duration'),
+    ('mission', 'duration_s', True, 'positive and finite'),
+    ('hit', 'speed_mps', 0., 'positive and finite'),
+    ('reward', 'miss_cap', -1., 'nonnegative and finite'),
+    ('reward', 'shape', 'unknown', 'unsupported paired reward shape'),
+])
+def test_summary_rejects_invalid_config(section, key, value, error):
+    from test_learned_drag_evidence import sample
+    rows, cases = sample()
+    cfg = deepcopy(config.load(ROOT/'configs/v4r_decision_restart_s23.yaml'))
+    cfg[section][key] = value
+    with pytest.raises(ValueError, match=error):
+        driver.summarize(rows, ['pc'], cases, cfg=cfg)
 
 
 @pytest.mark.parametrize('error', [None, 'gap', 'duplicate', 'wrong_count', 'wrong_end', 'fractional_count',

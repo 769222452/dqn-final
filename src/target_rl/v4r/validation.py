@@ -16,7 +16,7 @@ _VALID_CATEGORIES = {
 }
 
 
-def validate_outcome(result, *, context='V4R certified flight'):
+def validate_outcome(result, *, context='V4R certified flight', duration_s=1200., reward_bounds=(-4., 1.)):
     """Require an explicit scientific terminal and finite reward/endpoint fields.
 
     Scientific failures stay in the denominator. Program, numerical, missing
@@ -35,12 +35,13 @@ def validate_outcome(result, *, context='V4R certified flight'):
         value = result.get(name)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise InvalidScientificOutcome(f'{context}: missing/nonfinite {name}')
-    if not -4.0000001 <= result['G'] <= 1.0000001:
+    reward_min, reward_max = reward_bounds
+    if not reward_min - 1e-7 <= result['G'] <= reward_max + 1e-7:
         raise InvalidScientificOutcome(f'{context}: reward outside frozen range')
-    if not 0 <= result['t_end'] <= 1200.0000001:
+    if not 0 <= result['t_end'] <= duration_s + 1e-7:
         raise InvalidScientificOutcome(f'{context}: terminal time outside task')
-    if result['reason'] == 'END' and abs(result['t_end'] - 1200.0) > 1e-7:
-        raise InvalidScientificOutcome(f'{context}: END without 1200 s completion')
+    if result['reason'] == 'END' and abs(result['t_end'] - duration_s) > 1e-7:
+        raise InvalidScientificOutcome(f'{context}: END without {duration_s:g} s completion')
     if category in ('COMPLETED_HIT', 'COMPLETED_MISS') and result['reason'] != 'END':
         raise InvalidScientificOutcome(f'{context}: completed category without END')
     if result.get('evidence_stats', {}).get('nonfinite_executed_samples'):

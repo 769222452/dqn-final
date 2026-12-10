@@ -23,24 +23,37 @@ def write(path, value):
     return path
 
 
-def test_historical_and_bound_file_reports(tmp_path):
+@pytest.mark.parametrize('use_bound_config', [False, True])
+def test_historical_and_bound_file_reports(tmp_path, use_bound_config):
     rows, cases = sample()
     from target_rl import config
-    manifest = dict(methods=['pc'], cases=cases, controllers={'pc': {'kind':'legacy_pc'}}, models={},
-                    resolved_config=config.load('configs/v4r_decision_restart_s23.yaml'))
+    frozen = config.load('configs/v4r_decision_restart_s23.yaml')
+    cfg = frozen
+    if use_bound_config:
+        cfg = dict(frozen, mission=dict(duration_s=900.), reward=dict(
+            hit_bonus=1.5, violation=-5., miss_cap=2., range_scale_km=10., speed_scale_mps=25.))
+        rows[0].update(t_end=900., G=1.5)
+        rows[1].update(t_end=900., range_km=130., dD_km=30., hit=False, G=-2.,
+                       failure_category='COMPLETED_MISS')
+    manifest = dict(methods=['pc'], cases=cases, controllers={'pc': {'kind':'legacy_pc'}}, models={})
+    if use_bound_config:
+        manifest['resolved_config'] = cfg
     mf = write(tmp_path/'manifest.json', manifest)
     opened = dict(methods=['pc'], cases=2, models={})
     op = write(tmp_path/'opened.json', opened)
     raw = tmp_path/'flights.jsonl'
     raw.write_text('\n'.join(map(json.dumps, rows)), encoding='utf-8')
-    result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened, summary=summarize(rows, ['pc'], cases))
+    result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened,
+                  summary=summarize(rows, ['pc'], cases, cfg=cfg))
     rp = write(tmp_path/'result.json', result)
     assert audit_files(mf, op, raw, rp)['manifest_origin'] == 'EXTERNALLY_SUPPLIED_HISTORICAL_MANIFEST'
+    manifest['resolved_config'] = cfg
+    write(mf, manifest)
     opened['manifest_sha256'] = content_hash(manifest)
     write(op, opened)
     write(rp, result)
     assert audit_files(mf, op, raw, rp)['status'] == 'VALID'
-    result['summary']['methods']['pc']['hits'] = 1
+    result['summary']['methods']['pc']['hits'] += 1
     write(rp, result)
     with pytest.raises(ValueError, match='hits'):
         audit_files(mf, op, raw, rp)

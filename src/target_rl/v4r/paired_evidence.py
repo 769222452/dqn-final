@@ -70,7 +70,29 @@ def number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def check_row(row, case, cfg):
+def validate_paired_config(cfg):
+    """Read the fixed-duration outcome contract before checking any records."""
+    mission, limits, reward = (cfg[key] for key in ('mission', 'hit', 'reward'))
+    if mission.get('end', 'time') != 'time':
+        raise ValueError("paired evidence requires a fixed-duration mission")
+    shape = reward.get('shape')
+    if shape not in (None, 'log_tol'):
+        raise ValueError("unsupported paired reward shape")
+    duration = mission['duration_s']
+    positive = [duration, limits['range_km'], limits['speed_mps']]
+    if shape is None:
+        positive.extend([reward['range_scale_km'], reward['speed_scale_mps']])
+    if any(not number(v) or v <= 0 for v in positive):
+        raise ValueError("mission duration, hit tolerances and reward scales must be positive and finite")
+    if not number(reward['miss_cap']) or reward['miss_cap'] < 0:
+        raise ValueError("miss cap must be nonnegative and finite")
+    values = (reward['hit_bonus'], reward['violation'])
+    if not all(number(v) for v in values):
+        raise ValueError("terminal reward constants must be finite")
+    return duration, (min(*values, -reward['miss_cap']), max(*values, 0.))
+
+
+def check_row(row, case, cfg, duration_s, reward_bounds):
     from target_rl.plan_evidence import classify_failure
 
     if row.get('scenario_id') != case['scenario_id'] or row.get('stratum') != case['case_id'].rsplit('_', 1)[-1]:
@@ -81,7 +103,7 @@ def check_row(row, case, cfg):
     stats = row.get('evidence_stats')
     if not isinstance(stats, dict):
         raise ValueError("missing evidence_stats")
-    validate_outcome(row)
+    validate_outcome(row, duration_s=duration_s, reward_bounds=reward_bounds)
     for key in ('h_end', 'min_margin', 'wall_s'):
         if not number(row.get(key)):
             raise ValueError(f"missing or nonfinite {key}")
@@ -138,7 +160,8 @@ def check_row(row, case, cfg):
         z = math.hypot(dr / limits['range_km'], dv / limits['speed_mps'])
         expected = -min(0.5 * math.log2(max(z, 1.0)), reward['miss_cap'])
     else:
-        raise ValueError("unsupported reward shape for the frozen learned-drag experiment")
+        z = math.hypot(dr / reward['range_scale_km'], dv / reward['speed_scale_mps'])
+        expected = -min(z, reward['miss_cap'])
     atol = 1e-12 if completed and not hit else 0.
     if not number(row['G']) or not math.isclose(row['G'], expected, rel_tol=0., abs_tol=atol):
         raise ValueError(f"G disagrees with frozen terminal reward: recorded={row['G']}, expected={expected}")
@@ -226,6 +249,7 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
     from target_rl import config
     if cfg is None:
         cfg = config.load(config.ROOT / 'configs/v4r_decision_restart_s23.yaml')
+    duration_s, reward_bounds = validate_paired_config(cfg)
     by_case = validate_manifest(cases, methods)
     seen = {}
     errors = []
@@ -241,7 +265,7 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
             if key in seen:
                 raise ValueError(f"duplicate {key}, first seen on line {seen[key]}")
             seen[key] = line
-            check_row(row, by_case[key[1]], cfg)
+            check_row(row, by_case[key[1]], cfg, duration_s, reward_bounds)
             if identities is not None:
                 check_controller(row, identities)
             if evidence is not None:
