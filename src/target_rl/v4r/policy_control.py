@@ -131,7 +131,7 @@ def _train_head(X, Y, vX, vY, hidden, seed, cfg):
 
 
 def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed=20261208,
-               holdout_frac=.25, cfg=TRAIN, fit_identity=None):
+               holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None):
     """samples: list of (case_id, obs array [n,OBS_DIM], plans array [n,6]) per flight.
 
     Distills the planner into two heads, holdout by whole disturbance scenario:
@@ -147,7 +147,10 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     if len(set(names)) != len(names):
         raise ValueError('Duplicate policy-fit flight')
     lo, hi = bounds()
-    scen = np.array([c.rsplit('_', 1)[0] for c in names])
+    if scenario_groups is not None and len(scenario_groups) != len(samples):
+        raise ValueError('Scenario groups do not match policy-fit flights')
+    scen = np.array(scenario_groups if scenario_groups is not None else
+                    [c.rsplit('_', 1)[0] for c in names])
     uniq = np.unique(scen)
     rng = np.random.default_rng(seed)
     hold = set(rng.choice(uniq, int(round(len(uniq)*holdout_frac)), replace=False).tolist())

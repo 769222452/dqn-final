@@ -110,7 +110,7 @@ def _load_model(path, expected_sha256=None):
     return model
 
 
-def _open_collection(out, stage, cases, metadata, paths, workers):
+def _open_collection(out, stage, cases, metadata, paths, workers, resume=False):
     from target_rl import config
     from target_rl.plan_identity import content_hash
     files = {}
@@ -119,8 +119,12 @@ def _open_collection(out, stage, cases, metadata, paths, workers):
         loaded = _load_model(path, digest)
         files[name] = dict(sha256=loaded['sha256'], file_sha256=digest, schema=loaded['schema'])
     manifest = collection_manifest(ROOT, config.load(), cases, stage, metadata, files, workers)
-    out.mkdir(parents=True, exist_ok=False)
-    _write(out/'collection_manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
+    if out.exists():
+        if not resume or strict_json((out/'collection_manifest.json').read_text(encoding='utf-8')) != manifest:
+            raise ValueError('existing collection has a different identity or resume was not requested')
+    else:
+        out.mkdir(parents=True, exist_ok=False)
+        _write(out/'collection_manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
     source = dict(commit=manifest['source']['commit'], source_clean=manifest['source']['source_clean'])
     return dict(**metadata, source=source, manifest_sha256=content_hash(manifest)), files
 
@@ -235,6 +239,8 @@ def _collect_job(args):
 
 
 def collect(a):
+    if a.batch_limit < 0:
+        raise ValueError('batch limit must be nonnegative')
     cases = cases_for(a.seeds[0], a.seeds[1])
     model = _load_model(a.model)
     actors = {'drag_model': model}
@@ -253,15 +259,43 @@ def collect(a):
     paths = {'drag_model': model_path}
     if policy_path:
         paths['policy'] = policy_path
-    opening, files = _open_collection(out, 'collect', cases, metadata, paths, a.workers)
+    opening, files = _open_collection(out, 'collect', cases, metadata, paths, a.workers,
+                                      resume=a.resume)
     if any(files[name]['sha256'] != actor['sha256'] for name, actor in actors.items()):
         raise ValueError("model changed during collection setup")
-    rows = _pool(_collect_job, [(c, str(out), model_path, a.certifier_q_margin, policy_path, files) for c in cases],
-                 a.workers)
+    if a.resume and (out/'index.json').exists():
+        index = strict_json((out/'index.json').read_text(encoding='utf-8'))
+        verify_collection_index(index, out, 'collect')
+        print('COLLECT_ALREADY_COMPLETE', len(index['flights']), flush=True)
+        return
+    prior = []
+    progress = out/'progress.jsonl'
+    if a.resume and progress.exists():
+        prior = [strict_json(line) for line in progress.read_text(encoding='utf-8').splitlines()]
+        expected = {c['case_id'] for c in cases}
+        seen = set()
+        for row in prior:
+            cid = row['case']
+            if cid in seen or cid not in expected or _sha(out/f'{cid}.npz') != row['sha256']:
+                raise ValueError('invalid or changed collection progress')
+            seen.add(cid)
+    else:
+        seen = set()
+    jobs = [(c, str(out), model_path, a.certifier_q_margin, policy_path, files)
+            for c in cases if c['case_id'] not in seen]
+    if a.batch_limit:
+        jobs = jobs[:a.batch_limit]
+    with progress.open('a', encoding='utf-8', newline='\n') as stream:
+        rows = prior + _pool(_collect_job, jobs, a.workers, stream)
+    if len(rows) < len(cases):
+        print('COLLECT_PARTIAL', len(rows), '/', len(cases), flush=True)
+        return
     index = dict(schema='v4r-mbrl-plan-data/2', **opening, created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
     verify_collection_index(index, out, 'collect')
-    _write(out/'index.json', json.dumps(index, indent=1))
+    temp_index = out/'index.json.tmp'
+    _write(temp_index, json.dumps(index, indent=1))
+    os.replace(temp_index, out/'index.json')
     print('COLLECT_COMPLETE', sum(r['hit'] for r in rows), '/', len(rows), flush=True)
 
 
@@ -272,8 +306,8 @@ def train_policy(a):
     if out.exists():
         raise SystemExit('Policy output exists; never overwritten')
     model = _load_model(a.model)
-    samples, identity, dropped = [], [], 0
-    for d in a.data:
+    samples, identity, dropped, groups = [], [], 0, []
+    for round_index, d in enumerate(a.data):
         d = Path(d)
         index = strict_json((d/'index.json').read_text(encoding='utf-8'))
         binding = verify_collection_index(index, d, 'collect')
@@ -288,16 +322,28 @@ def train_policy(a):
             if len(z['obs']) < 2:
                 dropped += 1
                 continue
-            samples.append((f['case'], z['obs'], z['plans']))
+            case_name = f['case']
+            if a.allow_repeat_scenarios:
+                groups.append(case_name.rsplit('_', 1)[0])
+                case_name = f'r{round_index}_{case_name}'
+            samples.append((case_name, z['obs'], z['plans']))
         identity.append(dict(seeds=index['seeds'], source=index['source'], actor=index['actor'], binding=binding,
                              index_sha256=_sha(d/'index.json')))
     if dropped:
         print('SKIPPED_SHORT_FLIGHTS', dropped, flush=True)
     fit_identity = dict(plan_data=identity, id=content_hash(identity))
+    if a.allow_repeat_scenarios or a.fit_seed != 20261208:
+        fit_identity.update(fit_seed=a.fit_seed,
+                            repeated_scenarios=bool(a.allow_repeat_scenarios))
     t0 = time.perf_counter()
     policy = fit_policy(samples, model, certifier_q_margin=a.certifier_q_margin, hidden=a.hidden,
-                        fit_identity=fit_identity)
-    _write(out, json.dumps(policy, indent=1))
+                        seed=a.fit_seed, fit_identity=fit_identity,
+                        scenario_groups=groups if a.allow_repeat_scenarios else None)
+    temp_model = out.with_name(out.name+'.tmp')
+    if temp_model.exists():
+        raise SystemExit('Partial policy write exists; inspect before retry')
+    _write(temp_model, json.dumps(policy, indent=1))
+    os.replace(temp_model, out)
     print(json.dumps({k: policy[k] for k in ('schema', 'n_flights', 'n_plans', 'sha256')}),
           'train_wall_s', round(time.perf_counter()-t0, 1), flush=True)
     for head in ('plan', 'correction'):
@@ -435,6 +481,8 @@ def parse_models(entries):
 
 
 def evaluate(a):
+    if a.batch_limit < 0:
+        raise ValueError('batch limit must be nonnegative')
     from target_rl import config
     from target_rl.plan_identity import content_hash
     paths = parse_models(a.model)
@@ -463,23 +511,66 @@ def evaluate(a):
     if opened['source']['commit'] != manifest['source']['commit']:
         raise ValueError("source commit changed during evaluation setup")
     opened['manifest_sha256'] = content_hash(manifest)
-    out.mkdir(parents=True, exist_ok=False)
-    _write(out/'manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
-    _write(out/'opened.json', json.dumps(opened, indent=1, allow_nan=False))
+    if out.exists():
+        if not a.resume:
+            raise FileExistsError(out)
+        old_manifest = strict_json((out/'manifest.json').read_text(encoding='utf-8'))
+        old_opened = strict_json((out/'opened.json').read_text(encoding='utf-8'))
+        if {k: v for k, v in old_manifest.items() if k != 'scheduler_allocation'} != {
+                k: v for k, v in manifest.items() if k != 'scheduler_allocation'}:
+            raise ValueError('existing evaluation belongs to a different experiment identity')
+        manifest = old_manifest
+        opened['manifest_sha256'] = content_hash(manifest)
+        if {k: v for k, v in old_opened.items() if k != 'opened'} != {
+                k: v for k, v in opened.items() if k != 'opened'}:
+            raise ValueError('existing evaluation belongs to a different experiment identity')
+        opened = old_opened
+    else:
+        out.mkdir(parents=True, exist_ok=False)
+        _write(out/'manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
+        _write(out/'opened.json', json.dumps(opened, indent=1, allow_nan=False))
+    if a.resume and (out/'result.json').exists():
+        old_rows = [strict_json(line) for line in (out/'flights.jsonl').read_text(encoding='utf-8').splitlines()]
+        require_valid(audit_rows(old_rows, methods, cases, controllers,
+                                 out/'evidence' if a.evidence else None,
+                                 cfg=manifest['resolved_config']))
+        print('EVALUATION_ALREADY_COMPLETE', len(old_rows), flush=True)
+        return
+    progress = out/'flights.jsonl'
+    prior = [strict_json(line) for line in progress.read_text(encoding='utf-8').splitlines()] if a.resume and progress.exists() else []
+    expected = {(m, c['case_id']) for c in cases for m in methods}
+    seen = set()
+    for row in prior:
+        key = (row['method'], row['case_id'])
+        if key in seen or key not in expected or any(
+                row['controller'].get(k) != value for k, value in controllers[row['method']].items()):
+            raise ValueError('invalid or changed evaluation progress')
+        if a.evidence and _sha(out/'evidence'/row['method']/f"{row['case_id']}.jsonl.gz") != row.get('evidence_sha256'):
+            raise ValueError('evaluation evidence changed after recording progress')
+        seen.add(key)
     jobs = [(m, c, paths.get(m), str(out/'evidence') if a.evidence else None, a.certifier_q_margin)
-            for c in cases for m in methods]
-    with (out/'flights.jsonl').open('x', encoding='utf-8') as stream:
-        rows = _pool(_eval_job, jobs, a.workers, stream)
+            for c in cases for m in methods if (m, c['case_id']) not in seen]
+    if a.batch_limit:
+        jobs = jobs[:a.batch_limit]
+    with progress.open('a', encoding='utf-8', newline='\n') as stream:
+        rows = prior + _pool(_eval_job, jobs, a.workers, stream)
+    if len(rows) < len(expected):
+        print('EVALUATION_PARTIAL', len(rows), '/', len(expected), flush=True)
+        return
     validation = audit_rows(rows, methods, cases, controllers, out/'evidence' if a.evidence else None,
                             cfg=manifest['resolved_config'])
-    _write(out/'validation.json', json.dumps(validation, indent=1, allow_nan=False))
+    write_validation = out/'validation.json.tmp'
+    _write(write_validation, json.dumps(validation, indent=1, allow_nan=False))
+    os.replace(write_validation, out/'validation.json')
     require_valid(validation)
     summary = _summarize_valid_rows(rows, methods, cases)
     result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened, summary=summary)
     if methods == (BASELINE, 'mbrl_policy') and tuple(a.seeds) == (72000, 72255):
         result['preregistered_gates'] = policy_test_gates(summary, historical=True)
         result['directional_superiority'] = policy_test_gates(summary)
-    _write(out/'result.json', json.dumps(result, indent=1))
+    write_result = out/'result.json.tmp'
+    _write(write_result, json.dumps(result, indent=1, allow_nan=False))
+    os.replace(write_result, out/'result.json')
     print('EVALUATION_RESULT '+json.dumps({k: v for k, v in summary.items() if k != 'paired'}), flush=True)
     for p in summary['paired']:
         print('PAIRED '+json.dumps({k: v for k, v in p.items() if k not in ('rescued', 'lost')}),
@@ -541,6 +632,8 @@ def main():
     c.add_argument('--model', required=True, help='drag model used by the planner that labels plans')
     c.add_argument('--out', required=True)
     c.add_argument('--workers', type=int, default=6)
+    c.add_argument('--resume', action='store_true', help='verify and continue a matching partial collection')
+    c.add_argument('--batch-limit', type=int, default=0, help='maximum new flights in this resumable call')
     c.add_argument('--policy', default=None, help='the policy flies and the planner relabels its states')
     c.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     p = sub.add_parser('train-policy')
@@ -548,6 +641,9 @@ def main():
     p.add_argument('--model', required=True, help='drag model embedded into the policy for flight')
     p.add_argument('--out', required=True)
     p.add_argument('--hidden', type=int, default=48)
+    p.add_argument('--fit-seed', type=int, default=20261208)
+    p.add_argument('--allow-repeat-scenarios', action='store_true',
+                   help='tag each collection round while keeping whole physical scenarios in one holdout fold')
     p.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e = sub.add_parser('evaluate')
     e.add_argument('--seeds', nargs=2, type=int, required=True)
@@ -556,6 +652,8 @@ def main():
     e.add_argument('--workers', type=int, default=6)
     e.add_argument('--selection', help='bind the independently evaluated policy to the dev selection JSON')
     e.add_argument('--evidence', action='store_true')
+    e.add_argument('--resume', action='store_true', help='verify and continue a matching partial evaluation')
+    e.add_argument('--batch-limit', type=int, default=0, help='maximum new flights in this resumable call')
     e.add_argument('--methods', default='')
     e.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e.add_argument('--development-reuse', action='store_true',
