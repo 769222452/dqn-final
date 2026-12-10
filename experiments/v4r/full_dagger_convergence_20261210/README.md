@@ -23,3 +23,13 @@ earlier partial progress is never described as the final experiment result.
 
 No source, configuration, target sampling, physical model, candidate set,
 constraints or certification thresholds are changed by the orchestration.
+
+# 96-core continuation identity
+
+At the user's request on 2026-12-10, this branch changes only the parallel
+execution allocation from 48 to 96 CPU cores and `workers` from 44 to 88.
+It uses a separate source checkout and output directory. The prior 48-core
+attempt remains preserved with its own immutable identity; no partial flights
+are silently relabeled as 96-core results. All physics, scenario cohorts,
+training rules, thresholds, model definitions, and iteration budgets are
+unchanged.
