@@ -143,6 +143,21 @@ def _refuse_fit_overlap(cases, models):
             raise SystemExit(f'Scenarios overlap the model-fit scenarios of {name}')
 
 
+def _check_collect_overlap(cases, actors, allow_repeat_scenarios):
+    _refuse_fit_overlap(cases, {'drag_model': actors['drag_model']})
+    if 'policy' not in actors:
+        if allow_repeat_scenarios:
+            raise ValueError('repeat-scenario collection requires a student policy actor')
+        return
+    if not allow_repeat_scenarios:
+        _refuse_fit_overlap(cases, {'policy': actors['policy']})
+        return
+    actual = {int(c['scenario']['seed']) for c in cases}
+    fitted = {int(name.rsplit('_', 2)[1]) for name in actors['policy']['fit_cases']}
+    if actual != fitted:
+        raise ValueError('DAgger repeat collection must use exactly the policy training cohort')
+
+
 # ------------------------------------------------------------------------------------------- telemetry
 def _telemetry_job(args):
     case, out, model_path, q_margin, digest = args
@@ -249,13 +264,15 @@ def collect(a):
         actor = actors['policy']
         check_label_identity(dict(drag_model_sha256=actor['drag_model']['sha256'],
                                   certifier_q_margin=actor['certifier_q_margin']), model, a.certifier_q_margin)
-    _refuse_fit_overlap(cases, actors)
+    _check_collect_overlap(cases, actors, a.allow_repeat_scenarios)
     out = Path(a.out)
     model_path = str(Path(a.model).resolve())
     policy_path = str(Path(a.policy).resolve()) if a.policy else None
     metadata = dict(seeds=list(a.seeds),
                     planner=dict(drag_model_sha256=model['sha256'], certifier_q_margin=a.certifier_q_margin),
                     actor=dict(kind='policy', policy_sha256=actors['policy']['sha256']) if a.policy else dict(kind='planner'))
+    if a.allow_repeat_scenarios:
+        metadata['repeat_training_scenarios'] = True
     paths = {'drag_model': model_path}
     if policy_path:
         paths['policy'] = policy_path
@@ -633,6 +650,8 @@ def main():
     c.add_argument('--out', required=True)
     c.add_argument('--workers', type=int, default=6)
     c.add_argument('--resume', action='store_true', help='verify and continue a matching partial collection')
+    c.add_argument('--allow-repeat-scenarios', action='store_true',
+                   help='DAgger actor may revisit exactly its frozen training cohort')
     c.add_argument('--batch-limit', type=int, default=0, help='maximum new flights in this resumable call')
     c.add_argument('--policy', default=None, help='the policy flies and the planner relabels its states')
     c.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)

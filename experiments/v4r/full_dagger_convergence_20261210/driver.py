@@ -182,7 +182,7 @@ def run_generation(out, p, seed, generation):
         if generation:
             if not previous_path.is_file():
                 raise RuntimeError('previous student policy is missing')
-            command += ['--policy', previous_path]
+            command += ['--policy', previous_path, '--allow-repeat-scenarios']
         timed('collection', command)
     if not (round_dir/'index.json').exists():
         return

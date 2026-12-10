@@ -15,7 +15,8 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_TH
 unset CF_RUNTIME TARGET_RL_LIBRARY AOA_OBJECTIVE AOA_SURROGATE AOA_SAFETY_VARIANT
 if [[ ! -f "$OPS/tests_passed.txt" ]]; then
   "$PY" -B -m pytest -q tests/test_v4r_full_dagger_convergence.py \
-    tests/test_v4r_full_dagger_groups.py tests/test_v4r_policy_control.py \
+    tests/test_v4r_full_dagger_groups.py tests/test_v4r_full_dagger_overlap.py \
+    tests/test_v4r_policy_control.py \
     tests/test_v4r_learned_drag_driver.py tests/test_v4r_learned_drag.py tests/test_plan_identity.py
   date -Is > "$OPS/tests_passed.txt"
 fi
