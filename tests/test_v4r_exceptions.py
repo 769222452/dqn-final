@@ -72,6 +72,20 @@ def test_real_certificate_integrity_fault_is_not_execution_refusal(v4r, monkeypa
     real_pool = cert.pool
 
     def pool_then_corrupt(preference):
+        # Nominal execution retains exact certificate replay checks. With a
+        # hidden-truth plant, the post-selection endpoint may legitimately differ.
+        if kind in ('endpoint', 'reward'):
+            truth = env.truth
+            env.truth = None
+            real_commit = cert.commit
+
+            def nominal_commit(pool, action):
+                try:
+                    return real_commit(pool, action)
+                finally:
+                    env.truth = truth
+
+            monkeypatch.setattr(cert, 'commit', nominal_commit)
         pool = real_pool(preference)
         assert pool['mask'].any(), 'the canary must first obtain a real certificate'
         if kind == 'endpoint':

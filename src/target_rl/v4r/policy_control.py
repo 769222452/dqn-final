@@ -286,6 +286,11 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None):
             prev = np.asarray(teacher.u, float).copy() if policy is None else \
                 (U0 if actor.u is None else np.asarray(actor.u, float).copy())
             obs = observe(env, teacher.learned, prev)
+            if policy is not None:
+                # Relabel from the plan actually held by the student. The legacy
+                # optimizer warm-starts from legacy.u, so synchronize both copies.
+                teacher.u = prev.copy()
+                teacher.legacy.u = prev.copy()
             teacher.prepare(env)
             obs_rows.append(obs)
             plan_rows.append(np.asarray(teacher.u, float).copy())

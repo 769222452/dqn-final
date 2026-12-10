@@ -269,7 +269,6 @@ class ChainFlight:
         if not np.isfinite(margin) or not np.isfinite(env.x).all():
             raise FloatingPointError('Nonfinite certified execution state or margin')
         self.min_margin = min(self.min_margin, margin)
-        k_meas = self.k_rho()
         self.x = list(map(float, env.x))
         self.t = float(env.t)
         if self.trace is not None:
@@ -284,6 +283,9 @@ class ChainFlight:
             for j, al in enumerate(info['plant']['alpha']):
                 frac = min(1., pc['fraction']+pc['rate']*.5*j)
                 qq = plant.quantities(xs[j], float(al), pc['source'], pc['target'], frac)
+                # Both endpoints are observed after this executed substep. Use its
+                # measured midpoint density, not the start of the whole 3 s cycle.
+                k_meas = self.field(.5*(xs[j, 3]+xs[j+1, 3]))
                 self.est.add(self.w, list(xs[j]), list(xs[j+1]), float(qq[4]), float(qq[5]), k_meas, .5)
                 self.est.decay()
         except DomainExit:

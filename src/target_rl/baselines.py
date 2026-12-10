@@ -48,9 +48,10 @@ def _command(params, phases, morph, w0=False):
     return command
 
 
-def predict(env, params, phases, pc, oracle=False, w0=False):
+def predict(env, params, phases, pc, oracle=False, w0=False, return_complete=False):
     """Prediction from the current state: ((range, speed), keeps the margin). Measured density ratio frozen and
-    estimated biases; with oracle=True the true density field and true biases."""
+    estimated biases; with oracle=True the true density field and true biases.
+    Internal callers can also request the distinct terminal-completion flag."""
     p = env.fork()
     p.trace = None
     if oracle:
@@ -63,7 +64,10 @@ def predict(env, params, phases, pc, oracle=False, w0=False):
     p.w = dict(env.w, dt=pc['predict_dt_s'])
     p.realistic = False              # predictions use the continuous, instantaneous morph model
     p.advance(env.w['T']-env.t, _command(params, phases, env.morph, w0))
-    return np.array([p.range_km(), p.x[1]]), (not p.failed) and p.min_margin >= pc['margin']
+    complete = not p.failed and p.t >= env.w['T']-1e-6
+    endpoint = np.array([p.range_km(), p.x[1]])
+    feasible = complete and p.min_margin >= pc['margin']
+    return (endpoint, feasible, complete) if return_complete else (endpoint, feasible)
 
 
 class PredictorCorrector:
@@ -97,7 +101,7 @@ class PredictorCorrector:
 
     def _predict(self, env, u):
         self.n_predictions += 1
-        return predict(env, u, self.phases, self.pc, self.oracle, self.w0)
+        return predict(env, u, self.phases, self.pc, self.oracle, self.w0, return_complete=True)
 
     def correct(self, env, iterations):
         pc = self.pc
@@ -112,17 +116,23 @@ class PredictorCorrector:
         scale = np.array([1., 10.])[rows]
         u = self._tie(np.clip(self.u.copy(), lo, hi))
         for _ in range(iterations):
-            f0, ok0 = self._predict(env, u)
+            f0, ok0, complete0 = self._predict(env, u)
+            if not complete0 or not np.isfinite(f0).all():
+                break
             e = (f0[rows]-tgt[rows])/scale
             J = np.zeros((len(rows), len(free)))
+            jac_ok = True
             for c, j in enumerate(free):
                 d = .02 if j < 3 else .05
                 uu = u.copy()
                 uu[j] = min(u[j]+d, hi[j]) if u[j]+d <= hi[j] else u[j]-d
                 uu = self._tie(uu)
-                fj, _ = self._predict(env, uu)
+                fj, _, completej = self._predict(env, uu)
+                if not completej or not np.isfinite(fj).all():
+                    jac_ok = False
+                    break
                 J[:, c] = ((fj[rows]-tgt[rows])/scale-e)/(uu[j]-u[j])
-            if not (np.all(np.isfinite(J)) and np.all(np.isfinite(e))):
+            if not jac_ok or not (np.all(np.isfinite(J)) and np.all(np.isfinite(e))):
                 break
             step = np.linalg.lstsq(J, -e, rcond=None)[0]
             step = np.clip(step, -np.where(np.array(free) < 3, .15, .3), np.where(np.array(free) < 3, .15, .3))
@@ -130,7 +140,7 @@ class PredictorCorrector:
                 un = u.copy()
                 un[free] = np.clip(u[free]+frac*step, lo[free], hi[free])
                 un = self._tie(un)
-                fn, okn = self._predict(env, un)
+                fn, okn, _ = self._predict(env, un)
                 if okn and (not ok0 or np.sum(((fn[rows]-tgt[rows])/scale)**2) <= np.sum(e**2)):
                     u = un
                     break

@@ -1,11 +1,11 @@
 """Exact-state action certificates, the certified action pool and certified execution.
 
-A certificate is the result of executing one CL action on a sandbox copy of the
-environment at the exact current state (surrogate, physics fallback or true OCP,
+A certificate is the result of executing one CL action on a nominal sandbox copy of
+the environment at the exact current state (surrogate, physics fallback or true OCP,
 followed by the corrector, lookahead guard and audits). Certificates are cached
 only under the SHA-256 of the exact state and certifier tag; there is no reuse
 across nearby states. An action may be executed only with a VERIFIED_PASS
-certificate for the current state, and execution re-integrates the plant.
+certificate for the current state. Hidden truth is integrated only after selection.
 """
 from contextlib import contextmanager
 from copy import deepcopy
@@ -33,7 +33,7 @@ NO_SOLUTION = 'OCP_NO_SOLUTION_FOUND'
 
 
 class CertificateIntegrityError(RuntimeError):
-    """An accepted certificate no longer reproduces its exact physical state.
+    """An accepted certificate or committed execution fails an integrity check.
 
     This is an implementation/data integrity fault, never an action-level
     certification refusal or a scored flight failure.
@@ -155,6 +155,9 @@ class Certifier:
         self.probes += 1
         index = self.probes
         sandbox = self.env._candidate(self.env.controller)
+        # A certificate must depend only on information available at decision time.
+        # The hidden truth plant is reserved for the committed execution.
+        sandbox.truth = None
         sandbox.oracle_events = []
         sandbox.attempt_counter = index-1
         sink = self.env.event_sink
@@ -284,9 +287,11 @@ class Certifier:
     def commit(self, pool, action):
         """Execute a certified action on the real environment; returns (reward, done, info).
 
-        The plan is re-integrated and must reproduce the certified endpoint, reward
-        and bookkeeping exactly. An audit refusal raises OracleRequired; an
-        explicit realtime deadline raises CertificationRefusal. A certificate
+        The nominal plan is re-integrated and reproduces its proof exactly. With
+        hidden truth, the certified controls are integrated only after selection;
+        their endpoint and reward may differ from the nominal proof. An audit
+        refusal raises OracleRequired; an explicit realtime deadline raises
+        CertificationRefusal. A certificate
         mismatch raises CertificateIntegrityError and must not be scored as a
         failed action.
         """
@@ -331,12 +336,15 @@ class Certifier:
             raise OracleRequired('CERTIFICATE_EXECUTION_AUDIT_REJECTED', info['post_context'], 'post',
                                  compact_audit(au))
         actual = au['actual']
-        if env.truth is not None:        # v4c: the executed motion is the truth plant's (deterministic, as in the certificate)
+        if env.truth is not None:
             pc = info['post_context']
-            actual = env.propagate(pc['x'], info['plant']['alpha'], np.arange(7)*.5, pc['source'], pc['target'],
+            actual = env.propagate(pc['x'], info['plant']['alpha'],
+                                   np.arange(7)*env.m.data['plant_dt_s'], pc['source'], pc['target'],
                                    pc['fraction'], pc['rate'])
+            if not actual['valid']:
+                raise CertificateIntegrityError('Committed hidden-truth integration is nonfinite')
         new_x = actual['x'][-1].copy()
-        if not np.array_equal(new_x, np.asarray(c.after['x'])):
+        if env.truth is None and not np.array_equal(new_x, np.asarray(c.after['x'])):
             raise CertificateIntegrityError('Certified endpoint no longer matches exact dynamics')
         t1 = env.t+3
         outcome = env.m.outcome(t1, new_x)
@@ -344,7 +352,7 @@ class Certifier:
         reward['original_reward'] = reward['reward']
         reward['switch_cost'] = float(env.control.get('switch_cost', 0.)) if info.get('transition_event') else 0.
         reward['reward'] -= reward['switch_cost']
-        if reward != info['reward']:
+        if env.truth is None and reward != info['reward']:
             raise CertificateIntegrityError('Certificate reward mismatch')
         z = Transition(info['post_context']['source'], info['post_context']['target'], info['transition_start_s'],
                        env.cfg['transition']['duration_s'])
@@ -370,13 +378,27 @@ class Certifier:
         env.last_outcome = outcome
         env.total_reward += reward['reward']
         env.decision_index += 1
-        if capture_state(env) != c.after:
+        expected = deepcopy(c.after)
+        if real_env.truth is not None:
+            expected.update(x=new_x.tolist(), done=env.done, total_reward=env.total_reward,
+                            last_outcome=outcome, previous_cl_actual=moments['mean'])
+        if capture_state(env) != expected:
             raise CertificateIntegrityError('Execution bookkeeping drift')
         if pool.get('deadline') is not None and time.perf_counter() > pool['deadline']:
             raise OracleRequired('STRICT_EXECUTION_DEADLINE_EXCEEDED', info['post_context'], 'post',
                                  dict(valid_control=True, committed=False))
         for name in STATE_FIELDS:
             setattr(real_env, name, deepcopy(getattr(env, name)))
+        if real_env.truth is not None:
+            info['plant'] = dict(dt_s=actual['dt'], x=actual['x'].tolist(), alpha=info['plant']['alpha'],
+                                 q_start=actual['samples'][4:, ::5].T.tolist(),
+                                 q_end=actual['samples'][4:, 4::5].T.tolist(),
+                                 min_normalized_margin=actual['min_margin'])
+            info.update(outcome=outcome, reward=reward, range_m=float(new_x[3]),
+                        executed_CL_mean=moments['mean'], executed_CL_target_rmse=moments['rmse'])
+            info['diagnostics'].update(CL_actual=moments['mean'],
+                                       CL_tracking_error=moments['mean']-info['CL_cmd'],
+                                       final_to_actual=moments['mean']-info['diagnostics']['CL_final'])
         info.update(certificate_key=c.key, certificate_id=c.proof_id,
                     actual_execution_reintegrated=True, execution_audit=compact_audit(au))
         # No stale control certificates survive under a different exact state.

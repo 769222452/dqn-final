@@ -139,7 +139,7 @@ class JointController:
     def _legacy_prediction(self, env, u):
         self.legacy.n_predictions += 1
         row = self._predict(env, u)
-        return np.asarray(row['endpoint']), row['feasible']
+        return np.asarray(row['endpoint']), row['feasible'], row['complete']
 
     @staticmethod
     def _score(row, env):
