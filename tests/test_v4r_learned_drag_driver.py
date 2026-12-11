@@ -19,6 +19,31 @@ def driver():
     return module
 
 
+def test_certification_refusal_details_survive_collection_and_evaluation(driver, monkeypatch, tmp_path):
+    from target_rl import config
+    from target_rl.v4r import flights, policy_control
+
+    details = dict(t=1113., h=20500., V=1100., gamma=-.02, cl_des=.05,
+                   level=.4, source='shape_a', target='shape_b',
+                   reasons={'TRUE_OCP_SOLVE_FAILED': 12, 'CORRECTION_NO_FEASIBLE_WITNESS': 7})
+    outcome = dict(hit=False, G=-4., dD_km=-100., dV_mps=-70.,
+                   failure_category='CERTIFICATION_REJECTED', not_certified=details)
+    case = dict(case_id='ld_90000_M', scenario_id='ld_90000')
+    monkeypatch.setattr(config, 'load', lambda: {})
+    monkeypatch.setattr(driver, '_load_model', lambda *args: {})
+    monkeypatch.setattr(policy_control, 'collect_flight',
+                        lambda *args: dict(result=outcome, actor='planner',
+                                           obs=np.zeros((1, 1)), plans=np.zeros((1, 1)), max_plan_gap=None))
+    collected = driver._collect_job((case, str(tmp_path), 'model.json', .05, None,
+                                     {'drag_model': {'file_sha256': 'unused'}}))
+    assert collected['not_certified'] == details
+
+    monkeypatch.setattr(flights, 'pc_flight',
+                        lambda *args: dict(result=outcome, controller={'kind': 'test'}))
+    evaluated = driver._eval_job((driver.BASELINE, case, None, None, .05))
+    assert evaluated['not_certified'] == details
+
+
 def test_parse_models_names_and_rejects_duplicates(driver, tmp_path):
     one = tmp_path/'a.json'
     two = tmp_path/'b.json'

@@ -247,10 +247,13 @@ def _collect_job(args):
     path = Path(out)/f"{case['case_id']}.npz"
     np.savez(path, obs=row['obs'], plans=row['plans'])
     r = row['result']
-    return dict(case=case['case_id'], stratum=case['case_id'][-1], actor=row['actor'], hit=bool(r['hit']),
-                G=r['G'], dD=r['dD_km'], dV=r['dV_mps'], category=r['failure_category'],
-                n_plans=int(len(row['plans'])), max_plan_gap=row['max_plan_gap'], sha256=_sha(path),
-                wall=time.perf_counter()-t0)
+    result = dict(case=case['case_id'], stratum=case['case_id'][-1], actor=row['actor'], hit=bool(r['hit']),
+                  G=r['G'], dD=r['dD_km'], dV=r['dV_mps'], category=r['failure_category'],
+                  n_plans=int(len(row['plans'])), max_plan_gap=row['max_plan_gap'], sha256=_sha(path),
+                  wall=time.perf_counter()-t0)
+    if r.get('not_certified') is not None:
+        result['not_certified'] = r['not_certified']
+    return result
 
 
 def collect(a):
@@ -394,7 +397,7 @@ def _eval_job(args):
     r = out['result']
     keep = ('G', 'hit', 'feasible', 'reason', 't_end', 'range_km', 'V_end', 'h_end', 'dD_km', 'dV_mps',
             'n_switches', 'failure_category', 'total_failure', 'physical_violation', 'min_margin', 'channels',
-            'exception', 'target', 'target_range_km', 'target_speed_mps')
+            'exception', 'target', 'target_range_km', 'target_speed_mps', 'not_certified')
     row = dict(method=method, case_id=case['case_id'], scenario_id=case['scenario_id'],
                stratum=case['case_id'][-1], **{k: r[k] for k in keep if k in r},
                evidence_stats=r.get('evidence_stats'), wall_s=time.perf_counter()-t0,
