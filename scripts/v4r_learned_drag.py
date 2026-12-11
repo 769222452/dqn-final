@@ -353,8 +353,10 @@ def train_policy(a):
         d = Path(d)
         index = strict_json((d/'index.json').read_text(encoding='utf-8'))
         binding = verify_collection_index(index, d, 'collect')
-        if respect_status != (index['schema'] == 'v4r-mbrl-plan-data/4'):
-            raise ValueError('Validated label fit mode requires only /4 collections; /2 and /3 remain unverified')
+        schema = index['schema']
+        if schema == 'v4r-mbrl-plan-data/3' or \
+                respect_status != (schema == 'v4r-mbrl-plan-data/4'):
+            raise ValueError('Validated label fit mode requires only /4 collections; /3 is audit-only')
         check_label_identity(index['planner'], model, a.certifier_q_margin)
         for f in index['flights']:
             path = d/f"{f['case']}.npz"

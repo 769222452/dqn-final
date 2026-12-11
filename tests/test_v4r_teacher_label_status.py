@@ -418,6 +418,12 @@ def test_train_policy_requires_status_schema_and_checks_trace_before_fit(tmp_pat
                            allow_repeat_scenarios=False, respect_label_status=False)
     with pytest.raises(ValueError, match='requires only /4'):
         driver.train_policy(args)
+    index['schema'] = 'v4r-mbrl-plan-data/3'
+    (collection/'index.json').write_text(json.dumps(index))
+    with pytest.raises(ValueError, match='/3 is audit-only'):
+        driver.train_policy(args)
+    index['schema'] = 'v4r-mbrl-plan-data/4'
+    (collection/'index.json').write_text(json.dumps(index))
     args.respect_label_status = True
     driver.train_policy(args)
     assert len(observed) == 1
