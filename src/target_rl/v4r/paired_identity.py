@@ -163,21 +163,27 @@ def verify_collection_index(index, folder, stage):
     path = folder/'collection_manifest.json'
     if index['schema'] == family+'/1' and not path.exists() and 'manifest_sha256' not in index:
         return 'HISTORICAL_INDEX_ONLY'
-    if index['schema'] not in (family+'/2', family+'/3'):
+    if index['schema'] not in (family+'/2', family+'/3', family+'/4'):
         raise ValueError("unexpected collection index schema")
-    if index['schema'] == family+'/3':
+    if index['schema'] in (family+'/3', family+'/4'):
         label = index.get('label_contract')
+        is_validated = index['schema'] == family+'/4'
         if stage != 'collect' or not isinstance(label, dict) or \
-                label.get('schema') != 'v4r-teacher-label-status/1' or \
+                label.get('schema') != ('v4r-teacher-label-status/2' if is_validated else
+                                        'v4r-teacher-label-status/1') or \
                 label.get('diagnostics') is not True or \
-                type(label.get('recovery_teacher')) is not bool:
+                type(label.get('recovery_teacher')) is not bool or \
+                (is_validated and label.get('clipped_target_validation') !=
+                 'same_state_nominal_complete_feasible_nonworsening'):
             raise ValueError('diagnostic collection has no explicit label contract')
         if any(not isinstance(f.get('label_status_counts'), dict) or
                any(type(v) is not int or v < 0 for v in f['label_status_counts'].values()) or
                sum(f['label_status_counts'].values()) != f['n_plans'] or
-               set(f['label_status_counts']) - {
+               set(f['label_status_counts']) - ({
                    'ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD', 'FAILED_HOLD',
-                   'NOMINAL_CANDIDATE_ONLY'} for f in index['flights']):
+                   'NOMINAL_CANDIDATE_ONLY', 'CLIPPED_TARGET_REJECTED'} if is_validated else {
+                   'ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD', 'FAILED_HOLD',
+                   'NOMINAL_CANDIDATE_ONLY'}) for f in index['flights']):
             raise ValueError('diagnostic collection label counts are missing or invalid')
     manifest = strict_json(path.read_text(encoding='utf-8'))
     if manifest['schema'] != 'learned-drag-collection/1' or content_hash(manifest) != index['manifest_sha256']:

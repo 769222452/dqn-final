@@ -251,7 +251,7 @@ def _collect_job(args):
     path = Path(out)/f"{case['case_id']}.npz"
     if label_options:
         np.savez(path, obs=row['obs'], plans=row['plans'], label_status=row['label_status'],
-                 label_trace_json=row['label_trace_json'])
+                 label_trace_json=row['label_trace_json'], training_targets=row['training_targets'])
     else:
         np.savez(path, obs=row['obs'], plans=row['plans'])
     r = row['result']
@@ -289,8 +289,9 @@ def collect(a):
     label_options = dict(label_diagnostics=True, recovery_teacher=bool(getattr(a, 'recovery_teacher', False))) \
         if getattr(a, 'label_diagnostics', False) or getattr(a, 'recovery_teacher', False) else {}
     if label_options:
-        metadata['label_contract'] = dict(schema='v4r-teacher-label-status/1', diagnostics=True,
-                                          recovery_teacher=label_options['recovery_teacher'])
+        metadata['label_contract'] = dict(schema='v4r-teacher-label-status/2', diagnostics=True,
+                                          recovery_teacher=label_options['recovery_teacher'],
+                                          clipped_target_validation='same_state_nominal_complete_feasible_nonworsening')
     paths = {'drag_model': model_path}
     if policy_path:
         paths['policy'] = policy_path
@@ -327,7 +328,7 @@ def collect(a):
     if len(rows) < len(cases):
         print('COLLECT_PARTIAL', len(rows), '/', len(cases), flush=True)
         return
-    index = dict(schema='v4r-mbrl-plan-data/3' if label_options else 'v4r-mbrl-plan-data/2',
+    index = dict(schema='v4r-mbrl-plan-data/4' if label_options else 'v4r-mbrl-plan-data/2',
                  **opening, created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
     verify_collection_index(index, out, 'collect')
@@ -347,12 +348,13 @@ def train_policy(a):
     samples, identity, dropped, groups = [], [], 0, []
     respect_status = bool(getattr(a, 'respect_label_status', False))
     statuses = [] if respect_status else None
+    targets = [] if respect_status else None
     for round_index, d in enumerate(a.data):
         d = Path(d)
         index = strict_json((d/'index.json').read_text(encoding='utf-8'))
         binding = verify_collection_index(index, d, 'collect')
-        if respect_status != (index['schema'] == 'v4r-mbrl-plan-data/3'):
-            raise ValueError('Label-status fit mode must match every collection schema')
+        if respect_status != (index['schema'] == 'v4r-mbrl-plan-data/4'):
+            raise ValueError('Validated label fit mode requires only /4 collections; /2 and /3 remain unverified')
         check_label_identity(index['planner'], model, a.certifier_q_margin)
         for f in index['flights']:
             path = d/f"{f['case']}.npz"
@@ -360,19 +362,23 @@ def train_policy(a):
                 raise SystemExit('Plan data file changed: '+str(path))
             z = np.load(path)
             if respect_status:
-                from target_rl.v4r.policy_control import LABEL_STATUSES
-                if set(z.files) != {'obs', 'plans', 'label_status', 'label_trace_json'}:
+                from target_rl.v4r.policy_control import LABEL_STATUSES, validate_label_record
+                if set(z.files) != {'obs', 'plans', 'label_status', 'label_trace_json',
+                                    'training_targets'}:
                     raise ValueError('Diagnostic collection is missing required label arrays')
                 st = z['label_status']
                 trace = z['label_trace_json']
+                target = z['training_targets']
                 if (len(st) != len(z['obs']) or len(trace) != len(st) or
                         st.dtype.kind not in 'US' or trace.dtype.kind not in 'US' or
                         not set(st.tolist()) <= LABEL_STATUSES or
+                        target.shape != z['plans'].shape or not np.isfinite(target).all() or
                         dict(sorted(Counter(st.tolist()).items())) != f['label_status_counts']):
                     raise ValueError('Diagnostic labels do not match collection index')
-                if any(strict_json(str(detail)).get('status') != str(status)
-                       for detail, status in zip(trace, st)):
-                    raise ValueError('Diagnostic label trace and status differ')
+                for j, (detail_text, status, actual_target) in enumerate(zip(trace, st, target)):
+                    detail = strict_json(str(detail_text))
+                    validate_label_record(z['obs'][j], z['plans'][j], actual_target,
+                                          str(status), detail, initial=j == 0)
             # A flight that ends inside its first cycle (an early total failure of a bad
             # policy) carries no correction label; it is dropped and counted, never rerun.
             if len(z['obs']) < 2:
@@ -385,6 +391,7 @@ def train_policy(a):
             samples.append((case_name, z['obs'], z['plans']))
             if respect_status:
                 statuses.append(st.copy())
+                targets.append(target.copy())
         identity.append(dict(seeds=index['seeds'], source=index['source'], actor=index['actor'], binding=binding,
                              index_sha256=_sha(d/'index.json')))
     if dropped:
@@ -394,13 +401,13 @@ def train_policy(a):
         fit_identity.update(fit_seed=a.fit_seed,
                             repeated_scenarios=bool(a.allow_repeat_scenarios))
     if respect_status:
-        fit_identity['label_contract'] = dict(schema='v4r-teacher-label-status/1',
-                                              fit_mode='mask_unverified_teacher_holds')
+        fit_identity['label_contract'] = dict(schema='v4r-teacher-label-status/2',
+                                              fit_mode='use_validated_executable_training_targets')
     t0 = time.perf_counter()
     policy = fit_policy(samples, model, certifier_q_margin=a.certifier_q_margin, hidden=a.hidden,
                         seed=a.fit_seed, fit_identity=fit_identity,
                          scenario_groups=groups if a.allow_repeat_scenarios else None,
-                         label_statuses=statuses) if respect_status else \
+                         label_statuses=statuses, training_targets=targets) if respect_status else \
         fit_policy(samples, model, certifier_q_margin=a.certifier_q_margin, hidden=a.hidden,
                    seed=a.fit_seed, fit_identity=fit_identity,
                    scenario_groups=groups if a.allow_repeat_scenarios else None)

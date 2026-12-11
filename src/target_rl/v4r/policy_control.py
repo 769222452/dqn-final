@@ -23,9 +23,12 @@ from target_rl.joint_plan import CYCLE, action_to_target, phase, planned_target
 from .drag_residual import LearnedDrag, LearnedDragController, SPEC, cap_q_ratio
 
 SCHEMA = 'v4r-mbrl-policy/2'
-STATUS_SCHEMA = 'v4r-mbrl-policy/3'
+STATUS_SCHEMA_V3 = 'v4r-mbrl-policy/3'  # Historical diagnostic-only contract.
+STATUS_SCHEMA = 'v4r-mbrl-policy/4'
+LABEL_CONTRACT = 'v4r-teacher-label-status/2'
 LABEL_STATUSES = frozenset(('ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD',
-                            'FAILED_HOLD', 'NOMINAL_CANDIDATE_ONLY'))
+                            'FAILED_HOLD', 'NOMINAL_CANDIDATE_ONLY',
+                            'CLIPPED_TARGET_REJECTED'))
 TRAINABLE_LABEL_STATUSES = frozenset(('ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD'))
 HIDDEN = 48
 TRAIN = dict(steps=20000, lr=1e-3, batch=256, eval_every=250, patience=16, l2=1e-5)
@@ -137,7 +140,7 @@ def _train_head(X, Y, vX, vY, hidden, seed, cfg):
 
 def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed=20261208,
                holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None,
-               label_statuses=None):
+               label_statuses=None, training_targets=None):
     """samples: list of (case_id, obs array [n,OBS_DIM], plans array [n,6]) per flight.
 
     Distills the planner into two heads, holdout by whole disturbance scenario:
@@ -152,14 +155,26 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     names = [c for c, _, _ in samples]
     if len(set(names)) != len(names):
         raise ValueError('Duplicate policy-fit flight')
+    if (label_statuses is None) != (training_targets is None):
+        raise ValueError('Status-aware fitting requires the validated training targets')
     if label_statuses is not None:
         if len(label_statuses) != len(samples):
             raise ValueError('Label status arrays do not match policy-fit flights')
         label_statuses = [np.asarray(status) for status in label_statuses]
-        for (_, obs, _), status in zip(samples, label_statuses):
+        training_targets = [np.asarray(target, float) for target in training_targets]
+        if len(training_targets) != len(samples):
+            raise ValueError('Training target arrays do not match policy-fit flights')
+        for (_, obs, plans), status, targets in zip(samples, label_statuses, training_targets):
             if status.shape != (len(obs),) or status.dtype.kind not in 'US' or \
                     not set(status.tolist()) <= LABEL_STATUSES:
                 raise ValueError('Unknown or misaligned teacher label status')
+            if targets.shape != plans.shape or not np.isfinite(targets).all():
+                raise ValueError('Invalid validated training target shape or values')
+            expected = np.asarray(plans, float).copy()
+            for j in range(1, len(expected)):
+                expected[j] = _executable_target(obs[j, -6:], expected[j])
+            if not np.array_equal(targets, expected):
+                raise ValueError('Validated target differs from the actual clipped training plan')
     lo, hi = bounds()
     if scenario_groups is not None and len(scenario_groups) != len(samples):
         raise ValueError('Scenario groups do not match policy-fit flights')
@@ -181,13 +196,15 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
         Xs, Ys = [], []
         for i in indices:
             obs, plans = samples[i][1], samples[i][2]
+            targets = plans if training_targets is None else training_targets[i]
             if head == 0:
                 keep = np.ones(1, bool) if label_statuses is None else \
                     np.isin(label_statuses[i][:1], list(TRAINABLE_LABEL_STATUSES))
                 Xs.append(obs[:1][keep])
-                Ys.append(((plans[:1]-lo)/(hi-lo))[keep])
+                Ys.append(((targets[:1]-lo)/(hi-lo))[keep])
             else:
-                delta = np.clip(plans[1:]-obs[1:, -6:], -DELTA, DELTA)
+                delta = (np.clip(plans[1:]-obs[1:, -6:], -DELTA, DELTA) if training_targets is None else
+                         targets[1:]-obs[1:, -6:])
                 keep = np.ones(len(delta), bool) if label_statuses is None else \
                     np.isin(label_statuses[i][1:], list(TRAINABLE_LABEL_STATUSES))
                 Xs.append(obs[1:][keep])
@@ -214,7 +231,7 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     if label_statuses is not None:
         from collections import Counter
         counts = dict(sorted(Counter(str(s) for status in label_statuses for s in status).items()))
-        out['label_training'] = dict(schema='v4r-teacher-label-status/1', raw_status_counts=counts,
+        out['label_training'] = dict(schema=LABEL_CONTRACT, raw_status_counts=counts,
                                      excluded_statuses=sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES),
                                      train_plan_labels=len(split(tr, 0)[0]),
                                      train_correction_labels=len(split(tr, 1)[0]),
@@ -227,13 +244,17 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
 def verify_policy(policy):
     from target_rl.plan_identity import content_hash
     from .drag_residual import verify_model
-    if policy.get('schema') not in (SCHEMA, STATUS_SCHEMA) or policy.get('sha256') != content_hash(
+    if policy.get('schema') not in (SCHEMA, STATUS_SCHEMA_V3, STATUS_SCHEMA) or policy.get('sha256') != content_hash(
             {k: v for k, v in policy.items() if k != 'sha256'}):
         raise ValueError('Policy identity mismatch')
-    if policy['schema'] == STATUS_SCHEMA:
+    if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
         label = policy.get('label_training')
-        if not isinstance(label, dict) or label.get('schema') != 'v4r-teacher-label-status/1' or \
-                label.get('excluded_statuses') != sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES):
+        expected_excluded = (sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES)
+                             if policy['schema'] == STATUS_SCHEMA else
+                             sorted((LABEL_STATUSES-{'CLIPPED_TARGET_REJECTED'})-TRAINABLE_LABEL_STATUSES))
+        expected_contract = LABEL_CONTRACT if policy['schema'] == STATUS_SCHEMA else 'v4r-teacher-label-status/1'
+        if not isinstance(label, dict) or label.get('schema') != expected_contract or \
+                label.get('excluded_statuses') != expected_excluded:
             raise ValueError('Policy label-status training identity mismatch')
     for head in ('plan_head', 'correction_head'):
         for p in policy[head]:
@@ -335,6 +356,133 @@ def _label_trace_json(detail):
     return json.dumps(encoded, allow_nan=False, sort_keys=True)
 
 
+def _executable_target(prev, raw):
+    """Reconstruct exactly the correction represented by a clipped loss target."""
+    delta = np.asarray(raw, float)-np.asarray(prev, float)
+    if np.all(np.abs(delta) <= DELTA):
+        return np.asarray(raw, float).copy()
+    return np.asarray(prev, float)+np.clip(delta, -DELTA, DELTA)
+
+
+def _qualified_training_target(teacher, env, prev, detail, *, initial):
+    """Validate the exact plan used by the correction head after DELTA clipping.
+
+    The teacher's original plan is never replaced in the flight or raw label.
+    A clipped correction is a *different* plan and earns its own nominal
+    feasibility/nonworsening check before it may supervise either fold.
+    """
+    raw = np.asarray(teacher.u, float)
+    prev = np.asarray(prev, float)
+    target = raw.copy() if initial else _executable_target(prev, raw)
+    if not np.isfinite(target).all():
+        raise ValueError('Nonfinite teacher training target')
+    original_status = detail['status']
+    detail['teacher_status'] = original_status
+    detail['training_target'] = target.tolist()
+    detail['executable_delta'] = None if initial else (target-prev).tolist()
+    if initial:
+        detail['clip_validation'] = dict(performed=False, reason='ABSOLUTE_PLAN_NO_DELTA')
+        return target
+    if np.array_equal(target, raw):
+        detail['clip_validation'] = dict(performed=False, reason='NO_CLIPPING')
+        return target
+    if original_status != 'ACCEPTED_IMPROVEMENT':
+        detail['clip_validation'] = dict(performed=False, reason='LABEL_ALREADY_EXCLUDED')
+        return target
+
+    base = teacher._predict(env, prev, tag='label_clipped_base')
+    trial = teacher._predict(env, target, tag='label_clipped_training_target')
+
+    def evidence(row):
+        end = np.asarray(row['endpoint'], float)
+        complete = bool(row['complete'] and np.isfinite(end).all())
+        feasible = bool(complete and row['feasible'])
+        score = None
+        if complete:
+            errors = (end-[env.target.range_km, env.target.speed_mps])/[1., 10.]
+            score = float(errors@errors) if np.isfinite(errors).all() else None
+        return dict(complete=complete, feasible=feasible, score=score,
+                    t_end=row.get('t_end'), reason=row.get('reason'),
+                    min_margin=row.get('min_margin'), endpoint=end.tolist())
+
+    base_evidence, trial_evidence = evidence(base), evidence(trial)
+    acceptable = bool(trial_evidence['feasible'] and trial_evidence['score'] is not None and
+                      (not base_evidence['feasible'] or
+                       (base_evidence['score'] is not None and
+                        trial_evidence['score'] <= base_evidence['score'])))
+    detail['clip_validation'] = dict(performed=True, base=base_evidence,
+                                     training_target=trial_evidence,
+                                     target_range_km=float(env.target.range_km),
+                                     target_speed_mps=float(env.target.speed_mps),
+                                     nonworsening_or_feasibility_gain=acceptable,
+                                     comparison='same_state_nominal_prediction_scale_1km_10mps')
+    if not acceptable:
+        detail['status'] = 'CLIPPED_TARGET_REJECTED'
+    return target
+
+
+def validate_label_record(obs, raw, target, status, detail, *, initial):
+    """Fail closed if a /4 status does not describe its *actual* loss target.
+
+    The collection stores raw teacher plans for the full failure denominator and
+    separate executable plans for supervision.  This check is run both before
+    writing a collection and before a status-aware fit reads one.
+    """
+    raw = np.asarray(raw, float)
+    target = np.asarray(target, float)
+    obs = np.asarray(obs, float)
+    original = detail.get('teacher_status')
+    if (raw.shape != (6,) or target.shape != (6,) or obs.shape != (OBS_DIM,) or
+            not np.isfinite(raw).all() or not np.isfinite(target).all() or
+            original not in LABEL_STATUSES-{'CLIPPED_TARGET_REJECTED'} or
+            status not in LABEL_STATUSES or detail.get('status') != status):
+        raise ValueError('Diagnostic label trace, status and training target differ')
+    prev = obs[-6:]
+    expected = raw if initial else _executable_target(prev, raw)
+    if (not np.array_equal(target, expected) or detail.get('training_target') != target.tolist() or
+            detail.get('raw_delta') != (raw-prev).tolist() or
+            detail.get('label_role') != ('absolute_plan' if initial else 'correction') or
+            detail.get('executable_delta') != (None if initial else (target-prev).tolist())):
+        raise ValueError('Diagnostic label trace, status and training target differ')
+    check = detail.get('clip_validation')
+    if not isinstance(check, dict):
+        raise ValueError('Diagnostic label has no clipped-target qualification')
+    if initial or np.array_equal(raw, target) or original != 'ACCEPTED_IMPROVEMENT':
+        reason = ('ABSOLUTE_PLAN_NO_DELTA' if initial else
+                  'NO_CLIPPING' if np.array_equal(raw, target) else 'LABEL_ALREADY_EXCLUDED')
+        if check.get('performed') is not False or check.get('reason') != reason or status != original:
+            raise ValueError('Diagnostic label qualification differs from recorded status')
+        return
+    if check.get('performed') is not True or check.get('comparison') != \
+            'same_state_nominal_prediction_scale_1km_10mps':
+        raise ValueError('Clipped teacher label lacks same-state nominal validation')
+    target_endpoint = np.array([check.get('target_range_km'), check.get('target_speed_mps')], float)
+    if not np.isfinite(target_endpoint).all():
+        raise ValueError('Clipped teacher label has invalid target')
+    for key in ('base', 'training_target'):
+        row = check.get(key)
+        if not isinstance(row, dict) or type(row.get('complete')) is not bool or \
+                type(row.get('feasible')) is not bool or (row['feasible'] and not row['complete']):
+            raise ValueError('Clipped teacher label has invalid nominal evidence')
+        endpoint = np.asarray(row.get('endpoint'), float)
+        if endpoint.shape != (2,):
+            raise ValueError('Clipped teacher label has invalid nominal endpoint')
+        score = row.get('score')
+        if row['complete']:
+            expected_score = float(np.sum(((endpoint-target_endpoint)/[1., 10.])**2))
+            if not np.isfinite(expected_score) or type(score) not in (float, int) or \
+                    not np.isclose(score, expected_score, rtol=1e-12, atol=1e-12):
+                raise ValueError('Clipped teacher label has invalid nominal score')
+        elif score is not None:
+            raise ValueError('Incomplete nominal prediction cannot have a score')
+    base, trial = check['base'], check['training_target']
+    acceptable = bool(trial['feasible'] and
+                      (not base['feasible'] or trial['score'] <= base['score']))
+    if check.get('nonworsening_or_feasibility_gain') is not acceptable or \
+            status != ('ACCEPTED_IMPROVEMENT' if acceptable else 'CLIPPED_TARGET_REJECTED'):
+        raise ValueError('Clipped label qualification differs from recorded status')
+
+
 def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None,
                    label_diagnostics=False, recovery_teacher=False):
     """One certified flight labeling every visited cycle state with the planner's improved plan.
@@ -357,6 +505,7 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None,
     actor = teacher if policy is None else PolicyController(env, policy)
     obs_rows, plan_rows, gap = [], [], []
     label_details = [] if label_diagnostics else None
+    training_target_rows = [] if label_diagnostics else None
     started = time.perf_counter()
     while not env.done:
         if env.t >= teacher.next_cycle-1e-9:
@@ -377,9 +526,12 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None,
                     raise ValueError('Teacher did not record an explicit label status')
                 raw_delta = np.asarray(teacher.u, float)-prev
                 detail['raw_delta'] = raw_delta.tolist()
-                detail['executable_delta'] = (np.clip(raw_delta, -DELTA, DELTA).tolist()
-                                               if len(obs_rows) else None)
                 detail['label_role'] = 'absolute_plan' if not obs_rows else 'correction'
+                target = _qualified_training_target(teacher, env, prev, detail,
+                                                     initial=not obs_rows)
+                validate_label_record(obs, teacher.u, target, detail['status'], detail,
+                                      initial=not obs_rows)
+                training_target_rows.append(target)
                 label_details.append(detail)
             else:
                 teacher.prepare(env)
@@ -397,4 +549,5 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None,
         result['label_status'] = np.asarray([d['status'] for d in label_details], dtype=str)
         result['label_trace_json'] = np.asarray([_label_trace_json(d)
                                                  for d in label_details], dtype=str)
+        result['training_targets'] = np.asarray(training_target_rows, float)
     return result
