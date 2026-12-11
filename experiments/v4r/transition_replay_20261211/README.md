@@ -6,9 +6,9 @@ stage. Each command is a separate process; never combine the parent and
 restored suffix in one Python interpreter.
 
 ```powershell
-$py = 'D:/v6-mission-morph-clean/.venv/Scripts/python.exe'
+$py = 'D:/work/certified-v4r-api-20261202/.venv/Scripts/python.exe'
 $env:TARGET_RL_CONFIG = 'configs/v4r_decision_restart_s23.yaml'
-$out = 'C:/v4r-transition-replay-control-20261211'
+$out = 'E:/v4r_transition_replay_20261211'
 & $py -B experiments/v4r/transition_replay_20261211/control.py --out $out select --pilot-manifest D:/work/v4r-recovery-pilot-v2-20261211/manifest.json --policy-v12 D:/work/v4r-dagger-results-20261211/evidence/v4r_dagger/20261211/raw/results/seed_17/policy_v12.json
 & $py -B experiments/v4r/transition_replay_20261211/control.py --out $out parent
 & $py -B experiments/v4r/transition_replay_20261211/control.py --out $out baseline
