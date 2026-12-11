@@ -1,0 +1,503 @@
+{
+  "base_plan": [
+    0.4830763643299476,
+    0.5067668413759214,
+    0.7390092110558975,
+    0.7082347479802595,
+    0.5902022458368156,
+    0.2208950522968554
+  ],
+  "candidate_plan": [
+    0.4830763643299476,
+    0.5867668413759214,
+    0.95,
+    0.7082347479802595,
+    0.3402022458368156,
+    0.0
+  ],
+  "candidate_plans": [
+    [
+      0.4830763643299476,
+      0.5867668413759214,
+      0.95,
+      0.7082347479802595,
+      0.3402022458368156,
+      0.0
+    ],
+    [
+      0.4830763643299476,
+      0.5067668413759214,
+      0.7390092110558975,
+      0.7082347479802595,
+      0.3402022458368156,
+      0.0
+    ]
+  ],
+  "certified": false,
+  "diagnostic": {
+    "accepted_candidates": 0,
+    "base_complete": false,
+    "base_diagnostic": {
+      "accepted_candidates": 0,
+      "base_complete": false,
+      "base_feasible": false,
+      "candidate_count": 0,
+      "final_plan": [
+        0.4830763643299476,
+        0.5067668413759214,
+        0.7390092110558975,
+        0.7082347479802595,
+        0.5902022458368156,
+        0.2208950522968554
+      ],
+      "finite_differences_valid": null,
+      "initial_plan": [
+        0.4830763643299476,
+        0.5067668413759214,
+        0.7390092110558975,
+        0.7082347479802595,
+        0.5902022458368156,
+        0.2208950522968554
+      ],
+      "iterations_requested": 1,
+      "prediction_count": 1,
+      "prediction_min_margin": -0.00473251399148511,
+      "prediction_reason": "VIOLATION:mach_lo",
+      "prediction_t_end": 1084.0,
+      "raw_delta": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "schema": "v4r-teacher-correction/1",
+      "status": "FAILED_HOLD",
+      "stop_reason": "INCOMPLETE_BASE",
+      "t": 576.0
+    },
+    "base_feasible": false,
+    "candidate_count": 0,
+    "executable_delta": [
+      0.0,
+      0.07999999999999996,
+      0.2109907889441025,
+      0.0,
+      -0.25,
+      -0.2208950522968554
+    ],
+    "final_plan": [
+      0.4830763643299476,
+      0.5867668413759214,
+      0.95,
+      0.7082347479802595,
+      0.3402022458368156,
+      0.0
+    ],
+    "finite_differences_valid": null,
+    "initial_plan": [
+      0.4830763643299476,
+      0.5067668413759214,
+      0.7390092110558975,
+      0.7082347479802595,
+      0.5902022458368156,
+      0.2208950522968554
+    ],
+    "iterations_requested": 1,
+    "prediction_count": 1,
+    "prediction_min_margin": -0.00473251399148511,
+    "prediction_reason": "VIOLATION:mach_lo",
+    "prediction_t_end": 1084.0,
+    "raw_delta": [
+      0.0,
+      0.07999999999999996,
+      0.2109907889441025,
+      0.0,
+      -0.25,
+      -0.2208950522968554
+    ],
+    "recovery": {
+      "candidate_budget": 12,
+      "complete_feasible_count": 2,
+      "selected": {
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.135247476176075,
+        "name": "w_down_r_up",
+        "plan": [
+          0.4830763643299476,
+          0.5867668413759214,
+          0.95,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.0
+        ],
+        "reason": "END",
+        "t_end": 1200.0,
+        "terminal_score": 380.757055183551
+      },
+      "status": "NOMINAL_CANDIDATE_ONLY",
+      "tested": [
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.004349947578302871,
+          "name": "current_w_down",
+          "plan": [
+            0.4830763643299476,
+            0.5067668413759214,
+            0.7390092110558975,
+            0.7082347479802595,
+            0.3402022458368156,
+            0.2208950522968554
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1148.0
+        },
+        {
+          "complete": true,
+          "feasible": true,
+          "min_margin": 0.11141492327894165,
+          "name": "future_w_down",
+          "plan": [
+            0.4830763643299476,
+            0.5067668413759214,
+            0.7390092110558975,
+            0.7082347479802595,
+            0.3402022458368156,
+            0.0
+          ],
+          "reason": "END",
+          "t_end": 1200.0,
+          "terminal_score": 419.9730684480609
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.00825584605462426,
+          "name": "future_w_half_down",
+          "plan": [
+            0.4830763643299476,
+            0.5067668413759214,
+            0.7390092110558975,
+            0.7082347479802595,
+            0.4652022458368156,
+            0.07089505229685542
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1180.0
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.0031146276554752106,
+          "name": "current_r_up",
+          "plan": [
+            0.4830763643299476,
+            0.5867668413759214,
+            0.7390092110558975,
+            0.7082347479802595,
+            0.5902022458368156,
+            0.2208950522968554
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1080.0
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.004040052989340737,
+          "name": "future_r_up",
+          "plan": [
+            0.4830763643299476,
+            0.5867668413759214,
+            0.95,
+            0.7082347479802595,
+            0.5902022458368156,
+            0.2208950522968554
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1080.0
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.005019916022107385,
+          "name": "future_r_down",
+          "plan": [
+            0.4830763643299476,
+            0.4267668413759214,
+            0.43900921105589746,
+            0.7082347479802595,
+            0.5902022458368156,
+            0.2208950522968554
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1060.0
+        },
+        {
+          "complete": true,
+          "feasible": true,
+          "min_margin": 0.135247476176075,
+          "name": "w_down_r_up",
+          "plan": [
+            0.4830763643299476,
+            0.5867668413759214,
+            0.95,
+            0.7082347479802595,
+            0.3402022458368156,
+            0.0
+          ],
+          "reason": "END",
+          "t_end": 1200.0,
+          "terminal_score": 380.757055183551
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.0029335362494200545,
+          "name": "w_down_r_down",
+          "plan": [
+            0.4830763643299476,
+            0.4267668413759214,
+            0.43900921105589746,
+            0.7082347479802595,
+            0.3402022458368156,
+            0.0
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1168.0
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.009787984703439445,
+          "name": "current_w_down_r_up",
+          "plan": [
+            0.4830763643299476,
+            0.5867668413759214,
+            0.7390092110558975,
+            0.7082347479802595,
+            0.3402022458368156,
+            0.2208950522968554
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1156.0
+        },
+        {
+          "complete": false,
+          "feasible": false,
+          "min_margin": -0.007028488813396905,
+          "name": "current_w_down_r_down",
+          "plan": [
+            0.4830763643299476,
+            0.4267668413759214,
+            0.7390092110558975,
+            0.7082347479802595,
+            0.3402022458368156,
+            0.2208950522968554
+          ],
+          "reason": "VIOLATION:mach_lo",
+          "t_end": 1136.0
+        }
+      ]
+    },
+    "schema": "v4r-teacher-correction/1",
+    "status": "NOMINAL_CANDIDATE_ONLY",
+    "stop_reason": "nominal_recovery_requires_certified_pair",
+    "t": 576.0
+  },
+  "experiment_id": "d0d007c75cc4df76747a0734b9a4cecad68741ee86e010b8501342d9ff177b5c",
+  "id": "7eb5c5fe13b86d5c9280f8c2fae613d646a8afba17d2c9ee7a05bdef84f4a18e",
+  "parent_policy_sha256": "11d5ba75d75fe7c3f28e1106aec325463bb3909afe6912b963c452f780439167",
+  "schema": "v4r-nominal-recovery-screen/1",
+  "screening": {
+    "candidate_budget": 12,
+    "complete_feasible_count": 2,
+    "selected": {
+      "complete": true,
+      "feasible": true,
+      "min_margin": 0.135247476176075,
+      "name": "w_down_r_up",
+      "plan": [
+        0.4830763643299476,
+        0.5867668413759214,
+        0.95,
+        0.7082347479802595,
+        0.3402022458368156,
+        0.0
+      ],
+      "reason": "END",
+      "t_end": 1200.0,
+      "terminal_score": 380.757055183551
+    },
+    "status": "NOMINAL_CANDIDATE_ONLY",
+    "tested": [
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.004349947578302871,
+        "name": "current_w_down",
+        "plan": [
+          0.4830763643299476,
+          0.5067668413759214,
+          0.7390092110558975,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.2208950522968554
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1148.0
+      },
+      {
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.11141492327894165,
+        "name": "future_w_down",
+        "plan": [
+          0.4830763643299476,
+          0.5067668413759214,
+          0.7390092110558975,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.0
+        ],
+        "reason": "END",
+        "t_end": 1200.0,
+        "terminal_score": 419.9730684480609
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.00825584605462426,
+        "name": "future_w_half_down",
+        "plan": [
+          0.4830763643299476,
+          0.5067668413759214,
+          0.7390092110558975,
+          0.7082347479802595,
+          0.4652022458368156,
+          0.07089505229685542
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1180.0
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.0031146276554752106,
+        "name": "current_r_up",
+        "plan": [
+          0.4830763643299476,
+          0.5867668413759214,
+          0.7390092110558975,
+          0.7082347479802595,
+          0.5902022458368156,
+          0.2208950522968554
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1080.0
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.004040052989340737,
+        "name": "future_r_up",
+        "plan": [
+          0.4830763643299476,
+          0.5867668413759214,
+          0.95,
+          0.7082347479802595,
+          0.5902022458368156,
+          0.2208950522968554
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1080.0
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.005019916022107385,
+        "name": "future_r_down",
+        "plan": [
+          0.4830763643299476,
+          0.4267668413759214,
+          0.43900921105589746,
+          0.7082347479802595,
+          0.5902022458368156,
+          0.2208950522968554
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1060.0
+      },
+      {
+        "complete": true,
+        "feasible": true,
+        "min_margin": 0.135247476176075,
+        "name": "w_down_r_up",
+        "plan": [
+          0.4830763643299476,
+          0.5867668413759214,
+          0.95,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.0
+        ],
+        "reason": "END",
+        "t_end": 1200.0,
+        "terminal_score": 380.757055183551
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.0029335362494200545,
+        "name": "w_down_r_down",
+        "plan": [
+          0.4830763643299476,
+          0.4267668413759214,
+          0.43900921105589746,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.0
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1168.0
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.009787984703439445,
+        "name": "current_w_down_r_up",
+        "plan": [
+          0.4830763643299476,
+          0.5867668413759214,
+          0.7390092110558975,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.2208950522968554
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1156.0
+      },
+      {
+        "complete": false,
+        "feasible": false,
+        "min_margin": -0.007028488813396905,
+        "name": "current_w_down_r_down",
+        "plan": [
+          0.4830763643299476,
+          0.4267668413759214,
+          0.7390092110558975,
+          0.7082347479802595,
+          0.3402022458368156,
+          0.2208950522968554
+        ],
+        "reason": "VIOLATION:mach_lo",
+        "t_end": 1136.0
+      }
+    ]
+  },
+  "snapshot_hash": "b43e569521a476451e1630a8c03c7b146b1e913a0622c7897ef20a51e19f451f",
+  "state_id": "f2532249276c674586e8eb0d33368d7108e850a29a263e0c1995744f77078610"
+}

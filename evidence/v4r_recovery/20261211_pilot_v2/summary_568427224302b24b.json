@@ -1,0 +1,577 @@
+{
+  "by_stratum": {
+    "F": {
+      "current_parent_failures": 3,
+      "distinct_harmed_cases": 0,
+      "distinct_rescued_cases": 1,
+      "historical_failures": 8,
+      "lost_pairs": 0,
+      "paired_cases": 4,
+      "parent_cases": 4,
+      "rescued_pairs": 1,
+      "selected_cases": 12
+    },
+    "M": {
+      "current_parent_failures": 2,
+      "distinct_harmed_cases": 0,
+      "distinct_rescued_cases": 2,
+      "historical_failures": 8,
+      "lost_pairs": 0,
+      "paired_cases": 3,
+      "parent_cases": 3,
+      "rescued_pairs": 3,
+      "selected_cases": 12
+    }
+  },
+  "candidate_failure_categories": {
+    "COMPLETED_HIT": 6,
+    "COMPLETED_MISS": 6
+  },
+  "certified_suffixes_used": 20,
+  "claim": "Pair-level diagnostics only; no new policy or independent success rate",
+  "completed_baselines": 8,
+  "completed_candidate_suffixes": 12,
+  "completed_screens": 21,
+  "distinct_harmed_cases": 0,
+  "distinct_rescued_cases": 3,
+  "expected_candidate_suffixes": 89,
+  "experiment_id": "d0d007c75cc4df76747a0734b9a4cecad68741ee86e010b8501342d9ff177b5c",
+  "fixed_rank0_at_48": {
+    "evaluated_cases": 7,
+    "lost_cases": 0,
+    "mean_delta_G": 2.6586285964831013,
+    "rescued_cases": 3
+  },
+  "initial_certified_suffix_budget": 20,
+  "lost_pairs": 0,
+  "paired_return": {
+    "mean_delta_G": 1.962285461590545,
+    "negative_pairs": 1,
+    "positive_pairs": 9,
+    "zero_pairs": 2
+  },
+  "parent_cases": 7,
+  "per_case": [
+    {
+      "case_id": "ld_80010_M",
+      "historical_hit": true,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": true,
+      "best_observed_advantage": 5.0,
+      "case_id": "ld_80028_M",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 2012.2377852899199,
+          "max_terminal_range_km": 2471.4193961401224,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 336.07239614012224,
+          "speed_margin_mps": 928.3377852899198,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2389.2722981527713,
+          "max_terminal_range_km": 2865.6819922436084,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 730.3349922436082,
+          "speed_margin_mps": 1305.3722981527712,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1755.1671366853127,
+          "max_terminal_range_km": 2279.8623151051265,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 144.51531510512632,
+          "speed_margin_mps": 671.2671366853126,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 5.0,
+        "candidate_G": 1.0,
+        "candidate_hit": true,
+        "failure_category": "COMPLETED_HIT"
+      },
+      "historical_hit": false,
+      "lost_pairs": 0,
+      "pairs": 2,
+      "parent_G": -4.0,
+      "parent_category": "CERTIFICATION_REJECTED",
+      "parent_hit": false,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 2,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "M"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": false,
+      "best_observed_advantage": 0.0,
+      "case_id": "ld_80041_F",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 2012.5700878529083,
+          "max_terminal_range_km": 2478.52436732449,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 384.42336732448985,
+          "speed_margin_mps": 888.3390878529083,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2427.332986377519,
+          "max_terminal_range_km": 2910.714897018373,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 816.6138970183729,
+          "speed_margin_mps": 1303.1019863775189,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1814.4980274738,
+          "max_terminal_range_km": 2326.7493564083597,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 232.64835640835963,
+          "speed_margin_mps": 690.2670274738,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 0.0,
+        "candidate_G": 1.0,
+        "candidate_hit": true,
+        "failure_category": "COMPLETED_HIT"
+      },
+      "historical_hit": true,
+      "lost_pairs": 0,
+      "pairs": 1,
+      "parent_G": 1.0,
+      "parent_category": "COMPLETED_HIT",
+      "parent_hit": true,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 0,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80066_F",
+      "historical_hit": true,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": true,
+      "best_observed_advantage": 5.0,
+      "case_id": "ld_80082_F",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 1768.145383812009,
+          "max_terminal_range_km": 2218.8824439292957,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 263.6234439292957,
+          "speed_margin_mps": 677.163383812009,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2354.422422160243,
+          "max_terminal_range_km": 2823.2138036349374,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 867.9548036349374,
+          "speed_margin_mps": 1263.440422160243,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1518.4030710679535,
+          "max_terminal_range_km": 2029.7355914593063,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 74.47659145930629,
+          "speed_margin_mps": 427.42107106795356,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 5.0,
+        "candidate_G": 1.0,
+        "candidate_hit": true,
+        "failure_category": "COMPLETED_HIT"
+      },
+      "historical_hit": false,
+      "lost_pairs": 0,
+      "pairs": 1,
+      "parent_G": -4.0,
+      "parent_category": "PHYSICAL_CONSTRAINT_VIOLATION",
+      "parent_hit": false,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 1,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80087_M",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80144_F",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": false,
+      "best_observed_advantage": 3.6080022309711324,
+      "case_id": "ld_80159_F",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 1835.1582551109257,
+          "max_terminal_range_km": 2314.3303134732655,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 269.1953134732653,
+          "speed_margin_mps": 708.3462551109258,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2490.367744023993,
+          "max_terminal_range_km": 2987.0163155620435,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 941.8813155620433,
+          "speed_margin_mps": 1363.5557440239932,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1548.391269219463,
+          "max_terminal_range_km": 2096.6609336972233,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 51.52593369722308,
+          "speed_margin_mps": 421.5792692194632,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 3.6080022309711324,
+        "candidate_G": -0.3919977690288676,
+        "candidate_hit": false,
+        "failure_category": "COMPLETED_MISS"
+      },
+      "historical_hit": false,
+      "lost_pairs": 0,
+      "pairs": 1,
+      "parent_G": -4.0,
+      "parent_category": "CERTIFICATION_REJECTED",
+      "parent_hit": false,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 0,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80161_M",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": false,
+      "best_observed_advantage": 0.0,
+      "case_id": "ld_80163_M",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 2104.8352195826405,
+          "max_terminal_range_km": 2563.2614052893364,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 426.71940528933646,
+          "speed_margin_mps": 1020.8012195826404,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2409.1769450201014,
+          "max_terminal_range_km": 2888.527562118133,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 751.9855621181332,
+          "speed_margin_mps": 1325.1429450201013,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1880.0711784162856,
+          "max_terminal_range_km": 2394.961597142771,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 258.4195971427712,
+          "speed_margin_mps": 796.0371784162855,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 0.0,
+        "candidate_G": 1.0,
+        "candidate_hit": true,
+        "failure_category": "COMPLETED_HIT"
+      },
+      "historical_hit": true,
+      "lost_pairs": 0,
+      "pairs": 1,
+      "parent_G": 1.0,
+      "parent_category": "COMPLETED_HIT",
+      "parent_hit": true,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 0,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80176_F",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": true,
+      "best_observed_advantage": 5.0,
+      "case_id": "ld_80176_M",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 1994.630329073146,
+          "max_terminal_range_km": 2472.7618704391302,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 334.73287043913024,
+          "speed_margin_mps": 911.8063290731459,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2474.949594962776,
+          "max_terminal_range_km": 2968.4035773251735,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 830.3745773251735,
+          "speed_margin_mps": 1392.1255949627757,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1725.4865843667694,
+          "max_terminal_range_km": 2271.42539533138,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 133.39639533138006,
+          "speed_margin_mps": 642.6625843667694,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 5.0,
+        "candidate_G": 1.0,
+        "candidate_hit": true,
+        "failure_category": "COMPLETED_HIT"
+      },
+      "historical_hit": false,
+      "lost_pairs": 0,
+      "pairs": 1,
+      "parent_G": -4.0,
+      "parent_category": "CERTIFICATION_REJECTED",
+      "parent_hit": false,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 1,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80213_F",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80215_M",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80220_M",
+      "historical_hit": true,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80233_F",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80268_M",
+      "historical_hit": true,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80276_M",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80277_F",
+      "historical_hit": true,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80328_M",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    },
+    {
+      "case_id": "ld_80352_F",
+      "historical_hit": true,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80355_F",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "F"
+    },
+    {
+      "any_loss": false,
+      "any_rescue": false,
+      "best_observed_advantage": 0.0027076301691366655,
+      "case_id": "ld_80365_F",
+      "checkpoint_reachability": {
+        "384": {
+          "max_future_speed_mps": 1962.7969753695372,
+          "max_terminal_range_km": 2406.496738344642,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 247.87573834464183,
+          "speed_margin_mps": 768.7339753695371,
+          "status": "EVALUATED",
+          "t_s": 384.0
+        },
+        "48": {
+          "max_future_speed_mps": 2325.982310864495,
+          "max_terminal_range_km": 2789.398075842884,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 630.7770758428837,
+          "speed_margin_mps": 1131.919310864495,
+          "status": "EVALUATED",
+          "t_s": 48.0
+        },
+        "576": {
+          "max_future_speed_mps": 1810.8766666226272,
+          "max_terminal_range_km": 2290.490314673077,
+          "necessary_conditions_hold": true,
+          "range_margin_km": 131.86931467307704,
+          "speed_margin_mps": 616.8136666226271,
+          "status": "EVALUATED",
+          "t_s": 576.0
+        }
+      },
+      "fixed_rank0_at_48": {
+        "advantage": 0.002397944410578612,
+        "candidate_G": -1.5022973663991823,
+        "candidate_hit": false,
+        "failure_category": "COMPLETED_MISS"
+      },
+      "historical_hit": false,
+      "lost_pairs": 0,
+      "pairs": 5,
+      "parent_G": -1.504695310809761,
+      "parent_category": "COMPLETED_MISS",
+      "parent_hit": false,
+      "reached_times": [
+        48,
+        384,
+        576
+      ],
+      "rescued_pairs": 0,
+      "stage": "PARTIAL_DIAGNOSTIC",
+      "stratum": "F"
+    },
+    {
+      "case_id": "ld_80373_M",
+      "historical_hit": false,
+      "pairs": 0,
+      "stage": "PARENT_NOT_RUN",
+      "stratum": "M"
+    }
+  ],
+  "reached_states": 21,
+  "rescued_pairs": 4,
+  "safety": {
+    "baseline_physical_violations": 1,
+    "candidate_physical_violations": 0,
+    "finite_min_margin_pairs": 12,
+    "mean_delta_min_margin": 0.06687545839788019
+  },
+  "schema": "v4r-recovery-pilot-summary/1",
+  "selected_cases": 24,
+  "stage": "INCOMPLETE_DIAGNOSTIC",
+  "wall_seconds_summed": {
+    "all": 3105.9127328000013,
+    "baseline_suffix": 1385.120105600001,
+    "candidate_suffix": 262.5857098000006,
+    "parent_full": 1458.2069173999998
+  }
+}
