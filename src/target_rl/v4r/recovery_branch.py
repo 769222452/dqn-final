@@ -153,14 +153,16 @@ def paired_suffix(state, policy, experiment_id, candidate, *, baseline=None,
                     'failure_category', 'n_switches'):
             if base[key] != new[key]:
                 raise RuntimeError('Same first plan changed certified result: ' + key)
-    return dict(schema='v4r-recovery-pair/1', experiment_id=experiment_id,
-                snapshot_hash=state['snapshot_hash'],
+    answer = dict(schema='v4r-recovery-pair/1', experiment_id=experiment_id,
+                state_id=state['id'], snapshot_hash=state['snapshot_hash'],
                 parent_policy_sha256=policy['sha256'],
                 candidate_plan=np.asarray(candidate, float).tolist(),
                 baseline=base, candidate=new, advantage=float(new['G']-base['G']),
                 rescued=bool(new['hit'] and not base['hit']),
                 lost=bool(base['hit'] and not new['hit']),
                 trial=trial)
+    answer['id'] = content_hash(answer)
+    return answer
 
 
 def screen_nominal_recovery(state, policy, experiment_id):
@@ -185,7 +187,8 @@ def screen_nominal_recovery(state, policy, experiment_id):
     feasible = sorted((row for row in search['tested'] if 'terminal_score' in row),
                       key=lambda row: (row['terminal_score'], row['name']))
     result = dict(schema='v4r-nominal-recovery-screen/1',
-                  experiment_id=experiment_id, snapshot_hash=state['snapshot_hash'],
+                  experiment_id=experiment_id, state_id=state['id'],
+                  snapshot_hash=state['snapshot_hash'],
                   parent_policy_sha256=policy['sha256'],
                   base_plan=prior.tolist(), diagnostic=diagnostic,
                   candidate_plan=feasible[0]['plan'] if feasible else None,

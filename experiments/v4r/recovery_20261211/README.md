@@ -1,8 +1,7 @@
 # V4R 77% diagnosis: implemented changes and evidence
 
 The original 12-generation cloud training remains stopped. The observed v12
-development result is **616/800 (77%)**; no new certified recovery flight or
-new policy result is claimed in this branch.
+development result is **616/800 (77%)**; it is not a new-policy result.
 
 ## What changed
 
@@ -20,8 +19,12 @@ new policy result is claimed in this branch.
 3. `recovery_branch.py` saves full plant and controller state and offers
    same-state certified suffix pairs. It enforces the frozen correction box,
    completed-phase hold, complete-state cache key and one-cycle override. The
-   executable pilot in `driver.py` binds source/configuration/physical data and
-   limits newly launched suffixes. It does not automatically start experiments.
+   executable pilot in `driver.py` accepts only the frozen R11 training index,
+   manifest and actor SHA, then binds source/configuration/physical data.
+   It records necessary reachability margins at every parent state and limits
+   certified baseline/candidate suffix attempts to 20 globally. Cached JSON
+   and the original gzip outcome, policy and state identity are checked before
+   reuse. It does not automatically start experiments.
 4. `reachability.py` calculates two optimistic necessary margins from current
    observable state. It is diagnostic only. The independent read-only
    [energy audit](analysis/ENERGY_BOUND_AUDIT_ZH.md) found that all 129 v12
@@ -37,6 +40,12 @@ new policy result is claimed in this branch.
    posthoc audit must be reported separately.
 
 ## How to run the separate pilot
+
+The previous one-case check used `ld_80010_M` at 48 s. Parent, restored baseline
+and candidate all hit with complete-task `G=1`; the candidate advantage was 0.
+A read-only replay audit compared the parent and restored baseline for all
+384/384 remaining certified 3 s decisions and found exact agreement in the
+recorded actions and states. This is a control check, not a recovery success.
 
 Run from a **clean committed copy** with the original physical assets present.
 Set `PYTHONPATH=src` and `TARGET_RL_CONFIG=configs/v4r_decision_restart_s23.yaml`.
@@ -56,7 +65,8 @@ python experiments/v4r/recovery_20261211/driver.py --out /external/recovery-pilo
 ```
 
 The selected case IDs are in `manifest.json`; `ld_80010_M` belongs to the
-selection from the frozen R11 archive used here. `parent`, `screen` and `pair` are explicit, resumable
-stages. The runner never opens the final test, trains a network or launches a
-cloud job. See [the pilot protocol](PROTOCOL.md) for fixed selection, budgets
-and interpretation.
+selection from the frozen R11 archive used here. `parent`, `screen` and `pair`
+are explicit, resumable stages. The runner never opens the final test, trains
+a network or launches a cloud job. See [the pilot protocol](PROTOCOL.md) for
+fixed selection, budgets and interpretation. An interrupted gzip or stale lock
+requires inspection; the runner never silently retries a scientific flight.
