@@ -40,7 +40,8 @@ not resume the stopped DAgger training or open development/final-test cases.
   than six candidates.
 - Run certified suffixes serially under the global lock. This avoids load
   changes to wall-clock guarded certification branches. Output goes outside
-  the source worktree, with at least 3 GiB of free disk space reserved. Do not
+  the source worktree. Before each certified flight, require 3 GiB of free
+  disk space plus a 512 MiB per-flight margin. Do not
   delete or automatically retry failed/incomplete evidence. Each stage checks
   cached result, source, state, policy and gzip terminal-result identity.
 - Preserve all failures, nominal `NOT_FOUND`, incomplete screens, zero and

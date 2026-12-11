@@ -14,6 +14,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,6 +51,8 @@ FROZEN_SELECTED_CASES = (
     'ld_80352_F', 'ld_80355_F', 'ld_80365_F', 'ld_80373_M',
 )
 INITIAL_CERTIFIED_SUFFIX_BUDGET = len(FROZEN_SELECTED_CASES)*len(TIMES)*(MAX_CANDIDATES+1)
+MIN_FREE_BYTES = 3*1024**3
+FLIGHT_HEADROOM_BYTES = 512*1024**2
 CODE_PATHS = ('experiments/v4r/recovery_expanded_20261211',
               'src/target_rl/v4r/recovery.py', 'src/target_rl/v4r/recovery_branch.py',
               'src/target_rl/v4r/reachability.py')
@@ -79,6 +82,12 @@ def _write_once(path, value):
         raise FileExistsError(f'Concurrent result write: {path}')
     temporary.rename(path)
     return True
+
+
+def _ensure_output_space(out):
+    free = shutil.disk_usage(out).free
+    if free < MIN_FREE_BYTES+FLIGHT_HEADROOM_BYTES:
+        raise OSError(f'Insufficient free disk before certified flight: {free} bytes')
 
 
 def _pick(rows, count):
@@ -316,6 +325,7 @@ def parent(out, case_id):
     evidence = folder/'parent_steps.jsonl.gz'
     if evidence.exists():
         raise FileExistsError(f'Unresolved parent attempt; inspect before rerun: {evidence}')
+    _ensure_output_space(out)
     row = collect_parent_snapshots(selected[case_id]['case'], policy, manifest['id'], TIMES,
                                    evidence_path=evidence)
     energy = _parent_energy_trace(evidence, selected[case_id]['case'],
@@ -511,6 +521,7 @@ def _pair_locked(out, case_id, max_new):
                 break
             if base_evidence.exists():
                 raise FileExistsError(f'Unresolved baseline attempt: {base_evidence}')
+            _ensure_output_space(out)
             result = run_suffix(state, policy, manifest['id'], evidence_path=base_evidence)
             _write_once(base_file, _with_evidence_sha(result, base_evidence))
             executed += 1
@@ -526,6 +537,7 @@ def _pair_locked(out, case_id, max_new):
                 return executed
             if evidence.exists():
                 raise FileExistsError(f'Unresolved candidate attempt: {evidence}')
+            _ensure_output_space(out)
             result = paired_suffix(state, policy, manifest['id'], candidate,
                                    baseline=baseline, evidence_path=evidence)
             _with_evidence_sha(result['trial'], evidence)

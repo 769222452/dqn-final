@@ -17,7 +17,8 @@ The source must be committed and clean before `select`. Repeating `run_all.py`
 verifies and skips complete cached results; it refuses unresolved partial
 flight evidence and does not automatically retry a failed scientific task.
 The orchestrator stops before a case if the output volume has less than 3 GiB
-plus a 512 MiB per-case reserve. `operations.jsonl` is a separate operational
+plus a 512 MiB per-case reserve; the driver repeats this check immediately
+before every certified flight. `operations.jsonl` is a separate operational
 progress log; the scientific outputs remain the content-addressed JSON and
 raw gzip evidence under `cases/`.
 
