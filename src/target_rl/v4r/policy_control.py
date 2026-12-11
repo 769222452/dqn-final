@@ -12,6 +12,7 @@ still goes through the unchanged certified execution chain and its audits.
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import math
 import time
 
@@ -22,6 +23,10 @@ from target_rl.joint_plan import CYCLE, action_to_target, phase, planned_target
 from .drag_residual import LearnedDrag, LearnedDragController, SPEC, cap_q_ratio
 
 SCHEMA = 'v4r-mbrl-policy/2'
+STATUS_SCHEMA = 'v4r-mbrl-policy/3'
+LABEL_STATUSES = frozenset(('ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD',
+                            'FAILED_HOLD', 'NOMINAL_CANDIDATE_ONLY'))
+TRAINABLE_LABEL_STATUSES = frozenset(('ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD'))
 HIDDEN = 48
 TRAIN = dict(steps=20000, lr=1e-3, batch=256, eval_every=250, patience=16, l2=1e-5)
 # The planner plans once (four Newton iterations) and then only corrects: the first-cycle plan
@@ -131,7 +136,8 @@ def _train_head(X, Y, vX, vY, hidden, seed, cfg):
 
 
 def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed=20261208,
-               holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None):
+               holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None,
+               label_statuses=None):
     """samples: list of (case_id, obs array [n,OBS_DIM], plans array [n,6]) per flight.
 
     Distills the planner into two heads, holdout by whole disturbance scenario:
@@ -146,6 +152,14 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     names = [c for c, _, _ in samples]
     if len(set(names)) != len(names):
         raise ValueError('Duplicate policy-fit flight')
+    if label_statuses is not None:
+        if len(label_statuses) != len(samples):
+            raise ValueError('Label status arrays do not match policy-fit flights')
+        label_statuses = [np.asarray(status) for status in label_statuses]
+        for (_, obs, _), status in zip(samples, label_statuses):
+            if status.shape != (len(obs),) or status.dtype.kind not in 'US' or \
+                    not set(status.tolist()) <= LABEL_STATUSES:
+                raise ValueError('Unknown or misaligned teacher label status')
     lo, hi = bounds()
     if scenario_groups is not None and len(scenario_groups) != len(samples):
         raise ValueError('Scenario groups do not match policy-fit flights')
@@ -156,7 +170,11 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     hold = set(rng.choice(uniq, int(round(len(uniq)*holdout_frac)), replace=False).tolist())
     tr = [i for i in range(len(samples)) if scen[i] not in hold]
     te = [i for i in range(len(samples)) if scen[i] in hold]
-    X = np.concatenate([samples[i][1] for i in tr])
+    X = np.concatenate([samples[i][1] if label_statuses is None else
+                        samples[i][1][np.isin(label_statuses[i], list(TRAINABLE_LABEL_STATUSES))]
+                        for i in tr])
+    if len(X) == 0:
+        raise ValueError('No trainable teacher labels in the training fold')
     mean, std = X.mean(axis=0), X.std(axis=0)+1e-8
 
     def split(indices, head):
@@ -164,20 +182,28 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
         for i in indices:
             obs, plans = samples[i][1], samples[i][2]
             if head == 0:
-                Xs.append(obs[:1])
-                Ys.append((plans[:1]-lo)/(hi-lo))
+                keep = np.ones(1, bool) if label_statuses is None else \
+                    np.isin(label_statuses[i][:1], list(TRAINABLE_LABEL_STATUSES))
+                Xs.append(obs[:1][keep])
+                Ys.append(((plans[:1]-lo)/(hi-lo))[keep])
             else:
                 delta = np.clip(plans[1:]-obs[1:, -6:], -DELTA, DELTA)
-                Xs.append(obs[1:])
-                Ys.append((delta+DELTA)/(2.*DELTA))
-        return (np.concatenate(Xs)-mean)/std, np.concatenate(Ys)
+                keep = np.ones(len(delta), bool) if label_statuses is None else \
+                    np.isin(label_statuses[i][1:], list(TRAINABLE_LABEL_STATUSES))
+                Xs.append(obs[1:][keep])
+                Ys.append(((delta+DELTA)/(2.*DELTA))[keep])
+        x, y = np.concatenate(Xs), np.concatenate(Ys)
+        if not len(x):
+            raise ValueError('No trainable teacher labels for policy head %d in this fold' % head)
+        return (x-mean)/std, y
 
     heads, diags = [], []
     for head in (0, 1):
         p, d = _train_head(*split(tr, head), *split(te, head), hidden, seed+head, cfg)
         heads.append([w.tolist() for w in p])
         diags.append(d)
-    out = dict(schema=SCHEMA, hidden=hidden, seed=seed, plan_head=heads[0], correction_head=heads[1],
+    out = dict(schema=STATUS_SCHEMA if label_statuses is not None else SCHEMA,
+               hidden=hidden, seed=seed, plan_head=heads[0], correction_head=heads[1],
                plan_diagnostics=diags[0], correction_diagnostics=diags[1],
                obs_mean=mean.tolist(), obs_std=std.tolist(), bounds=[lo.tolist(), hi.tolist()],
                delta=DELTA.tolist(), phases=list(SPEC['phases']), cycle_s=float(CYCLE),
@@ -185,6 +211,15 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
                n_flights=len(samples), n_plans=int(sum(len(s[2]) for s in samples)),
                holdout_scenarios=sorted(hold), fit_cases=sorted(names), fit_identity=fit_identity,
                drag_model=deepcopy(drag_model))
+    if label_statuses is not None:
+        from collections import Counter
+        counts = dict(sorted(Counter(str(s) for status in label_statuses for s in status).items()))
+        out['label_training'] = dict(schema='v4r-teacher-label-status/1', raw_status_counts=counts,
+                                     excluded_statuses=sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES),
+                                     train_plan_labels=len(split(tr, 0)[0]),
+                                     train_correction_labels=len(split(tr, 1)[0]),
+                                     holdout_plan_labels=len(split(te, 0)[0]),
+                                     holdout_correction_labels=len(split(te, 1)[0]))
     out['sha256'] = content_hash(out)
     return out
 
@@ -192,9 +227,14 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
 def verify_policy(policy):
     from target_rl.plan_identity import content_hash
     from .drag_residual import verify_model
-    if policy.get('schema') != SCHEMA or policy.get('sha256') != content_hash(
+    if policy.get('schema') not in (SCHEMA, STATUS_SCHEMA) or policy.get('sha256') != content_hash(
             {k: v for k, v in policy.items() if k != 'sha256'}):
         raise ValueError('Policy identity mismatch')
+    if policy['schema'] == STATUS_SCHEMA:
+        label = policy.get('label_training')
+        if not isinstance(label, dict) or label.get('schema') != 'v4r-teacher-label-status/1' or \
+                label.get('excluded_statuses') != sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES):
+            raise ValueError('Policy label-status training identity mismatch')
     for head in ('plan_head', 'correction_head'):
         for p in policy[head]:
             if not np.isfinite(np.asarray(p, float)).all():
@@ -268,7 +308,35 @@ def policy_flight(case, cfg, policy, evidence_path=None):
 
 
 # ---------------------------------------------------------------------------------------------- data
-def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None):
+def _label_trace_json(detail):
+    """Encode every diagnostic, including failures with nonfinite prediction margins.
+
+    A nominal trajectory can stop before computing a margin. JSON has no
+    nonfinite numbers, so keep its location explicitly while storing null at
+    that location. This affects evidence serialization only, not the planner.
+    """
+    nonfinite = []
+
+    def safe(value, path):
+        if isinstance(value, np.generic):
+            value = value.item()
+        if isinstance(value, dict):
+            return {str(k): safe(v, f'{path}.{k}' if path else str(k)) for k, v in value.items()}
+        if isinstance(value, (tuple, list, np.ndarray)):
+            return [safe(v, f'{path}[{i}]') for i, v in enumerate(value)]
+        if isinstance(value, float) and not math.isfinite(value):
+            nonfinite.append(path)
+            return None
+        return value
+
+    encoded = safe(detail, '')
+    if nonfinite:
+        encoded['nonfinite_fields'] = nonfinite
+    return json.dumps(encoded, allow_nan=False, sort_keys=True)
+
+
+def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None,
+                   label_diagnostics=False, recovery_teacher=False):
     """One certified flight labeling every visited cycle state with the planner's improved plan.
 
     Without a policy the planner also flies (round-0 distillation data); with one
@@ -276,11 +344,19 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None):
     """
     from target_rl.plan_evidence import close_evidence, flight_result
     from .flights import new_flight
+    if recovery_teacher and policy is None:
+        raise ValueError('Nominal recovery teacher cannot act before certified paired validation')
     who = 'planner' if policy is None else 'policy'
     env = new_flight(case, True, None, dict(method='mbrl_collect_'+who, case=case['case_id']))
-    teacher = LearnedDragController(env, drag_model, certifier_q_margin=certifier_q_margin)
+    label_diagnostics = bool(label_diagnostics or recovery_teacher)
+    teacher_class = LearnedDragController
+    if recovery_teacher:
+        from .recovery import RecoveryLearnedDragController
+        teacher_class = RecoveryLearnedDragController
+    teacher = teacher_class(env, drag_model, certifier_q_margin=certifier_q_margin)
     actor = teacher if policy is None else PolicyController(env, policy)
     obs_rows, plan_rows, gap = [], [], []
+    label_details = [] if label_diagnostics else None
     started = time.perf_counter()
     while not env.done:
         if env.t >= teacher.next_cycle-1e-9:
@@ -294,7 +370,19 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None):
                 # optimizer warm-starts from legacy.u, so synchronize both copies.
                 teacher.u = prev.copy()
                 teacher.legacy.u = prev.copy()
-            teacher.prepare(env)
+            if label_diagnostics:
+                teacher.prepare(env, label_diagnostics=True)
+                detail = deepcopy(teacher.last_label_diagnostic)
+                if detail.get('status') not in LABEL_STATUSES:
+                    raise ValueError('Teacher did not record an explicit label status')
+                raw_delta = np.asarray(teacher.u, float)-prev
+                detail['raw_delta'] = raw_delta.tolist()
+                detail['executable_delta'] = (np.clip(raw_delta, -DELTA, DELTA).tolist()
+                                               if len(obs_rows) else None)
+                detail['label_role'] = 'absolute_plan' if not obs_rows else 'correction'
+                label_details.append(detail)
+            else:
+                teacher.prepare(env)
             obs_rows.append(obs)
             plan_rows.append(np.asarray(teacher.u, float).copy())
             if policy is not None:
@@ -302,6 +390,11 @@ def collect_flight(case, cfg, drag_model, certifier_q_margin=None, policy=None):
         env.step(actor.action(env))
     outcome = flight_result(env, time.perf_counter()-started)
     close_evidence(env)
-    return dict(result=outcome, actor=who, obs=np.asarray(obs_rows, float),
-                plans=np.asarray(plan_rows, float),
-                max_plan_gap=(float(max(gap)) if gap else None))
+    result = dict(result=outcome, actor=who, obs=np.asarray(obs_rows, float),
+                  plans=np.asarray(plan_rows, float),
+                  max_plan_gap=(float(max(gap)) if gap else None))
+    if label_diagnostics:
+        result['label_status'] = np.asarray([d['status'] for d in label_details], dtype=str)
+        result['label_trace_json'] = np.asarray([_label_trace_json(d)
+                                                 for d in label_details], dtype=str)
+    return result

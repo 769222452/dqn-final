@@ -238,14 +238,22 @@ def fit(a):
 
 # ------------------------------------------------------------------------------------------- policy
 def _collect_job(args):
-    case, out, model_path, q_margin, policy_path, files = args
+    case, out, model_path, q_margin, policy_path, files = args[:6]
+    label_options = args[6] if len(args) > 6 else {}
     from target_rl import config
     from target_rl.v4r.policy_control import collect_flight
     t0 = time.perf_counter()
     policy = _load_model(policy_path, files['policy']['file_sha256']) if policy_path else None
-    row = collect_flight(case, config.load(), _load_model(model_path, files['drag_model']['file_sha256']), q_margin, policy)
+    row = collect_flight(case, config.load(), _load_model(model_path, files['drag_model']['file_sha256']),
+                         q_margin, policy, **label_options) if label_options else \
+        collect_flight(case, config.load(), _load_model(model_path, files['drag_model']['file_sha256']),
+                       q_margin, policy)
     path = Path(out)/f"{case['case_id']}.npz"
-    np.savez(path, obs=row['obs'], plans=row['plans'])
+    if label_options:
+        np.savez(path, obs=row['obs'], plans=row['plans'], label_status=row['label_status'],
+                 label_trace_json=row['label_trace_json'])
+    else:
+        np.savez(path, obs=row['obs'], plans=row['plans'])
     r = row['result']
     result = dict(case=case['case_id'], stratum=case['case_id'][-1], actor=row['actor'], hit=bool(r['hit']),
                   G=r['G'], dD=r['dD_km'], dV=r['dV_mps'], category=r['failure_category'],
@@ -253,6 +261,8 @@ def _collect_job(args):
                   wall=time.perf_counter()-t0)
     if r.get('not_certified') is not None:
         result['not_certified'] = r['not_certified']
+    if label_options:
+        result['label_status_counts'] = dict(sorted(Counter(row['label_status'].tolist()).items()))
     return result
 
 
@@ -276,6 +286,11 @@ def collect(a):
                     actor=dict(kind='policy', policy_sha256=actors['policy']['sha256']) if a.policy else dict(kind='planner'))
     if a.allow_repeat_scenarios:
         metadata['repeat_training_scenarios'] = True
+    label_options = dict(label_diagnostics=True, recovery_teacher=bool(getattr(a, 'recovery_teacher', False))) \
+        if getattr(a, 'label_diagnostics', False) or getattr(a, 'recovery_teacher', False) else {}
+    if label_options:
+        metadata['label_contract'] = dict(schema='v4r-teacher-label-status/1', diagnostics=True,
+                                          recovery_teacher=label_options['recovery_teacher'])
     paths = {'drag_model': model_path}
     if policy_path:
         paths['policy'] = policy_path
@@ -301,7 +316,9 @@ def collect(a):
             seen.add(cid)
     else:
         seen = set()
-    jobs = [(c, str(out), model_path, a.certifier_q_margin, policy_path, files)
+    jobs = [(c, str(out), model_path, a.certifier_q_margin, policy_path, files,
+             label_options) if label_options else
+            (c, str(out), model_path, a.certifier_q_margin, policy_path, files)
             for c in cases if c['case_id'] not in seen]
     if a.batch_limit:
         jobs = jobs[:a.batch_limit]
@@ -310,7 +327,8 @@ def collect(a):
     if len(rows) < len(cases):
         print('COLLECT_PARTIAL', len(rows), '/', len(cases), flush=True)
         return
-    index = dict(schema='v4r-mbrl-plan-data/2', **opening, created=datetime.now(timezone.utc).isoformat(),
+    index = dict(schema='v4r-mbrl-plan-data/3' if label_options else 'v4r-mbrl-plan-data/2',
+                 **opening, created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
     verify_collection_index(index, out, 'collect')
     temp_index = out/'index.json.tmp'
@@ -327,16 +345,34 @@ def train_policy(a):
         raise SystemExit('Policy output exists; never overwritten')
     model = _load_model(a.model)
     samples, identity, dropped, groups = [], [], 0, []
+    respect_status = bool(getattr(a, 'respect_label_status', False))
+    statuses = [] if respect_status else None
     for round_index, d in enumerate(a.data):
         d = Path(d)
         index = strict_json((d/'index.json').read_text(encoding='utf-8'))
         binding = verify_collection_index(index, d, 'collect')
+        if respect_status != (index['schema'] == 'v4r-mbrl-plan-data/3'):
+            raise ValueError('Label-status fit mode must match every collection schema')
         check_label_identity(index['planner'], model, a.certifier_q_margin)
         for f in index['flights']:
             path = d/f"{f['case']}.npz"
             if _sha(path) != f['sha256']:
                 raise SystemExit('Plan data file changed: '+str(path))
             z = np.load(path)
+            if respect_status:
+                from target_rl.v4r.policy_control import LABEL_STATUSES
+                if set(z.files) != {'obs', 'plans', 'label_status', 'label_trace_json'}:
+                    raise ValueError('Diagnostic collection is missing required label arrays')
+                st = z['label_status']
+                trace = z['label_trace_json']
+                if (len(st) != len(z['obs']) or len(trace) != len(st) or
+                        st.dtype.kind not in 'US' or trace.dtype.kind not in 'US' or
+                        not set(st.tolist()) <= LABEL_STATUSES or
+                        dict(sorted(Counter(st.tolist()).items())) != f['label_status_counts']):
+                    raise ValueError('Diagnostic labels do not match collection index')
+                if any(strict_json(str(detail)).get('status') != str(status)
+                       for detail, status in zip(trace, st)):
+                    raise ValueError('Diagnostic label trace and status differ')
             # A flight that ends inside its first cycle (an early total failure of a bad
             # policy) carries no correction label; it is dropped and counted, never rerun.
             if len(z['obs']) < 2:
@@ -347,6 +383,8 @@ def train_policy(a):
                 groups.append(case_name.rsplit('_', 1)[0])
                 case_name = f'r{round_index}_{case_name}'
             samples.append((case_name, z['obs'], z['plans']))
+            if respect_status:
+                statuses.append(st.copy())
         identity.append(dict(seeds=index['seeds'], source=index['source'], actor=index['actor'], binding=binding,
                              index_sha256=_sha(d/'index.json')))
     if dropped:
@@ -355,10 +393,17 @@ def train_policy(a):
     if a.allow_repeat_scenarios or a.fit_seed != 20261208:
         fit_identity.update(fit_seed=a.fit_seed,
                             repeated_scenarios=bool(a.allow_repeat_scenarios))
+    if respect_status:
+        fit_identity['label_contract'] = dict(schema='v4r-teacher-label-status/1',
+                                              fit_mode='mask_unverified_teacher_holds')
     t0 = time.perf_counter()
     policy = fit_policy(samples, model, certifier_q_margin=a.certifier_q_margin, hidden=a.hidden,
                         seed=a.fit_seed, fit_identity=fit_identity,
-                        scenario_groups=groups if a.allow_repeat_scenarios else None)
+                         scenario_groups=groups if a.allow_repeat_scenarios else None,
+                         label_statuses=statuses) if respect_status else \
+        fit_policy(samples, model, certifier_q_margin=a.certifier_q_margin, hidden=a.hidden,
+                   seed=a.fit_seed, fit_identity=fit_identity,
+                   scenario_groups=groups if a.allow_repeat_scenarios else None)
     temp_model = out.with_name(out.name+'.tmp')
     if temp_model.exists():
         raise SystemExit('Partial policy write exists; inspect before retry')
@@ -657,6 +702,10 @@ def main():
                    help='DAgger actor may revisit exactly its frozen training cohort')
     c.add_argument('--batch-limit', type=int, default=0, help='maximum new flights in this resumable call')
     c.add_argument('--policy', default=None, help='the policy flies and the planner relabels its states')
+    c.add_argument('--label-diagnostics', action='store_true',
+                   help='write per-cycle teacher status and prediction diagnostics in a new collection schema')
+    c.add_argument('--recovery-teacher', action='store_true',
+                   help='screen bounded nominal recovery proposals; implies label diagnostics')
     c.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     p = sub.add_parser('train-policy')
     p.add_argument('--data', nargs='+', required=True)
@@ -666,6 +715,8 @@ def main():
     p.add_argument('--fit-seed', type=int, default=20261208)
     p.add_argument('--allow-repeat-scenarios', action='store_true',
                    help='tag each collection round while keeping whole physical scenarios in one holdout fold')
+    p.add_argument('--respect-label-status', action='store_true',
+                   help='fit only certified teacher holds/improvements from diagnostic collections')
     p.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e = sub.add_parser('evaluate')
     e.add_argument('--seeds', nargs=2, type=int, required=True)

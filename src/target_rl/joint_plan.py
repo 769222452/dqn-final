@@ -139,6 +139,7 @@ class JointController:
     def _legacy_prediction(self, env, u):
         self.legacy.n_predictions += 1
         row = self._predict(env, u)
+        self.legacy._last_prediction_detail = row
         return np.asarray(row['endpoint']), row['feasible'], row['complete']
 
     @staticmethod
@@ -216,12 +217,18 @@ class JointController:
                                       status=int(result.status), success=bool(result.success),
                                       found_feasible=bool(np.isfinite(best['score'])))
 
-    def prepare(self, env):
+    def prepare(self, env, label_diagnostics=False):
         if self.kind == 'pfb' or env.t < self.next_cycle-1e-9:
             return
         tick = time.perf_counter()
         if self.kind in ('legacy_pc', 'legacy_pc_fixed'):
-            self.legacy.correct(env, self.legacy.pc['newton_first'] if env.t == 0 else self.legacy.pc['newton'])
+            if label_diagnostics:
+                detail = {}
+                self.legacy.correct(env, self.legacy.pc['newton_first'] if env.t == 0 else self.legacy.pc['newton'],
+                                    diagnostics=detail)
+                self.last_label_diagnostic = detail
+            else:
+                self.legacy.correct(env, self.legacy.pc['newton_first'] if env.t == 0 else self.legacy.pc['newton'])
             self.u = self.legacy.u.copy()
             self.optimization_stop = 'legacy_iteration_budget'
         elif self.kind == 'numerical':

@@ -103,7 +103,7 @@ class PredictorCorrector:
         self.n_predictions += 1
         return predict(env, u, self.phases, self.pc, self.oracle, self.w0, return_complete=True)
 
-    def correct(self, env, iterations):
+    def correct(self, env, iterations, diagnostics=None):
         pc = self.pc
         rb = pc['r_bounds']
         lo = np.array([rb[0]]*3+[0.]*3)
@@ -115,9 +115,23 @@ class PredictorCorrector:
         rows = [0, 1] if self.strong or self.morph else [0]
         scale = np.array([1., 10.])[rows]
         u = self._tie(np.clip(self.u.copy(), lo, hi))
+        original = u.copy()
+        accepted = 0
+        trials = 0
+        finite_differences_valid = None
+        stop_reason = 'ITERATION_BUDGET'
+        first_base = None
+        predictions_before = self.n_predictions
         for _ in range(iterations):
             f0, ok0, complete0 = self._predict(env, u)
+            if diagnostics is not None and first_base is None:
+                detail = getattr(self, '_last_prediction_detail', None) or {}
+                first_base = dict(base_complete=bool(complete0), base_feasible=bool(ok0),
+                                  prediction_t_end=detail.get('t_end'),
+                                  prediction_reason=detail.get('reason'),
+                                  prediction_min_margin=detail.get('min_margin'))
             if not complete0 or not np.isfinite(f0).all():
+                stop_reason = 'INCOMPLETE_BASE' if not complete0 else 'NONFINITE_BASE'
                 break
             e = (f0[rows]-tgt[rows])/scale
             J = np.zeros((len(rows), len(free)))
@@ -130,21 +144,52 @@ class PredictorCorrector:
                 fj, _, completej = self._predict(env, uu)
                 if not completej or not np.isfinite(fj).all():
                     jac_ok = False
+                    finite_differences_valid = False
+                    stop_reason = 'INCOMPLETE_FINITE_DIFFERENCE' if not completej else 'NONFINITE_FINITE_DIFFERENCE'
                     break
                 J[:, c] = ((fj[rows]-tgt[rows])/scale-e)/(uu[j]-u[j])
             if not jac_ok or not (np.all(np.isfinite(J)) and np.all(np.isfinite(e))):
+                if jac_ok:
+                    finite_differences_valid = False
+                    stop_reason = 'NONFINITE_JACOBIAN_OR_ERROR'
                 break
+            finite_differences_valid = True
             step = np.linalg.lstsq(J, -e, rcond=None)[0]
             step = np.clip(step, -np.where(np.array(free) < 3, .15, .3), np.where(np.array(free) < 3, .15, .3))
+            accepted_this_iteration = False
             for frac in (1., .5, .25):
                 un = u.copy()
                 un[free] = np.clip(u[free]+frac*step, lo[free], hi[free])
                 un = self._tie(un)
                 fn, okn, _ = self._predict(env, un)
+                trials += 1
                 if okn and (not ok0 or np.sum(((fn[rows]-tgt[rows])/scale)**2) <= np.sum(e**2)):
                     u = un
+                    accepted += 1
+                    accepted_this_iteration = True
                     break
+            if not accepted_this_iteration:
+                stop_reason = 'NO_ACCEPTABLE_STEP'
         self.u = u
+        if diagnostics is not None:
+            first_base = first_base or dict(base_complete=None, base_feasible=None,
+                                            prediction_t_end=None, prediction_reason=None,
+                                            prediction_min_margin=None)
+            changed = not np.array_equal(u, original)
+            status = ('ACCEPTED_IMPROVEMENT' if accepted and changed else
+                      'FEASIBLE_HOLD' if first_base['base_feasible'] and
+                      stop_reason in ('ITERATION_BUDGET', 'NO_ACCEPTABLE_STEP') else
+                      'FAILED_HOLD')
+            diagnostics.update(schema='v4r-teacher-correction/1', status=status,
+                               stop_reason=stop_reason, t=float(env.t),
+                               iterations_requested=int(iterations),
+                               initial_plan=original.tolist(), final_plan=u.tolist(),
+                               raw_delta=(u-original).tolist(),
+                               accepted_candidates=accepted, candidate_count=trials,
+                               finite_differences_valid=finite_differences_valid,
+                               prediction_count=self.n_predictions-predictions_before,
+                               **first_base)
+            self.last_correction = diagnostics
         return u
 
     def fly(self, sc, target, trace=False):

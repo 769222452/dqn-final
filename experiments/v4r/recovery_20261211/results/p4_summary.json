@@ -1,0 +1,239 @@
+{
+  "schema": "v4r-p4-archived-decision-diagnostic/1",
+  "scope": "four archived diagnostic replays; no new flight and no whole-cohort inference",
+  "archive_sha256": "cb8f2544b8c2ed430a70c31c665c82e22e4bb94dcd5d652b305cac07b8f234e6",
+  "source_commit": "28b6f936a2d9f42debf56e15c57ea53a8ec78c5b",
+  "policy_content_sha256": "11d5ba75d75fe7c3f28e1106aec325463bb3909afe6912b963c452f780439167",
+  "original_replay_validation_status": "INVALID",
+  "original_replay_validation_errors": [
+    "line 1: execution endpoint differs from recorded state",
+    "line 2: execution endpoint differs from recorded state",
+    "line 3: execution endpoint differs from recorded state",
+    "line 4: execution endpoint differs from recorded state"
+  ],
+  "original_validation_known_endpoint_index_bug": true,
+  "original_validation_interpretation": "Original frozen validator compared truth_rollout.x[0] (first substep endpoint) with the pre-step state; the pre-step state is in samples[0:4][0]. The original FAILED job and INVALID file remain unmodified.",
+  "posthoc_fixed_validator_commit": "d7adef37c609006083f0b27b6952afd2270a3508",
+  "posthoc_fixed_full_audit": {
+    "status": "VALID",
+    "errors": [],
+    "expected": 4,
+    "missing_flat_fields": {},
+    "decision_timelines_verified": 4,
+    "controller_identity": "VERIFIED",
+    "evidence_files": "DIGEST_HEADER_OUTCOME_VERIFIED"
+  },
+  "posthoc_audit_scope": "Same original compressed evidence and rows; corrected audit_rows checks all decision timelines, SHA-256, header, outcomes and controller identity. No flights executed.",
+  "time_binning_s": [
+    [
+      0,
+      400
+    ],
+    [
+      400,
+      800
+    ],
+    [
+      800,
+      1200
+    ]
+  ],
+  "CL_mean_semantics": {
+    "CL_nominal_3s_mean": "diagnostics.CL_final: predicted 3 s dense audit of surrogate controls",
+    "CL_truth_3s_mean": "diagnostics.CL_actual: executed RK4 quadrature first 3 s mean",
+    "CL_command": "execution.info.CL_cmd: requested 3 s action after command clipping"
+  },
+  "w_semantics": {
+    "quantized_w_action": "before.requested_w: low-level six-level action after nearest-level mapping",
+    "selected_w_level": "execution.info.generator.morph_level: generator target when recorded",
+    "transition_fraction_start/end": "executed geometry interpolation fraction over the recorded transition_duration_s",
+    "continuous_plan_w": "UNAVAILABLE: six-parameter pre-quantization policy plan not archived in this trace",
+    "actual_w_numeric": "UNAVAILABLE: interpolated geometry is not a logged scalar w"
+  },
+  "cases": [
+    {
+      "case_id": "ld_90022_F",
+      "failure_category": "PHYSICAL_CONSTRAINT_VIOLATION",
+      "reason": "TRUTH_VIOLATION",
+      "t_end_s": 1137.0,
+      "evidence_sha256": "20c361523cb71a458eaed906524fd3c57d28e83a7062bca86bfe386f55dfd23b",
+      "decisions": 379,
+      "executed": 379,
+      "unexecuted": 0
+    },
+    {
+      "case_id": "ld_90023_F",
+      "failure_category": "CERTIFICATION_REJECTED",
+      "reason": "NOT_CERTIFIED",
+      "t_end_s": 1092.0,
+      "evidence_sha256": "107f97f0cca2e57c7fb8f77dad7c5cd4deafa8bdeba3b468b8fc182d0ee21de2",
+      "decisions": 365,
+      "executed": 364,
+      "unexecuted": 1
+    },
+    {
+      "case_id": "ld_90022_M",
+      "failure_category": "CERTIFICATION_REJECTED",
+      "reason": "NOT_CERTIFIED",
+      "t_end_s": 1113.0,
+      "evidence_sha256": "1c6a58cdf38ae5a89fee44cd75d604cba78520900823700442f53ddf08921f78",
+      "decisions": 372,
+      "executed": 371,
+      "unexecuted": 1
+    },
+    {
+      "case_id": "ld_90023_M",
+      "failure_category": "CERTIFICATION_REJECTED",
+      "reason": "NOT_CERTIFIED",
+      "t_end_s": 1107.0,
+      "evidence_sha256": "5497a871621b538c6ca239d45a124aa21293b3225f996a92fcaf8fb66047f5be",
+      "decisions": 370,
+      "executed": 369,
+      "unexecuted": 1
+    }
+  ],
+  "failure_categories": {
+    "CERTIFICATION_REJECTED": 3,
+    "PHYSICAL_CONSTRAINT_VIOLATION": 1
+  },
+  "decisions": 1486,
+  "executed_decisions": 1483,
+  "unexecuted_decisions": 3,
+  "by_source_and_time": [
+    {
+      "channel": "FAST_APPROXIMATE",
+      "control_source": "NETWORK",
+      "time_bin": "0000-0399s",
+      "decisions": 536,
+      "executed": 536,
+      "unexecuted": 0,
+      "CL_complete_triplets": 536,
+      "mean_abs_command_minus_nominal_CL": 0.0028386878171386015,
+      "mean_abs_nominal_minus_truth_CL": 0.005998937036166286,
+      "mean_abs_command_minus_truth_CL": 0.004490886179873834,
+      "mean_signed_command_to_truth_CL": -0.00415901043964089,
+      "transition_started": 9,
+      "transition_locked": 18,
+      "geometry_interpolating_within_step": 27,
+      "missing_by_field": {
+        "CL_command": 0,
+        "CL_nominal_3s_mean": 0,
+        "CL_truth_3s_mean": 0,
+        "quantized_w_action": 0,
+        "continuous_plan_w": 536,
+        "actual_w_numeric": 536,
+        "transition_fraction_start": 0,
+        "transition_fraction_end": 0
+      }
+    },
+    {
+      "channel": "FAST_APPROXIMATE",
+      "control_source": "NETWORK",
+      "time_bin": "0400-0799s",
+      "decisions": 532,
+      "executed": 532,
+      "unexecuted": 0,
+      "CL_complete_triplets": 532,
+      "mean_abs_command_minus_nominal_CL": 0.001077214096404894,
+      "mean_abs_nominal_minus_truth_CL": 0.0025451967446122005,
+      "mean_abs_command_minus_truth_CL": 0.0028287930870496427,
+      "mean_signed_command_to_truth_CL": -0.002768229093869817,
+      "transition_started": 3,
+      "transition_locked": 6,
+      "geometry_interpolating_within_step": 9,
+      "missing_by_field": {
+        "CL_command": 0,
+        "CL_nominal_3s_mean": 0,
+        "CL_truth_3s_mean": 0,
+        "quantized_w_action": 0,
+        "continuous_plan_w": 532,
+        "actual_w_numeric": 532,
+        "transition_fraction_start": 0,
+        "transition_fraction_end": 0
+      }
+    },
+    {
+      "channel": "FAST_APPROXIMATE",
+      "control_source": "NETWORK",
+      "time_bin": "0800-1200s",
+      "decisions": 414,
+      "executed": 414,
+      "unexecuted": 0,
+      "CL_complete_triplets": 414,
+      "mean_abs_command_minus_nominal_CL": 0.009907017378370608,
+      "mean_abs_nominal_minus_truth_CL": 0.005349440484838532,
+      "mean_abs_command_minus_truth_CL": 0.014495160108786046,
+      "mean_signed_command_to_truth_CL": -0.013906683039606904,
+      "transition_started": 3,
+      "transition_locked": 6,
+      "geometry_interpolating_within_step": 9,
+      "missing_by_field": {
+        "CL_command": 0,
+        "CL_nominal_3s_mean": 0,
+        "CL_truth_3s_mean": 0,
+        "quantized_w_action": 0,
+        "continuous_plan_w": 414,
+        "actual_w_numeric": 414,
+        "transition_fraction_start": 0,
+        "transition_fraction_end": 0
+      }
+    },
+    {
+      "channel": "FAST_APPROXIMATE",
+      "control_source": "SLSQP_GRID_0.5",
+      "time_bin": "0800-1200s",
+      "decisions": 1,
+      "executed": 1,
+      "unexecuted": 0,
+      "CL_complete_triplets": 1,
+      "mean_abs_command_minus_nominal_CL": 0.05962478422338129,
+      "mean_abs_nominal_minus_truth_CL": 0.005314327827769569,
+      "mean_abs_command_minus_truth_CL": 0.06493911205115085,
+      "mean_signed_command_to_truth_CL": -0.06493911205115085,
+      "transition_started": 0,
+      "transition_locked": 0,
+      "geometry_interpolating_within_step": 0,
+      "missing_by_field": {
+        "CL_command": 0,
+        "CL_nominal_3s_mean": 0,
+        "CL_truth_3s_mean": 0,
+        "quantized_w_action": 0,
+        "continuous_plan_w": 1,
+        "actual_w_numeric": 1,
+        "transition_fraction_start": 0,
+        "transition_fraction_end": 0
+      }
+    },
+    {
+      "channel": "NO_EXECUTION",
+      "control_source": "NO_CONTROL_SOURCE",
+      "time_bin": "0800-1200s",
+      "decisions": 3,
+      "executed": 0,
+      "unexecuted": 3,
+      "CL_complete_triplets": 0,
+      "mean_abs_command_minus_nominal_CL": null,
+      "mean_abs_nominal_minus_truth_CL": null,
+      "mean_abs_command_minus_truth_CL": null,
+      "mean_signed_command_to_truth_CL": null,
+      "transition_started": 0,
+      "transition_locked": 0,
+      "geometry_interpolating_within_step": 0,
+      "missing_by_field": {
+        "CL_command": 3,
+        "CL_nominal_3s_mean": 3,
+        "CL_truth_3s_mean": 3,
+        "quantized_w_action": 0,
+        "continuous_plan_w": 3,
+        "actual_w_numeric": 3,
+        "transition_fraction_start": 3,
+        "transition_fraction_end": 3
+      }
+    }
+  ],
+  "not_in_archived_evidence": [
+    "continuous policy plan w before six-level quantization",
+    "numeric actual w during geometry interpolation"
+  ],
+  "recheck_command": "python -B experiments/v4r/recovery_20261211/p4_diagnostic.py D:/work/v4r-dagger-results-20261211/evidence/v4r_dagger/20261211/archives/diagnostic_replay_original.zip --output-dir D:/work/v4r-results-transfer-20261211/p4_rechecked --fixed-validator-repo D:/work/v4r-cert-evidence-20261211"
+}
