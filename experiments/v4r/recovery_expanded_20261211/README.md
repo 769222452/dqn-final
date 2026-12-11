@@ -9,11 +9,13 @@ gzip remains part of the evidence.
 From this repository root, with the pinned scientific Python:
 
 ```text
-python -B experiments/v4r/recovery_expanded_20261211/driver.py --out C:/v4r-recovery-expanded-20261211 select --round11 D:/work/v4r-dagger-results-20261211/evidence/v4r_dagger/20261211/raw/results/seed_17/round_11 --policy-v12 D:/work/v4r-dagger-results-20261211/evidence/v4r_dagger/20261211/raw/results/seed_17/policy_v12.json
-python -B experiments/v4r/recovery_expanded_20261211/run_all.py --out C:/v4r-recovery-expanded-20261211
+python -B experiments/v4r/recovery_expanded_20261211/driver.py --out E:/v4r_recovery_expanded_20261211 select --round11 D:/work/v4r-dagger-results-20261211/evidence/v4r_dagger/20261211/raw/results/seed_17/round_11 --policy-v12 D:/work/v4r-dagger-results-20261211/evidence/v4r_dagger/20261211/raw/results/seed_17/policy_v12.json
+python -B experiments/v4r/recovery_expanded_20261211/run_all.py --out E:/v4r_recovery_expanded_20261211
 ```
 
-The source must be committed and clean before `select`. Repeating `run_all.py`
+The output volume is the user's `E:` USB drive, verified to have over 36 GiB
+free before the run. Keep it connected throughout execution. The source must
+be committed and clean before `select`. Repeating `run_all.py`
 verifies and skips complete cached results; it refuses unresolved partial
 flight evidence and does not automatically retry a failed scientific task.
 The orchestrator stops before a case if the output volume has less than 3 GiB
