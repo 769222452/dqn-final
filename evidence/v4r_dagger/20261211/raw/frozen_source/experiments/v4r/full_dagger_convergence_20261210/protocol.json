@@ -1,0 +1,24 @@
+{
+  "schema": "v4r-full-flight-dagger/1",
+  "source_base_commit": "517ec3c99fbd4dd1a149d5ac2e4955d91a75c23e",
+  "config": "configs/v4r_decision_restart_s23.yaml",
+  "teacher_model": "experiments/v4r/mbrl_policy_20261208/nn_drag_model.json",
+  "certifier_q_margin": 0.05,
+  "train_scenarios_per_seed": 400,
+  "training_seed_ranges": {"17": [80000, 80399], "23": [82000, 82399], "41": [84000, 84399], "59": [86000, 86399], "83": [88000, 88399]},
+  "development_scenario_range": [90000, 90399],
+  "test_scenario_range": [91000, 91799],
+  "minimum_generations": 8,
+  "maximum_generations": 30,
+  "workers": 88,
+  "batch_flights": 800,
+  "convergence": {
+    "window": 5,
+    "consecutive_windows": 3,
+    "best_hit_rate_relative_improvement_limit": 0.005,
+    "normalized_policy_difference_limit": 0.03,
+    "validation_deterioration_limit": 0.01
+  },
+  "bootstrap_replicates": 10000,
+  "bootstrap_seed": 20261210
+}

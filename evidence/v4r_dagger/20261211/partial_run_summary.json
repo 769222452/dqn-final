@@ -1,0 +1,192 @@
+{
+  "status": "USER_STOPPED_PARTIAL_RUN",
+  "scientific_commit": "28b6f936a2d9f42debf56e15c57ea53a8ec78c5b",
+  "evidence_fixes_commit": "d7adef37c609006083f0b27b6952afd2270a3508",
+  "available_fit_seed": 17,
+  "completed_generations": 12,
+  "planned_fit_seeds": [
+    17,
+    23,
+    41,
+    59,
+    83
+  ],
+  "archived_training_flight_records": 9600,
+  "r0_flights_reused_from_prior_collection": 800,
+  "training_plan_labels": 236970,
+  "development_evaluations": 9600,
+  "unique_development_cases": 800,
+  "unique_development_scenarios": 400,
+  "final_test_opened": false,
+  "final_test_flights": 0,
+  "observed_best_generation": 12,
+  "model_selection_is_final_protocol_complete": false,
+  "timing_note": "Recorded stage totals include the migrated R0 collection. They are not the elapsed wall time of persistent job 39439466.",
+  "convergence": {
+    "status": "UNSTABLE",
+    "generations": 12,
+    "stable_window_streak": 0,
+    "windows": [
+      {
+        "generation": 5,
+        "stable": false,
+        "best_hit_rate_relative_improvement": 0.0,
+        "mean_normalized_policy_difference": 0.011536888990715317,
+        "validation_deterioration": 0.12704760611855428
+      },
+      {
+        "generation": 6,
+        "stable": false,
+        "best_hit_rate_relative_improvement": 0.5277777777777778,
+        "mean_normalized_policy_difference": 0.010840922571576749,
+        "validation_deterioration": -0.024368238234251608
+      },
+      {
+        "generation": 7,
+        "stable": false,
+        "best_hit_rate_relative_improvement": 0.05217391304347823,
+        "mean_normalized_policy_difference": 0.010079966455876516,
+        "validation_deterioration": -0.010164448372476004
+      },
+      {
+        "generation": 8,
+        "stable": false,
+        "best_hit_rate_relative_improvement": 0.044905008635578544,
+        "mean_normalized_policy_difference": 0.009879535795666815,
+        "validation_deterioration": 0.00011901570064776183
+      },
+      {
+        "generation": 9,
+        "stable": false,
+        "best_hit_rate_relative_improvement": 0.0,
+        "mean_normalized_policy_difference": 0.010259521506022742,
+        "validation_deterioration": 0.012218284262337543
+      },
+      {
+        "generation": 10,
+        "stable": true,
+        "best_hit_rate_relative_improvement": 0.001652892561983436,
+        "mean_normalized_policy_difference": 0.010037074393005567,
+        "validation_deterioration": -0.002079756758211537
+      },
+      {
+        "generation": 11,
+        "stable": true,
+        "best_hit_rate_relative_improvement": 0.001652892561983436,
+        "mean_normalized_policy_difference": 0.009939833465390475,
+        "validation_deterioration": -0.005460320483779954
+      },
+      {
+        "generation": 12,
+        "stable": false,
+        "best_hit_rate_relative_improvement": 0.018181818181818236,
+        "mean_normalized_policy_difference": 0.009523890829311044,
+        "validation_deterioration": -0.000140923278997072
+      }
+    ],
+    "mathematical_convergence": false
+  },
+  "latest_generation": {
+    "seed": 17,
+    "generation": 12,
+    "round": "R11",
+    "train_scenarios": 400,
+    "collected_flights": 800,
+    "collected_plans": 19798,
+    "collection_failure_categories": {
+      "COMPLETED_HIT": 622,
+      "CERTIFICATION_REJECTED": 124,
+      "PHYSICAL_CONSTRAINT_VIOLATION": 20,
+      "COMPLETED_MISS": 32,
+      "AERODYNAMIC_MODEL_DOMAIN_EXIT": 2
+    },
+    "fitted_flights": 9600,
+    "fitted_plans": 236970,
+    "skipped_short_flights": 0,
+    "training_error": 0.003191853360193716,
+    "internal_validation_error": 0.003505517854651885,
+    "development_cases": 800,
+    "development_hits": 616,
+    "development_hit_rate": 0.77,
+    "development_mean_G": -0.02942839413108551,
+    "development_failure_categories": {
+      "AERODYNAMIC_MODEL_DOMAIN_EXIT": 3,
+      "CERTIFICATION_REJECTED": 129,
+      "COMPLETED_HIT": 616,
+      "COMPLETED_MISS": 32,
+      "PHYSICAL_CONSTRAINT_VIOLATION": 20
+    },
+    "normalized_policy_difference": 0.008903797827269324,
+    "model_content_sha256": "11d5ba75d75fe7c3f28e1106aec325463bb3909afe6912b963c452f780439167",
+    "model_file_sha256": "3feeeab0ac4862f692f4b12f3df524a3b1d7eac3699edd3d4f9c1be59d9f500c",
+    "collection_index_sha256": "7a3de2e217350bf3ae05007281eaaea9b241a13ead7c0f28a00386a23517f6fb",
+    "development_result_sha256": "18bd65df1eaed87d8d7c795771bc9e74c75c2d31e0f1f7ee9c9de905c655726e",
+    "collection_seconds": 1300.9365544421598,
+    "fit_seconds": 21.43640935793519,
+    "development_seconds": 1348.3457931200974
+  },
+  "recorded_stage_seconds_totals": {
+    "collection_seconds": 19341.650930027943,
+    "fit_seconds": 201.21892202086747,
+    "development_seconds": 23378.568838771433
+  },
+  "slurm_job_elapsed_seconds": 41449,
+  "slurm_job_id": "39439466",
+  "slurm_job_status": "CANCELLED",
+  "diagnostic_job_id": "39454620",
+  "diagnostic_elapsed_seconds": 432,
+  "diagnostic_job_status": "FAILED",
+  "diagnostic_failure_scope": "Original final evidence validation failed after four flights completed.",
+  "replay_comparisons": [
+    {
+      "case_id": "ld_90022_F",
+      "matches": [
+        "reason",
+        "t_end",
+        "G",
+        "dD_km",
+        "dV_mps",
+        "failure_category"
+      ],
+      "evidence_sha256": "20c361523cb71a458eaed906524fd3c57d28e83a7062bca86bfe386f55dfd23b"
+    },
+    {
+      "case_id": "ld_90023_F",
+      "matches": [
+        "reason",
+        "t_end",
+        "G",
+        "dD_km",
+        "dV_mps",
+        "failure_category"
+      ],
+      "evidence_sha256": "107f97f0cca2e57c7fb8f77dad7c5cd4deafa8bdeba3b468b8fc182d0ee21de2"
+    },
+    {
+      "case_id": "ld_90022_M",
+      "matches": [
+        "reason",
+        "t_end",
+        "G",
+        "dD_km",
+        "dV_mps",
+        "failure_category"
+      ],
+      "evidence_sha256": "1c6a58cdf38ae5a89fee44cd75d604cba78520900823700442f53ddf08921f78"
+    },
+    {
+      "case_id": "ld_90023_M",
+      "matches": [
+        "reason",
+        "t_end",
+        "G",
+        "dD_km",
+        "dV_mps",
+        "failure_category"
+      ],
+      "evidence_sha256": "5497a871621b538c6ca239d45a124aa21293b3225f996a92fcaf8fb66047f5be"
+    }
+  ],
+  "round_12": "Incomplete metadata only; zero collected flights; no generation 13.",
+  "full_decision_evidence_available": "Only four diagnostic replay flights; original 9600 development evaluations had evidence=false."
+}

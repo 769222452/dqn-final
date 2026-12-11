@@ -1,0 +1,166 @@
+{
+ "schema": "v4r-learned-drag-paired-test/2",
+ "opened": {
+  "opened": "2026-12-10T18:04:10.963567+00:00",
+  "seeds": [
+   90000,
+   90399
+  ],
+  "methods": [
+   "mbrl_policy"
+  ],
+  "cases": 800,
+  "models": {
+   "mbrl_policy": {
+    "schema": "v4r-mbrl-policy/2",
+    "sha256": "8f27e54e6a78516cb0365280f6167d0123ed9a1310c42b5e6058fe43bc95fd9f",
+    "file_sha256": "671fc6a90f513612570d96aa997f55eb29030398c6d2e6e35826966783315630"
+   }
+  },
+  "source": {
+   "commit": "28b6f936a2d9f42debf56e15c57ea53a8ec78c5b",
+   "tracked_changes": false
+  },
+  "workers": 88,
+  "evidence": false,
+  "certifier_q_margin": null,
+  "development_reuse_of_configured_split": false,
+  "manifest_sha256": "3aa526719dc384a68495a2327aae6c6501913615e14ac503a7de492554abebfd"
+ },
+ "summary": {
+  "cases": 800,
+  "scenarios": 400,
+  "methods": {
+   "mbrl_policy": {
+    "hits": 594,
+    "hit_rate": 0.7425,
+    "hit_rate_95pct": [
+     0.705,
+     0.78
+    ],
+    "by_stratum": {
+     "F": [
+      333,
+      400
+     ],
+     "M": [
+      261,
+      400
+     ]
+    },
+    "mean_G": -0.19236058464411498,
+    "mean_abs_dD_km": 55.16823980327848,
+    "mean_abs_dV_mps": 25.09558753029886,
+    "terminal_error_denominators": {
+     "all_recorded_end_states": {
+      "cases": 800,
+      "mean_abs_dD_km": 55.168239803278446,
+      "mean_abs_dV_mps": 25.095587530298843
+     },
+     "completed_at_mission_time": {
+      "cases": 622,
+      "mean_abs_dD_km": 2.7652097266542275,
+      "mean_abs_dV_mps": 8.734285485430389
+     }
+    },
+    "physical_violations": 21,
+    "total_failures": 178,
+    "failure_categories": {
+     "AERODYNAMIC_MODEL_DOMAIN_EXIT": 8,
+     "CERTIFICATION_REJECTED": 149,
+     "COMPLETED_HIT": 594,
+     "COMPLETED_MISS": 28,
+     "PHYSICAL_CONSTRAINT_VIOLATION": 21
+    },
+    "mean_switches": 10.095,
+    "nonhits": 206,
+    "strata": {
+     "F": {
+      "cases": 400,
+      "hits": 333,
+      "mean_G": 0.2865705120514495,
+      "mean_abs_dD_km": 37.77981209130193,
+      "mean_abs_dV_mps": 21.69914276100717,
+      "terminal_error_denominators": {
+       "all_recorded_end_states": {
+        "cases": 400,
+        "mean_abs_dD_km": 37.77981209130193,
+        "mean_abs_dV_mps": 21.69914276100717
+       },
+       "completed_at_mission_time": {
+        "cases": 352,
+        "mean_abs_dD_km": 3.420750237426668,
+        "mean_abs_dV_mps": 9.470750978056703
+       }
+      },
+      "failure_categories": {
+       "COMPLETED_HIT": 333,
+       "COMPLETED_MISS": 19,
+       "PHYSICAL_CONSTRAINT_VIOLATION": 19,
+       "AERODYNAMIC_MODEL_DOMAIN_EXIT": 2,
+       "CERTIFICATION_REJECTED": 27
+      }
+     },
+     "M": {
+      "cases": 400,
+      "hits": 261,
+      "mean_G": -0.6712916813396794,
+      "mean_abs_dD_km": 72.55666751525504,
+      "mean_abs_dV_mps": 28.492032299590573,
+      "terminal_error_denominators": {
+       "all_recorded_end_states": {
+        "cases": 400,
+        "mean_abs_dD_km": 72.55666751525504,
+        "mean_abs_dV_mps": 28.492032299590573
+       },
+       "completed_at_mission_time": {
+        "cases": 270,
+        "mean_abs_dD_km": 1.9105791348323793,
+        "mean_abs_dV_mps": 7.7741526950434725
+       }
+      },
+      "failure_categories": {
+       "AERODYNAMIC_MODEL_DOMAIN_EXIT": 6,
+       "COMPLETED_HIT": 261,
+       "CERTIFICATION_REJECTED": 122,
+       "COMPLETED_MISS": 9,
+       "PHYSICAL_CONSTRAINT_VIOLATION": 2
+      }
+     }
+    },
+    "timing_and_events": {
+     "unit": "mean cumulative wall seconds per flight; measured component scopes may overlap",
+     "wall_s_scope": "case flight only; first-use setup may be included, external setup is not allocated",
+     "all_flights": 800,
+     "completed_flights": 622,
+     "early_terminated_flights": 178,
+     "flight_wall_s": 108.11607651294761,
+     "completed_flight_wall_s": 26.435312980712972,
+     "early_terminated_flight_wall_s": 393.5398681817676,
+     "plan_inference_wall_s": 0.013879593961755745,
+     "pc_optimization_wall_s": null,
+     "recording_wall_s": 0.5254772482882254,
+     "nominal_audit_rejections": 0,
+     "oracle_attempts": 2258,
+     "oracle_solver_calls": {
+      "pre": 2258,
+      "post": 0
+     },
+     "separately_unrecorded_wall_s": [
+      "initialization_and_compilation",
+      "coarse_prediction",
+      "ocp_only"
+     ],
+     "not_separately_identified_wall_s": [
+      "initialization_and_compilation",
+      "coarse_prediction",
+      "ocp_only"
+     ],
+     "certification_rejected_flights": 149,
+     "physical_violation_flights": 21
+    }
+   }
+  },
+  "paired": []
+ }
+}
