@@ -5,14 +5,19 @@ development result is **616/800 (77%)**; it is not a new-policy result.
 
 ## What changed
 
-1. The original teacher correction can now optionally record why it held or
+1. The original teacher correction can optionally record why it held or
    changed a plan: base prediction completeness/feasibility, stop reason,
    terminal time, constraint margin, finite-difference status, candidate count,
-   accepted count, and raw/executable deltas. New `/3` collection files carry
-   a status and trace for *every* label. `--respect-label-status` excludes
-   `FAILED_HOLD` and `NOMINAL_CANDIDATE_ONLY` from supervised loss while
-   retaining their flights and raw records. The old `/2` path remains readable
-   and is still the default. This does not retroactively reclassify old labels.
+   accepted count, and raw/executable deltas. New `/4` collection files retain
+   the raw teacher plan and a separate *actual clipped training target* for
+   every cycle. If a formerly accepted plan is changed by the deployed `DELTA`
+   limit, that exact target must pass a same-state nominal completion, path
+   feasibility and baseline comparison before supervision. A failed clipped
+   target is marked `CLIPPED_TARGET_REJECTED`. `--respect-label-status` accepts
+   only `/4` data, excludes rejected/failed/nominal-only labels from both
+   training and holdout loss, and retains all original flights and raw records.
+   Historical `/2` and `/3` remain readable for their original purposes but
+   cannot be silently treated as validated `/4` labels.
 2. Bounded local recovery proposals are available in `recovery.py`; a completed
    and path-feasible nominal prediction is explicitly marked
    `NOMINAL_CANDIDATE_ONLY`. It is not an expert success label.
