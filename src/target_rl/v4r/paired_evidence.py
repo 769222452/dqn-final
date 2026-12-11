@@ -281,8 +281,15 @@ def check_evidence(folder, row, case):
                         raise ValueError('invalid committed decision duration')
                     rollout = execution.get('truth_rollout')
                     if (not isinstance(rollout, dict) or not isinstance(rollout.get('x'), list)
-                            or not rollout['x'] or rollout['x'][0] != before_x
-                            or rollout['x'][-1] != after_x):
+                            or not rollout['x']):
+                        raise ValueError('invalid execution rollout')
+                    samples = rollout.get('samples')
+                    if (not isinstance(samples, list) or len(samples) < 4
+                            or any(not isinstance(stage, list) or not stage or not number(stage[0])
+                                   for stage in samples[:4])):
+                        raise ValueError('invalid execution rollout samples')
+                    initial_x = [stage[0] for stage in samples[:4]]
+                    if initial_x != before_x or rollout['x'][-1] != after_x:
                         raise ValueError('execution endpoint differs from recorded state')
                     margins = rollout.get('margins')
                     if (not isinstance(margins, list) or len(margins) != len(MARGIN_NAMES)

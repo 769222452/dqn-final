@@ -282,7 +282,8 @@ def test_summary_rejects_invalid_config(section, key, value, error):
 
 @pytest.mark.parametrize('error', [None, 'gap', 'duplicate', 'wrong_count', 'wrong_end', 'fractional_count',
                                   'missing_count', 'invalid_execution', 'zero_duration', 'state_gap',
-                                  'rollout_mismatch', 'margin_mismatch', 'footer_state'])
+                                   'rollout_mismatch', 'sample_mismatch', 'missing_samples',
+                                   'margin_mismatch', 'footer_state'])
 def test_full_evidence_chronology(tmp_path, error):
     import gzip
     from certified_flight.diagnostics import MARGIN_NAMES
@@ -298,16 +299,26 @@ def test_full_evidence_chronology(tmp_path, error):
     x0, x1, x2 = [1., 2., 3., 4.], [5., 6., 7., 8.], [20000., 1250., 0., 100004.]
     margins = [.2]*len(MARGIN_NAMES)
     row['evidence_stats']['minimum_margins'] = dict.fromkeys(MARGIN_NAMES, .2)
+    def truth_rollout(start, end):
+        # x contains substep endpoints. RK samples start with the pre-step state.
+        samples = [[value]+[0.]*29 for value in start] + [[0.]*30 for _ in range(8)]
+        return {'x': [end]*6, 'samples': samples, 'margins': margins}
+
     header = dict(kind='header', schema='plan-flight-evidence/1',
                   initial_state={'attributes': {'t': 1194., 'x': x0, 's0': 4.}},
                   metadata=dict(case=case['case_id'], method='strong_pc_morph'))
     first = dict(kind='decision', before={'t':1194., 'x':x0}, t_end=1197., x_end=x1,
-                 execution={'truth_rollout': {'x': [x0, x1], 'margins': margins}})
+                 execution={'truth_rollout': truth_rollout(x0, x1)})
     last = dict(kind='decision', before={'t':1198. if error == 'gap' else 1197.,
                                          'x':x0 if error == 'state_gap' else x1},
                 t_end=1199. if error == 'wrong_end' else 1200., x_end=x2,
-                execution={'truth_rollout': {'x': [x1, x0 if error == 'rollout_mismatch' else x2],
-                                             'margins': margins}})
+                 execution={'truth_rollout': truth_rollout(x1, x2)})
+    if error == 'rollout_mismatch':
+        last['execution']['truth_rollout']['x'][-1] = x0
+    if error == 'sample_mismatch':
+        last['execution']['truth_rollout']['samples'][0][0] = x0[0]
+    if error == 'missing_samples':
+        del last['execution']['truth_rollout']['samples']
     if error == 'zero_duration':
         last['t_end'] = 1197.
     if error == 'margin_mismatch':
