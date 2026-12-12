@@ -4,6 +4,7 @@ import gzip
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -33,6 +34,60 @@ def test_transition_at_87_is_natural_partial_morph():
     assert CONTROL._transition(CONTROL.EXPECTED_TRANSITION, 93.0)['active'] is False
     assert CONTROL._transition(dict(source=2005, target=2005,
                                     started=84.0, duration=8.0), 87.0)['active'] is False
+
+
+def test_mid_cycle_capture_and_resume_use_original_decision_boundaries(monkeypatch):
+    """Exercise the real outer loop with an instrumented inner clock."""
+    from target_rl import chain
+
+    class Clock:
+        step = chain.ChainFlight.step
+        def __init__(self):
+            self._evidence = SimpleNamespace(write=self.records_append)
+            self.t, self.last_pred_t, self.done = 84., 48., False
+            self.records, self.predictions, self.info = [], [], {}
+            self.w = dict(decision=12., cl_clip=[0, 1], cl_levels=[.125], w_levels=[.5])
+            self.cl_t, self.morph, self.npred = .25, True, 0
+            self.chain_state = dict(transition=deepcopy(CONTROL.EXPECTED_TRANSITION))
+
+        def k_rho(self):
+            return 1.
+
+        def records_append(self, row):
+            self.records.append(row)
+
+        def _chain_step(self, level):
+            self.t += 3.
+            self.done = self.t == 108.
+            self._evidence.write(dict(kind='decision', t_end=self.t, level=level, cl=self.cl_t))
+
+        def _predict(self):
+            self.npred += 1
+            self.predictions.append(self.t)
+            self.last_pred_t = self.t
+
+    monkeypatch.setattr(chain.F, 'decode', lambda *args: (0, 0))
+    monkeypatch.setattr(CONTROL.config, 'load', lambda: dict(guidance=dict(predict_every_s=48.)))
+    monkeypatch.setattr(CONTROL, 'snapshot_flight', lambda env, **kw: deepcopy(env))
+    actions = []
+    ctrl = SimpleNamespace(u=np.ones(6), cycles=2, next_cycle=96., inference_wall_s=0.,
+                           action=lambda env: actions.append(env.t) or 7)
+    env = Clock()
+    snap = CONTROL._run_observed_parent(env, ctrl)
+    assert actions == [84., 96.]
+    assert snap['hold'] == dict(start_s=84., end_s=96., action=7)
+    restored = snap['flight']
+    assert restored.t == 87.
+    restored._evidence = SimpleNamespace(write=restored.records_append)
+    with pytest.raises(ValueError, match='interrupted decision'):
+        CONTROL._finish_held_decision(restored, dict(snap['hold'], end_s=99.))
+    CONTROL._finish_held_decision(restored, snap['hold'])
+    assert restored.t == 96. and restored.predictions == [96.]
+    assert restored.records == env.records[:4]
+    restored.step(ctrl.action(restored))
+    assert restored.records == env.records
+    assert restored.predictions == env.predictions
+    assert actions == [84., 96., 96.]
 
 
 def test_controller_memory_restores_plan_without_aliasing(monkeypatch):

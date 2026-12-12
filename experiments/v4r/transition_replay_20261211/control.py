@@ -38,7 +38,7 @@ V12_POLICY_SHA256 = '11d5ba75d75fe7c3f28e1106aec325463bb3909afe6912b963c452f7804
 CASE_ID = 'ld_80041_F'
 SNAPSHOT_TIME_S = 87.0
 EXPECTED_TRANSITION = dict(source=2005, target=2014, started=84.0, duration=8.0)
-SCHEMA = 'v4r-transition-replay-control/1'
+SCHEMA = 'v4r-transition-replay-control/2'
 DECISION_KEYS = ('before', 't_end', 'x_end', 'status_reason')
 EXECUTION_KEYS = ('chosen_action', 'pool_key', 'truth_rollout', 'reward', 'done')
 VOLATILE_OUTCOME_KEYS = {'kind', 'evidence_path', 'evidence_stats'}
@@ -199,6 +199,58 @@ def _seal_failure(env, exc):
         env._evidence = None
 
 
+def _run_observed_parent(env, controller):
+    """Observe the writer at a committed inner step, inside the current decision."""
+    captured = None
+    writer = env._evidence
+    emit = writer.write
+
+    def record(row):
+        nonlocal captured
+        emit(row)
+        if row['kind'] != 'decision' or row['t_end'] != SNAPSHOT_TIME_S:
+            return
+        if captured is not None or env.t != SNAPSHOT_TIME_S or env.done:
+            raise ValueError('Expected one live checkpoint at the committed inner-step endpoint')
+        if not start < env.t < end:
+            raise ValueError('The specified checkpoint must be inside a held decision')
+        captured = dict(flight=snapshot_flight(env, include_evidence=False),
+                        controller=_controller_memory(controller),
+                        hold=dict(start_s=start, end_s=end, action=int(env.last_action)),
+                        transition=_transition(env.chain_state['transition'], env.t))
+
+    writer.write = record
+    try:
+        while not env.done:
+            start = env.t
+            end = start + env.w['decision']
+            env.step(controller.action(env))
+    finally:
+        writer.write = emit
+    return captured
+
+
+def _finish_held_decision(env, hold):
+    """Resume only the unfinished part of ChainFlight.step; the action was applied already."""
+    end = hold['end_s']
+    if (env.t != SNAPSHOT_TIME_S or env.done or
+            hold['start_s'] != env.t - env.t % env.w['decision'] or
+            end != hold['start_s'] + env.w['decision'] or
+            not hold['start_s'] < env.t < end or hold['action'] != env.last_action):
+        raise ValueError('Inconsistent interrupted decision at the frozen checkpoint')
+    level = env.w_cur if env.morph and env.w_cur > 0 else None
+    while not env.done and env.t < end - 1e-9:
+        before = env.t
+        env._chain_step(level)
+        if env.t > end or (not env.done and env.t <= before):
+            raise ValueError('Restored inner step missed its decision boundary')
+    every = config.load()['guidance'].get('predict_every_s', env.w['decision'])
+    if not env.done and env.t >= env.last_pred_t + every - 1e-6:
+        env._predict()
+    if env.done:
+        env.info.update(n_predictions=env.npred, n_invalid_predictions=getattr(env, 'n_invalid_pred', 0))
+
+
 def parent(out):
     out, manifest, policy = _open(out)
     destination, evidence = out / 'parent.json', out / 'parent_steps.jsonl.gz'
@@ -213,15 +265,9 @@ def parent(out):
                           policy_sha256=policy['sha256'], branch='parent',
                           control='natural-transition-restart'))
     controller = PolicyController(env, policy)
-    captured = None
     try:
         started = time.perf_counter()
-        while not env.done:
-            if env.t == SNAPSHOT_TIME_S:
-                captured = dict(flight=snapshot_flight(env, include_evidence=False),
-                                controller=_controller_memory(controller),
-                                transition=_transition(env.chain_state['transition'], env.t))
-            env.step(controller.action(env))
+        captured = _run_observed_parent(env, controller)
         result = flight_result(env, time.perf_counter()-started)
         validate_outcome(result, context='transition control parent')
         close_evidence(env)
@@ -293,6 +339,7 @@ def baseline(out):
     try:
         controller = _restore_controller(env, policy, captured['controller'])
         started = time.perf_counter()
+        _finish_held_decision(env, captured['hold'])
         while not env.done:
             env.step(controller.action(env))
         result = flight_result(env, time.perf_counter()-started)
