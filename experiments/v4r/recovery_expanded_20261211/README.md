@@ -24,7 +24,14 @@ before every certified flight. `operations.jsonl` is a separate operational
 progress log; the scientific outputs remain the content-addressed JSON and
 raw gzip evidence under `cases/`.
 
+`run_all.py` invokes each existing driver stage in a fresh Python process.
+The certified flight sets process-local `CF_RUNTIME` and model caches; keeping
+those globals in one long-lived operations process would make the next frozen
+identity check fail. This isolation changes no driver arguments or science
+settings.
+
 After a complete run, use `replay_equivalence.py` on each certified baseline,
-then analyze same-state nominal ranking versus certified task return. A new
+then run `../recovery_rank_20261211/analyze.py` on this evidence directory to
+analyze same-state nominal ranking versus certified task return. A new
 policy needs a separate training protocol and a complete paired development
 evaluation. The 800-case final test remains unopened here.
