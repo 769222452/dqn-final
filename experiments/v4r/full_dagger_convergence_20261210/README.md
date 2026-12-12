@@ -24,15 +24,14 @@ earlier partial progress is never described as the final experiment result.
 No source, configuration, target sampling, physical model, candidate set,
 constraints or certification thresholds are changed by the orchestration.
 
-# 96-core continuation identity
+# 48-core continuation identity
 
-At the user's request on 2026-12-10, this branch changes only the parallel
-execution allocation from 48 to 96 CPU cores and `workers` from 44 to 88.
-It uses a separate source checkout and output directory. The prior 48-core
-attempt remains preserved with its own immutable identity; no partial flights
-are silently relabeled as 96-core results. All physics, scenario cohorts,
-training rules, thresholds, model definitions, and iteration budgets are
-unchanged.
+At the user's request on 2026-12-12, this branch runs with 48 CPU cores and
+44 workers. It uses a separate source checkout and output directory. Prior
+48-core and 96-core attempts remain preserved with their own identities. No
+partial flights are relabeled as results of this source revision. Physics,
+scenario cohorts, training rules, thresholds, model definitions, and
+iteration budgets remain unchanged.
 
 ## 400-scenario training amendment
 
@@ -41,7 +40,7 @@ disturbance scenarios and 800 F/M flights per generation for each training
 seed. The five training seed ranges are shortened without changing their
 starting seeds. Development remains 400 independent scenarios; the final
 test remains 800 independent scenarios. Five fitting seeds, 8–30 generations,
-the convergence rule, physical execution chain, and 96-core/88-worker
+the convergence rule, physical execution chain, and 48-core/44-worker
 allocation remain unchanged. The former 1600-scenario version and its raw
 partial results stay in separate directories. Any imported R0 flights must
 pass exact case-input and SHA-256 verification with recorded provenance.

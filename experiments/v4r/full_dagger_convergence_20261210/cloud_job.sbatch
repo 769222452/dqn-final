@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=v4r-dagger96
+#SBATCH --job-name=v4r-dagger48
 #SBATCH --partition=v6_384
 #SBATCH --account=bscc-t6
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=96
-#SBATCH --mem=192G
+#SBATCH --cpus-per-task=48
+#SBATCH --mem=128G
 #SBATCH --time=24:00:00
 #SBATCH --no-requeue
 #SBATCH --output=slurm-%j.out
@@ -25,7 +25,7 @@ bash "$HERE/one_stage.sh" --bind
 printf '%s\n' "$SLURM_JOB_ID" >> "$OPS/job_chain.txt"
 date -Is > "$OPS/started-${SLURM_JOB_ID}.txt"
 set +e
-srun --ntasks=1 --cpus-per-task=96 --cpu-bind=cores \
+srun --ntasks=1 --cpus-per-task=48 --cpu-bind=cores \
   bash "$V4R_ROOTLESS_EXEC" bash "$HERE/one_stage.sh"
 rc=$?
 set -e
