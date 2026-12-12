@@ -136,10 +136,30 @@ def _fit_seeds(model):
     return seeds
 
 
+def _repeat_cohort(model):
+    """The frozen collection may include scenarios with no trainable rows."""
+    identity = model.get('fit_identity') or {}
+    if not identity.get('repeated_scenarios'):
+        return None
+    from target_rl.plan_identity import content_hash
+    history = identity.get('plan_data')
+    if not history or identity.get('id') != content_hash(history):
+        raise ValueError('unbound training cohort')
+    lo, hi = history[0]['seeds']
+    if (type(lo) is not int or type(hi) is not int or lo > hi or
+            any(row['seeds'] != [lo, hi] for row in history)):
+        raise ValueError('mismatched repeated training cohorts')
+    cohort = range(lo, hi + 1)
+    if any(int(case.rsplit('_', 2)[1]) not in cohort for case in model['fit_cases']):
+        raise ValueError('fitted case outside collection cohort')
+    return cohort
+
+
 def _refuse_fit_overlap(cases, models):
     seeds = {int(c['scenario']['seed']) for c in cases}
     for name, model in models.items():
-        if seeds & _fit_seeds(model):
+        cohort = _repeat_cohort(model)
+        if seeds & _fit_seeds(model) or (cohort is not None and any(s in cohort for s in seeds)):
             raise SystemExit(f'Scenarios overlap the model-fit scenarios of {name}')
 
 
@@ -153,6 +173,11 @@ def _check_collect_overlap(cases, actors, allow_repeat_scenarios):
         _refuse_fit_overlap(cases, {'policy': actors['policy']})
         return
     actual = {int(c['scenario']['seed']) for c in cases}
+    cohort = _repeat_cohort(actors['policy'])
+    if cohort is not None:
+        if len(actual) != len(cohort) or any(s not in cohort for s in actual):
+            raise ValueError('DAgger repeat collection must use exactly the policy training cohort')
+        return
     fitted = {int(name.rsplit('_', 2)[1]) for name in actors['policy']['fit_cases']}
     if actual != fitted:
         raise ValueError('DAgger repeat collection must use exactly the policy training cohort')
@@ -236,6 +261,73 @@ def fit(a):
         print(key, {k: v for k, v in model[key].items() if k not in hidden}, flush=True)
 
 
+# Completed payloads are immutable. A small receipt precedes publication so
+# a dead coordinator can adopt a completed worker result without a rerun.
+def _receipt(folder, cid):
+    return folder/'receipts'/f'{cid}.json'
+
+
+def _commit_sample(path, temp, row, binding):
+    if binding is not None:
+        receipt = _receipt(path.parent, row['case'])
+        receipt.parent.mkdir(exist_ok=True)
+        body = dict(manifest_sha256=binding, row=row)
+        with receipt.open('x', encoding='utf-8') as f:
+            from target_rl.plan_identity import content_hash
+            json.dump(dict(body, sha256=content_hash(body)), f, allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+    if path.exists():
+        raise FileExistsError(path)
+    os.replace(temp, path)
+
+
+def verify_sample_files(folder, index):
+    expected = {r['case']+'.npz' for r in index['flights']}
+    if {p.name for p in folder.glob('*.npz')} != expected or any(folder.glob('*.npz.part')):
+        raise ValueError('missing, unregistered or incomplete sample file')
+    for r in index['flights']:
+        path = folder/(r['case']+'.npz')
+        if path.is_symlink() or _sha(path) != r['sha256']:
+            raise ValueError(f'changed collection file: {path}')
+
+
+def _recover_samples(folder, binding, expected, prior):
+    from target_rl.plan_identity import content_hash
+    rows = {r['case']: r for r in prior}
+    recovered = []
+    for receipt in sorted((folder/'receipts').glob('*.json')):
+        body = strict_json(receipt.read_text(encoding='utf-8'))
+        if (body.pop('sha256') != content_hash(body) or body['manifest_sha256'] != binding
+                or body['row']['case'] != receipt.stem or receipt.stem not in expected):
+            raise ValueError(f'invalid collection receipt: {receipt}')
+        row = body['row']
+        cid = row['case']
+        if cid in rows:
+            if content_hash(row) != content_hash(rows[cid]):
+                raise ValueError('collection receipt differs from recorded progress')
+            continue
+        dest = folder/(cid+'.npz')
+        temp = dest.with_suffix('.npz.part')
+        if dest.exists() == temp.exists():
+            raise ValueError(f'missing or conflicting collection payload: {cid}')
+        file = dest if dest.exists() else temp
+        if file.is_symlink() or _sha(file) != row['sha256']:
+            raise ValueError(f'collection receipt hash mismatch: {cid}')
+        if file == temp:
+            os.replace(temp, dest)
+        rows[cid] = row
+        recovered.append(row)
+    verify_sample_files(folder, dict(flights=list(rows.values())))
+    if recovered:
+        with (folder/'progress.jsonl').open('a', encoding='utf-8', newline='\n') as stream:
+            for row in recovered:
+                stream.write(json.dumps(row, allow_nan=False)+'\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+    return list(rows.values())
+
+
 # ------------------------------------------------------------------------------------------- policy
 def _collect_job(args):
     case, out, model_path, q_margin, policy_path, files = args[:6]
@@ -249,20 +341,26 @@ def _collect_job(args):
         collect_flight(case, config.load(), _load_model(model_path, files['drag_model']['file_sha256']),
                        q_margin, policy)
     path = Path(out)/f"{case['case_id']}.npz"
+    if path.exists():
+        raise FileExistsError(path)
+    temp = path.with_suffix('.npz.part')
+    keys = ['obs', 'plans']
     if label_options:
-        np.savez(path, obs=row['obs'], plans=row['plans'], label_status=row['label_status'],
-                 label_trace_json=row['label_trace_json'], training_targets=row['training_targets'])
-    else:
-        np.savez(path, obs=row['obs'], plans=row['plans'])
+        keys.extend(['label_status', 'label_trace_json', 'training_targets'])
+    with temp.open('xb') as stream:
+        np.savez(stream, **{key: row[key] for key in keys})
+        stream.flush()
+        os.fsync(stream.fileno())
     r = row['result']
     result = dict(case=case['case_id'], stratum=case['case_id'][-1], actor=row['actor'], hit=bool(r['hit']),
                   G=r['G'], dD=r['dD_km'], dV=r['dV_mps'], category=r['failure_category'],
-                  n_plans=int(len(row['plans'])), max_plan_gap=row['max_plan_gap'], sha256=_sha(path),
+                  n_plans=int(len(row['plans'])), max_plan_gap=row['max_plan_gap'], sha256=_sha(temp),
                   wall=time.perf_counter()-t0)
     if r.get('not_certified') is not None:
         result['not_certified'] = r['not_certified']
     if label_options:
         result['label_status_counts'] = dict(sorted(Counter(row['label_status'].tolist()).items()))
+    _commit_sample(path, temp, result, args[7] if len(args) > 7 else None)
     return result
 
 
@@ -302,6 +400,7 @@ def collect(a):
     if a.resume and (out/'index.json').exists():
         index = strict_json((out/'index.json').read_text(encoding='utf-8'))
         verify_collection_index(index, out, 'collect')
+        verify_sample_files(out, index)
         print('COLLECT_ALREADY_COMPLETE', len(index['flights']), flush=True)
         return
     prior = []
@@ -317,9 +416,10 @@ def collect(a):
             seen.add(cid)
     else:
         seen = set()
+    prior = _recover_samples(out, opening['manifest_sha256'], {c['case_id'] for c in cases}, prior)
+    seen = {r['case'] for r in prior}
     jobs = [(c, str(out), model_path, a.certifier_q_margin, policy_path, files,
-             label_options) if label_options else
-            (c, str(out), model_path, a.certifier_q_margin, policy_path, files)
+             label_options, opening['manifest_sha256'])
             for c in cases if c['case_id'] not in seen]
     if a.batch_limit:
         jobs = jobs[:a.batch_limit]
@@ -332,6 +432,7 @@ def collect(a):
                  **opening, created=datetime.now(timezone.utc).isoformat(),
                  flights=sorted(rows, key=lambda r: r['case']))
     verify_collection_index(index, out, 'collect')
+    verify_sample_files(out, index)
     temp_index = out/'index.json.tmp'
     _write(temp_index, json.dumps(index, indent=1))
     os.replace(temp_index, out/'index.json')
@@ -349,8 +450,13 @@ def train_policy(a):
     respect_status = bool(getattr(a, 'respect_label_status', False))
     statuses = [] if respect_status else None
     targets = [] if respect_status else None
+    index_digests = set()
     for round_index, d in enumerate(a.data):
         d = Path(d)
+        digest = _sha(d/'index.json')
+        if digest in index_digests:
+            raise ValueError('duplicate training collection')
+        index_digests.add(digest)
         index = strict_json((d/'index.json').read_text(encoding='utf-8'))
         binding = verify_collection_index(index, d, 'collect')
         schema = index['schema']
@@ -427,7 +533,7 @@ def train_policy(a):
 
 # ------------------------------------------------------------------------------------------- evaluate
 def _eval_job(args):
-    method, case, model_path, evidence_dir, q_margin = args
+    method, case, model_path, evidence_dir, q_margin = args[:5]
     from target_rl import config
     from target_rl.v4r.flights import pc_flight
     from target_rl.v4r.drag_residual import learned_pc_flight
@@ -442,7 +548,7 @@ def _eval_job(args):
             raise ValueError(method)
         out = pc_flight(case, True, cfg, evidence)
     else:
-        model = _load_model(model_path)
+        model = _load_model(model_path, args[5] if len(args) > 5 else None)
         if model['schema'].startswith('v4r-mbrl-policy/'):
             from target_rl.v4r.policy_control import policy_flight
             out = policy_flight(case, cfg, model, evidence)
@@ -506,7 +612,7 @@ def summarize(rows, methods, cases, *, cfg=None):
     return _summarize_valid_rows(rows, methods, cases)
 
 
-def _summarize_valid_rows(rows, methods, cases):
+def _summarize_valid_rows(rows, methods, cases, *, seed=20261207, replicates=10000):
     ids = sorted(c['case_id'] for c in cases)
     per = {m: {r['case_id']: r for r in rows if r['method'] == m} for m in methods}
     out = dict(cases=len(ids), scenarios=len({c['scenario_id'] for c in cases}), methods={}, paired=[])
@@ -515,7 +621,7 @@ def _summarize_valid_rows(rows, methods, cases):
         errors = terminal_errors(rr)
         out['methods'][m] = dict(
             hits=sum(r['hit'] for r in rr), hit_rate=float(np.mean([r['hit'] for r in rr])),
-            hit_rate_95pct=hit_rate_interval(rows, m),
+            hit_rate_95pct=hit_rate_interval(rows, m, n=replicates, seed=seed),
             by_stratum={s: [sum(r['hit'] for r in rr if r['stratum'] == s), sum(r['stratum'] == s for r in rr)]
                         for s in 'FM'},
             mean_G=float(np.mean([r['G'] for r in rr])),
@@ -530,7 +636,7 @@ def _summarize_valid_rows(rows, methods, cases):
                                  strata={s: stratum_summary([r for r in rr if r['stratum'] == s]) for s in 'FM'},
                                  timing_and_events=timing_and_events(rr))
     for a, b in comparisons(methods):
-        pair = cluster_bootstrap(rows, a, b)
+        pair = cluster_bootstrap(rows, a, b, n=replicates, seed=seed)
         pair['rescued'] = [c for c in ids if not per[b][c]['hit'] and per[a][c]['hit']]
         pair['lost'] = [c for c in ids if per[b][c]['hit'] and not per[a][c]['hit']]
         pair['table'] = dict(both_hit=sum(per[a][c]['hit'] and per[b][c]['hit'] for c in ids),
@@ -554,6 +660,41 @@ def parse_models(entries):
     return models
 
 
+def _build_result(rows, opened, manifest):
+    methods = tuple(opened['methods'])
+    summary = _summarize_valid_rows(rows, methods, manifest['cases'], **opened['bootstrap'])
+    result = dict(schema='v4r-learned-drag-paired-test/3', opened=opened, summary=summary)
+    if methods == (BASELINE, 'mbrl_policy') and tuple(opened['seeds']) == (72000, 72255):
+        result['preregistered_gates'] = policy_test_gates(summary, historical=True)
+        result['directional_superiority'] = policy_test_gates(summary)
+    return result
+
+
+def verify_evaluation(out, manifest, opened):
+    """Recompute every published statistic, including comparisons and timing, from the recorded rows."""
+    from target_rl.plan_identity import content_hash
+    def read(name):
+        return strict_json((out/name).read_text(encoding='utf-8'))
+    if (content_hash(read('manifest.json')) != content_hash(manifest)
+            or content_hash(read('opened.json')) != content_hash(opened)
+            or content_hash(manifest) != opened['manifest_sha256']
+            or opened['models'] != manifest['models'] or opened['methods'] != manifest['methods']
+            or opened['cases'] != len(manifest['cases'])):
+        raise ValueError('evaluation input identity changed')
+    rows = [strict_json(line) for line in (out/'flights.jsonl').read_text(encoding='utf-8').splitlines()]
+    validation = audit_rows(rows, opened['methods'], manifest['cases'], manifest['controllers'],
+                            out/'evidence' if opened['evidence'] else None, cfg=manifest['resolved_config'])
+    require_valid(validation, expected=len(opened['methods'])*len(manifest['cases']))
+    if opened['evidence'] and validation['decision_timelines_verified'] != len(rows):
+        raise ValueError('incomplete decision evidence')
+    if content_hash(read('validation.json')) != content_hash(validation):
+        raise ValueError('stored validation differs from row audit')
+    expected = _build_result(rows, opened, manifest)
+    if content_hash(read('result.json')) != content_hash(expected):
+        raise ValueError('stored result differs from recomputed row statistics')
+    return expected
+
+
 def evaluate(a):
     if a.batch_limit < 0:
         raise ValueError('batch limit must be nonnegative')
@@ -563,14 +704,19 @@ def evaluate(a):
     methods = tuple(a.methods.split(',')) if a.methods else (BASELINE, *paths)
     if any(m != BASELINE and m not in paths for m in methods):
         raise SystemExit('Every method other than the baseline needs a model')
-    models = {name: _load_model(p) for name, p in paths.items() if name in methods}
+    hashes = {name: _sha(p) for name, p in paths.items() if name in methods}
+    models = {name: _load_model(paths[name], digest) for name, digest in hashes.items()}
+    bootstrap = dict(seed=getattr(a, 'bootstrap_seed', 20261207),
+                     replicates=getattr(a, 'bootstrap_replicates', 10000))
+    if bootstrap['seed'] < 0 or bootstrap['replicates'] <= 0:
+        raise ValueError('invalid bootstrap configuration')
     cases = cases_for(a.seeds[0], a.seeds[1], a.development_reuse)
     validate_manifest(cases, methods)
     _refuse_fit_overlap(cases, models)
     out = Path(a.out)
     opened = dict(opened=datetime.now(timezone.utc).isoformat(), seeds=list(a.seeds), methods=list(methods),
-                  cases=len(cases),
-                  models={n: dict(schema=m['schema'], sha256=m['sha256'], file_sha256=_sha(paths[n]))
+                  cases=len(cases), bootstrap=bootstrap,
+                  models={n: dict(schema=m['schema'], sha256=m['sha256'], file_sha256=hashes[n])
                           for n, m in models.items()},
                   source=_source(), workers=a.workers, evidence=bool(a.evidence),
                   certifier_q_margin=a.certifier_q_margin,
@@ -604,11 +750,8 @@ def evaluate(a):
         _write(out/'manifest.json', json.dumps(manifest, indent=1, allow_nan=False))
         _write(out/'opened.json', json.dumps(opened, indent=1, allow_nan=False))
     if a.resume and (out/'result.json').exists():
-        old_rows = [strict_json(line) for line in (out/'flights.jsonl').read_text(encoding='utf-8').splitlines()]
-        require_valid(audit_rows(old_rows, methods, cases, controllers,
-                                 out/'evidence' if a.evidence else None,
-                                 cfg=manifest['resolved_config']))
-        print('EVALUATION_ALREADY_COMPLETE', len(old_rows), flush=True)
+        verify_evaluation(out, manifest, opened)
+        print('EVALUATION_ALREADY_COMPLETE', len(cases)*len(methods), flush=True)
         return
     progress = out/'flights.jsonl'
     prior = [strict_json(line) for line in progress.read_text(encoding='utf-8').splitlines()] if a.resume and progress.exists() else []
@@ -622,7 +765,8 @@ def evaluate(a):
         if a.evidence and _sha(out/'evidence'/row['method']/f"{row['case_id']}.jsonl.gz") != row.get('evidence_sha256'):
             raise ValueError('evaluation evidence changed after recording progress')
         seen.add(key)
-    jobs = [(m, c, paths.get(m), str(out/'evidence') if a.evidence else None, a.certifier_q_margin)
+    jobs = [(m, c, paths.get(m), str(out/'evidence') if a.evidence else None, a.certifier_q_margin,
+             hashes.get(m))
             for c in cases for m in methods if (m, c['case_id']) not in seen]
     if a.batch_limit:
         jobs = jobs[:a.batch_limit]
@@ -636,12 +780,11 @@ def evaluate(a):
     write_validation = out/'validation.json.tmp'
     _write(write_validation, json.dumps(validation, indent=1, allow_nan=False))
     os.replace(write_validation, out/'validation.json')
-    require_valid(validation)
-    summary = _summarize_valid_rows(rows, methods, cases)
-    result = dict(schema='v4r-learned-drag-paired-test/2', opened=opened, summary=summary)
-    if methods == (BASELINE, 'mbrl_policy') and tuple(a.seeds) == (72000, 72255):
-        result['preregistered_gates'] = policy_test_gates(summary, historical=True)
-        result['directional_superiority'] = policy_test_gates(summary)
+    require_valid(validation, expected=len(expected))
+    if a.evidence and validation['decision_timelines_verified'] != len(expected):
+        raise ValueError('incomplete decision evidence')
+    result = _build_result(rows, opened, manifest)
+    summary = result['summary']
     write_result = out/'result.json.tmp'
     _write(write_result, json.dumps(result, indent=1, allow_nan=False))
     os.replace(write_result, out/'result.json')
@@ -675,10 +818,11 @@ def _pool(fn, jobs, workers, stream=None):
     with ctx.Pool(workers) as pool:
         for row in pool.imap_unordered(fn, jobs):
             rows.append(row)
-            line = json.dumps(row)
+            line = json.dumps(row, allow_nan=False)
             if stream is not None:
                 stream.write(line+'\n')
                 stream.flush()
+                os.fsync(stream.fileno())
             brief = {k: row.get(k) for k in ('method', 'case_id', 'case', 'hit', 'dD_km', 'dV_mps', 'dD', 'dV')
                      if k in row}
             print(json.dumps(brief), flush=True)
@@ -737,6 +881,8 @@ def main():
     e.add_argument('--resume', action='store_true', help='verify and continue a matching partial evaluation')
     e.add_argument('--batch-limit', type=int, default=0, help='maximum new flights in this resumable call')
     e.add_argument('--methods', default='')
+    e.add_argument('--bootstrap-seed', type=int, default=20261207)
+    e.add_argument('--bootstrap-replicates', type=int, default=10000)
     e.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e.add_argument('--development-reuse', action='store_true',
                    help='allow already exposed configured splits; never for an independent test')

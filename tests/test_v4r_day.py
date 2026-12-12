@@ -28,9 +28,9 @@ def cases():
 
 
 def terminal(hit=False, fail=False):
-    return dict(G=1. if hit else -4. if fail else -.2, t_end=12. if fail else 1200.,
-                range_km=1200., V_end=1300., dD_km=10., dV_mps=10.,
-                reason='CERT_REFUSED' if fail else 'END', hit=hit,
+    return dict(G=1. if hit else -4. if fail else -.5, t_end=12. if fail else 1200.,
+                range_km=1200., V_end=1300., dD_km=0. if hit else 10., dV_mps=0.,
+                reason='NOT_CERTIFIED' if fail else 'END', hit=hit,
                 failure_category='CERTIFICATION_REJECTED' if fail else 'COMPLETED_HIT' if hit else 'COMPLETED_MISS',
                 exception=None, total_failure=fail, physical_violation=False,
                 n_switches=0, wall_s=1., evidence_stats={})

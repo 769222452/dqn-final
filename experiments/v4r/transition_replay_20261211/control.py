@@ -20,6 +20,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'src'))
+sys.path.insert(0, str(ROOT))
+from experiments.v4r.recovery_expanded_20261211.record_integrity import compare_rows
+
 
 from target_rl import config
 from target_rl.plan_evidence import (close_evidence, flight_result, restore_flight,
@@ -39,8 +42,6 @@ CASE_ID = 'ld_80041_F'
 SNAPSHOT_TIME_S = 87.0
 EXPECTED_TRANSITION = dict(source=2005, target=2014, started=84.0, duration=8.0)
 SCHEMA = 'v4r-transition-replay-control/2'
-DECISION_KEYS = ('before', 't_end', 'x_end', 'status_reason')
-EXECUTION_KEYS = ('chosen_action', 'pool_key', 'truth_rollout', 'reward', 'done')
 VOLATILE_OUTCOME_KEYS = {'kind', 'evidence_path', 'evidence_stats'}
 TERMINAL_KEYS = ('G', 'hit', 'reason', 't_end', 'feasible', 'range_km',
                  'V_end', 'h_end', 'dD_km', 'dV_mps', 'failure_category',
@@ -95,7 +96,8 @@ def _identity(cfg):
                 physical_dependencies=dependency_manifest(cfg, ROOT, active_only=True),
                 runtime=runtime_versions(),
                 control_code=file_manifest(ROOT,
-                    ('experiments/v4r/transition_replay_20261211',)))
+                    ('experiments/v4r/transition_replay_20261211',
+                     'experiments/v4r/recovery_expanded_20261211/record_integrity.py')))
 
 
 def _pilot_and_policy(pilot_path, policy_path):
@@ -394,45 +396,10 @@ def _evidence(path):
     return header, decisions, outcome
 
 
-def compare_decisions(parent_rows, baseline_rows, t_s, parent_end, baseline_end):
-    errors, first = [], None
-    if not baseline_rows or baseline_rows[0]['before']['t'] != t_s:
-        errors.append('Restored suffix did not begin at the frozen transition state')
-    if parent_rows and parent_rows[0]['before']['t'] != 0:
-        errors.append('Parent evidence did not begin at mission start')
-    for label, rows, end in (('parent', parent_rows, parent_end),
-                              ('baseline', baseline_rows, baseline_end)):
-        seen = set()
-        for i, row in enumerate(rows):
-            t, t_end = row['before']['t'], row['t_end']
-            if not isinstance(t, (int, float)) or not isinstance(t_end, (int, float)) or t_end < t:
-                errors.append(f'{label}: invalid interval at decision {i}')
-                continue
-            if t in seen:
-                errors.append(f'{label}: duplicate decision time {t}')
-            seen.add(t)
-            if t_end == t and i != len(rows) - 1:
-                errors.append(f'{label}: nonterminal zero-length decision at {t}')
-        for left, right in zip(rows, rows[1:]):
-            if left['t_end'] != right['before']['t']:
-                errors.append(f'{label}: timeline gap or overlap after {left["before"]["t"]}')
-        if rows and rows[-1]['t_end'] != end:
-            errors.append(f'{label}: final decision endpoint differs from terminal time')
-    tail = [row for row in parent_rows if row['before']['t'] >= t_s]
-    if len(tail) != len(baseline_rows):
-        errors.append(f'Decision-count mismatch: parent {len(tail)} vs baseline {len(baseline_rows)}')
-    for i, (left, right) in enumerate(zip(tail, baseline_rows)):
-        changed = [key for key in DECISION_KEYS if left.get(key) != right.get(key)]
-        lex, rex = left.get('execution') or {}, right.get('execution') or {}
-        changed.extend('execution.'+key for key in EXECUTION_KEYS
-                       if lex.get(key) != rex.get(key))
-        if changed:
-            if first is None:
-                first = dict(index=i, time_s=left['before'].get('t'), fields=changed)
-            errors.append(f'Decision {i} at {left["before"].get("t")}: {changed} differ')
-    return dict(errors=errors, first_difference=first,
-                compared_suffix_decisions=min(len(tail), len(baseline_rows)),
-                parent_suffix_decisions=len(tail), baseline_decisions=len(baseline_rows))
+def compare_decisions(parent_rows, baseline_rows, t_s, parent_end, baseline_end,
+                      parent_outcome=None, baseline_outcome=None):
+    return compare_rows(parent_rows, baseline_rows, t_s, parent_end, baseline_end,
+                        parent_outcome, baseline_outcome)
 
 
 def audit(out):
@@ -473,7 +440,7 @@ def audit(out):
         if (key in po) != (key in bo) or po.get(key) != bo.get(key):
             errors.append(f'Full-task terminal differs after restart: {key}')
     decision_check = compare_decisions(pd, bd, SNAPSHOT_TIME_S,
-                                       prior['parent']['t_end'], restored['result']['t_end'])
+                                       prior['parent']['t_end'], restored['result']['t_end'], po, bo)
     errors.extend(decision_check['errors'])
     report = dict(schema='v4r-transition-replay-audit/1',
                   experiment_id=manifest['id'], case_id=CASE_ID,

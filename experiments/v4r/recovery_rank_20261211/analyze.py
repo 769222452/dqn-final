@@ -14,11 +14,14 @@ import io
 import json
 import math
 from pathlib import Path
-import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from experiments.v4r.recovery_expanded_20261211.record_integrity import (
+    END_S, Timeline, check_case_files, check_snapshots, number)
 
 
-SCHEMA = "v4r-recovery-rank-audit/1"
-PAIR = re.compile(r"pair_(\d+)_(\d+)\.json")
+SCHEMA = "v4r-recovery-rank-audit/2"
 
 
 def _unique(pairs):
@@ -96,7 +99,7 @@ class Reader:
                 raise ValueError(f"Content identity mismatch: {relative}")
         return value
 
-    def trace(self, relative, *, experiment, policy, branch, snapshot=None,
+    def trace(self, relative, *, experiment, policy, branch, snapshot=None, state=None,
               case_id=None, result=None, expected_sha=None):
         key = str(relative).replace("\\", "/")
         if key not in self.traces:
@@ -110,12 +113,16 @@ class Reader:
                         if kind != "header":
                             raise ValueError(f"Missing evidence header: {key}")
                         header = item
+                        timeline = Timeline.from_header(
+                            header, 0 if state is None else state['attributes']['t'], state)
                         continue
                     if outcome is not None:
                         raise ValueError(f"Evidence after outcome: {key}")
                     if kind == "outcome":
                         outcome = item
+                        timeline.finish(item.get("t_end"), item)
                     elif kind == "decision":
+                        timeline.observe(item)
                         execution = item.get("execution") or {}
                         info = execution.get("info") or {}
                         decisions.append(dict(t=float(item["before"]["t"]),
@@ -125,6 +132,8 @@ class Reader:
                                               executed_CL=info.get("executed_CL_mean"),
                                               requested_w=item["before"].get("requested_w"),
                                               transition_started=bool(info.get("transition_started"))))
+                    else:
+                        raise ValueError(f"Unexpected evidence row in {key}")
             if outcome is None:
                 raise ValueError(f"Missing evidence outcome: {key}")
             trace = (header, outcome, decisions)
@@ -152,11 +161,13 @@ class Reader:
                        "AERODYNAMIC_MODEL_DOMAIN_EXIT", "CERTIFICATION_REJECTED",
                        "EXECUTION_REJECTED"}
             if (result.get("failure_category") not in allowed or type(result.get("hit")) is not bool
-                    or type(result.get("G")) not in (int, float)
-                    or not math.isfinite(result["G"])):
+                    or not number(result.get("G")) or not number(result.get("wall_s"))
+                    or result["wall_s"] < 0
+                    or any(not number(result.get(k)) for k in ("range_km", "V_end", "dD_km", "dV_mps"))
+                    or (result.get("min_margin") is not None and not number(result["min_margin"]))):
                 raise ValueError(f"Invalid scientific terminal: {key}")
-            for field in ("G", "hit", "t_end", "failure_category", "range_km",
-                          "V_end", "min_margin", "dD_km", "dV_mps"):
+            for field in ("G", "hit", "t_end", "reason", "failure_category", "range_km",
+                          "V_end", "min_margin", "dD_km", "dV_mps", "evidence_stats"):
                 if field not in result or outcome.get(field) != result[field]:
                     raise ValueError(f"Evidence outcome mismatch ({field}): {key}")
         return decisions
@@ -225,7 +236,13 @@ def analyze(root):
         raise ValueError("Not a V4R recovery pilot or expanded evidence manifest")
     experiment = manifest["id"]
     policy = manifest["parent_policy"]["content_sha256"]
-    times = [int(t) for t in manifest["times"]]
+    times = manifest["times"]
+    if (not isinstance(times, list) or not times
+            or any(type(t) is not int or t % 48 or not 0 <= t < END_S for t in times)
+            or times != sorted(set(times))
+            or type(manifest.get("max_candidates_per_state")) is not int
+            or manifest["max_candidates_per_state"] < 1):
+        raise ValueError("Invalid or duplicate checkpoint times or invalid candidate limit")
     selected = {entry["case"]["case_id"]: entry for entry in manifest["selected"]}
     if len(selected) != len(manifest["selected"]) or not selected:
         raise ValueError("Duplicate or empty selected-case list")
@@ -242,6 +259,7 @@ def analyze(root):
         stratum = cid.rsplit("_", 1)[-1]
         parent_file = f"{folder}/parent.json"
         if not reader.exists(parent_file):
+            check_case_files(reader.path(folder), {})
             partial = f"{folder}/parent_steps.jsonl.gz"
             if reader.exists(partial):
                 reader.hash(partial)
@@ -253,9 +271,14 @@ def analyze(root):
         parent = reader.json(parent_file)
         if parent["experiment_id"] != experiment or parent["case_id"] != cid:
             raise ValueError(f"Parent identity mismatch: {cid}")
-        reader.trace(f"{folder}/parent_steps.jsonl.gz", experiment=experiment, policy=policy,
-                     branch="parent", case_id=cid, result=parent["parent"],
-                     expected_sha=parent["evidence_sha256"])
+        parent_trace = reader.trace(f"{folder}/parent_steps.jsonl.gz", experiment=experiment, policy=policy,
+                                    branch="parent", case_id=cid, result=parent["parent"],
+                                    expected_sha=parent["evidence_sha256"])
+        check_snapshots(parent, times, {r["t"] for r in parent_trace})
+        if "reachability_sha256" in parent:
+            if reader.hash(f"{folder}/parent_reachability.json") != parent["reachability_sha256"]:
+                raise ValueError(f"Parent reachability evidence mismatch: {cid}")
+        registered = {}
         case_rows = []
         for t in times:
             state = parent["snapshots"].get(str(t))
@@ -290,9 +313,10 @@ def analyze(root):
             eligible = sorted((item for item in tested if item.get("complete") is True
                                and item.get("feasible") is True and "terminal_score" in item),
                               key=lambda item: (item["terminal_score"], item["name"]))
-            if any(item["terminal_score"] < 0 for item in eligible):
+            if any(not number(item["terminal_score"]) or item["terminal_score"] < 0 for item in eligible):
                 raise ValueError(f"Negative squared terminal score: {cid} at {t}")
             retained = eligible[:manifest["max_candidates_per_state"]]
+            registered[t] = len(retained)
             if screen["candidate_plans"] != [item["plan"] for item in retained] or \
                     screen["candidate_plan"] != (retained[0]["plan"] if retained else None):
                 raise ValueError(f"Frozen nominal ordering mismatch: {cid} at {t}")
@@ -307,9 +331,14 @@ def analyze(root):
                     raise ValueError(f"Baseline identity mismatch: {cid} at {t}")
                 baseline_trace = reader.trace(f"{folder}/baseline_{t}_steps.jsonl.gz",
                                               experiment=experiment, policy=policy,
-                                              branch="baseline", snapshot=state["snapshot_hash"],
+                                              branch="baseline", snapshot=state["snapshot_hash"], state=state["flight"],
                                               result=baseline["result"],
                                               expected_sha=baseline["evidence_sha256"])
+                if any(baseline["result"][field] != parent["parent"][field]
+                       for field in ("G", "hit", "t_end", "reason", "failure_category", "range_km", "V_end")):
+                    raise ValueError(f"Baseline terminal differs from parent: {baseline_file}")
+                if baseline_trace != [r for r in parent_trace if r["t"] >= t]:
+                    raise ValueError(f"Baseline decision sequence differs from parent: {baseline_file}")
             elif reader.exists(f"{folder}/baseline_{t}_steps.jsonl.gz"):
                 partial = f"{folder}/baseline_{t}_steps.jsonl.gz"
                 reader.hash(partial)
@@ -341,6 +370,10 @@ def analyze(root):
                                 or pair.get("baseline") != baseline["result"]
                                 or pair.get("candidate") != trial.get("result")
                                 or trial.get("candidate") != item["plan"]
+                                or not trial.get("plans")
+                                or trial["plans"][0].get("parameters") != item["plan"]
+                                or trial["plans"][0].get("t") != t
+                                or trial["plans"][0].get("source") != "candidate_once"
                                 or trial.get("state_id") != state["id"]
                                 or trial.get("experiment_id") != experiment
                                 or trial.get("policy_sha256") != policy
@@ -349,12 +382,13 @@ def analyze(root):
                         if trial.get("id") != _content_hash({k: v for k, v in trial.items() if k != "id"}):
                             raise ValueError(f"Trial identity mismatch: {pair_file}")
                         advantage = pair["candidate"]["G"] - pair["baseline"]["G"]
-                        if (not math.isfinite(advantage) or abs(pair["advantage"] - advantage) > 1e-12
+                        if (not math.isfinite(advantage) or not number(pair.get("advantage"))
+                                or abs(pair["advantage"] - advantage) > 1e-12
                                 or pair["rescued"] is not (pair["candidate"]["hit"] and not pair["baseline"]["hit"])
                                 or pair["lost"] is not (pair["baseline"]["hit"] and not pair["candidate"]["hit"])):
                             raise ValueError(f"Certified return mismatch: {pair_file}")
                         trial_trace = reader.trace(evidence_file, experiment=experiment, policy=policy,
-                                                   branch="candidate", snapshot=state["snapshot_hash"],
+                                                    branch="candidate", snapshot=state["snapshot_hash"], state=state["flight"],
                                                    result=pair["candidate"],
                                                    expected_sha=trial["evidence_sha256"])
                         row.update(status="CERTIFIED", baseline_G=pair["baseline"]["G"],
@@ -374,19 +408,17 @@ def analyze(root):
                         reader.hash(evidence_file)
                         unresolved.append(evidence_file)
                 candidates.append(row)
-            expected_pairs = {f"pair_{t}_{i:02d}.json" for i in range(len(retained))}
-            actual_pairs = {p.name for p in reader.path(folder).glob(f"pair_{t}_*.json")}
-            if actual_pairs - expected_pairs:
-                raise ValueError(f"Unexpected candidate rank file: {cid} at {t}")
             if observed and any(row["rank"] == 0 for row in observed):
                 rank0 = next(row for row in observed if row["rank"] == 0)
                 best = max(row["candidate_G"] for row in observed)
                 observed_regret = best - rank0["candidate_G"]
             else:
                 observed_regret = None
+            status = ("BASELINE_MISSING" if baseline is None else
+                      "NO_CANDIDATE" if not retained else
+                      "FULLY_CERTIFIED" if len(observed) == len(retained) else "PARTIAL_CERTIFICATION")
             states.append(dict(case_id=cid, stratum=stratum, time_s=t,
-                               status="FULLY_CERTIFIED" if len(observed) == len(retained) else
-                                      "PARTIAL_CERTIFICATION", nominal_tested=len(tested),
+                               status=status, nominal_tested=len(tested),
                                nominal_eligible=len(eligible), retained=len(retained),
                                certified=len(observed), rank0_observed_regret=observed_regret,
                                rank0_regret_is_exhaustive=(observed_regret is not None and
@@ -395,6 +427,7 @@ def analyze(root):
                                                        if r["candidate_G"] == max(x["candidate_G"] for x in observed)),
                                                        default=None))))
             case_rows.extend(observed)
+        check_case_files(reader.path(folder), registered)
         cases.append(dict(case_id=cid, stratum=stratum, status="PARENT_RUN",
                           parent_hit=parent["parent"]["hit"],
                           parent_category=parent["parent"]["failure_category"],
@@ -416,7 +449,9 @@ def analyze(root):
             for b in rows[i + 1:]:
                 if a["candidate_executed_trace_sha256"] == b["candidate_executed_trace_sha256"]:
                     equivalent.append(dict(case_id=cid, time_s=t, ranks=[a["rank"], b["rank"]]))
-                if a["nominal_score"] == b["nominal_score"]:
+                if a["nominal_score"] == b["nominal_score"] and a["candidate_G"] == b["candidate_G"]:
+                    kind = "both_tied"
+                elif a["nominal_score"] == b["nominal_score"]:
                     kind = "nominal_tie"
                 elif a["candidate_G"] == b["candidate_G"]:
                     kind = "certified_tie"
@@ -443,15 +478,28 @@ def analyze(root):
                                                   for state in states if state["stratum"] == s), Counter())))
                for s in ("F", "M")}
     complete = (all(c["status"] == "PARENT_RUN" for c in cases) and
-                all(s["status"] in ("NOT_REACHED", "FULLY_CERTIFIED") for s in states)
+                all(s["status"] in ("NOT_REACHED", "FULLY_CERTIFIED", "NO_CANDIDATE") for s in states)
                 and not unresolved)
+    exhaustive = [by_state[s["case_id"], s["time_s"]] for s in states
+                  if s["status"] == "FULLY_CERTIFIED" and s["certified"] >= 2]
+    distinguishable = [rows for rows in exhaustive if len({r["candidate_G"] for r in rows}) > 1]
+    mixed = [cid for (cid, _), rows in by_state.items()
+             if {"positive", "negative"} <= {r["sign"] for r in rows}]
+    negative = [cid for (cid, _), rows in by_state.items() if any(r["sign"] == "negative" for r in rows)]
+    def rank0_best(groups):
+        return sum(rows[0]["candidate_G"] == max(r["candidate_G"] for r in rows) for rows in groups)
+
+    def scenario_count(case_ids):
+        return len({cid.rsplit("_", 1)[0] for cid in case_ids})
+
     summary = dict(schema=SCHEMA, experiment_id=experiment,
                    input_manifest_sha256=reader.hash("manifest.json"),
                    status="COMPLETE" if complete else "PARTIAL",
                    claim="Diagnostic on selected training cases; not a deployed-policy success rate",
                    selected_cases=len(cases), parent_cases=sum(c["status"] == "PARENT_RUN" for c in cases),
                    reached_states=sum(s["status"] != "NOT_REACHED" for s in states),
-                   screened_states=sum(s["status"] in ("FULLY_CERTIFIED", "PARTIAL_CERTIFICATION")
+                   screened_states=sum(s["status"] in ("FULLY_CERTIFIED", "PARTIAL_CERTIFICATION",
+                                                       "BASELINE_MISSING", "NO_CANDIDATE")
                                        for s in states),
                    nominal_tested=sum(s["nominal_tested"] or 0 for s in states),
                    nominal_eligible=sum(s.get("nominal_eligible", 0) for s in states),
@@ -460,7 +508,17 @@ def analyze(root):
                    uncertified_retained=sum(row["status"] != "CERTIFIED" and row["rank"] is not None
                                             for row in candidates),
                    nominal_not_found_states=sum(s.get("retained") == 0 for s in states
-                                                if s["status"] != "NOT_REACHED"),
+                                                 if s["status"] not in ("NOT_REACHED", "SCREEN_NOT_RUN")),
+                   status_counts=dict(Counter(s["status"] for s in states)),
+                   all_certified_return_ties=comparisons["certified_tie"] + comparisons["both_tied"],
+                   all_nominal_ties=comparisons["nominal_tie"] + comparisons["both_tied"],
+                   rank_coverage=dict(exhaustive_multi_candidate_states=len(exhaustive),
+                                      rank0_best_or_tied=rank0_best(exhaustive),
+                                      all_returns_equal=len(exhaustive) - len(distinguishable),
+                                      distinguishable_states=len(distinguishable),
+                                      distinguishable_rank0_best_or_tied=rank0_best(distinguishable),
+                                      negative_states=len(negative), negative_scenarios=scenario_count(negative),
+                                      mixed_sign_states=len(mixed), mixed_sign_scenarios=scenario_count(mixed)),
                    fixed_rank0_at_48=_group_stats(fixed),
                    fixed_rank0_at_48_cases=len(fixed),
                    distinct_rescued_cases=sum(c["any_rescue"] for c in cases),
@@ -498,6 +556,7 @@ def write_outputs(output, summary, candidates):
     _write_once(output / "screened_candidates.csv", stream.getvalue())
     c = summary["within_state_rank_comparisons"]
     f = summary["fixed_rank0_at_48"]
+    r = summary["rank_coverage"]
     lines = ["# V4R 恢复候选名义排序与真实回报诊断", "",
              f"实验身份：`{summary['experiment_id']}`。状态：`{summary['status']}`。",
              "此分析仅覆盖预选训练案例；未认证动作不记作零优势，也不代表部署策略成功率。", "",
@@ -510,9 +569,17 @@ def write_outputs(output, summary, candidates):
              f"正／零／负优势 {f['positive']}／{f['zero']}／{f['negative']}，"
              f"救回／损失配对 {f['rescued']}／{f['lost']}。",
              f"- 可比较两个以上候选的状态 {summary['multi_candidate_states']} 个；"
-             f"同状态排序一致／逆序／真实回报并列／名义并列 "
-             f"{c.get('concordant',0)}／{c.get('discordant',0)}／"
-             f"{c.get('certified_tie',0)}／{c.get('nominal_tie',0)}。",
+             f"同状态排序一致 {c.get('concordant',0)} 对，逆序 {c.get('discordant',0)} 对。"
+             f"真实回报并列 {summary['all_certified_return_ties']} 对，名义并列 {summary['all_nominal_ties']} 对，"
+             f"其中两者都并列 {c.get('both_tied',0)} 对。",
+             f"- 候选全部认证且可比较的 {r['exhaustive_multi_candidate_states']} 个状态中，"
+             f"首选最优或并列 {r['rank0_best_or_tied']} 个，所有回报相同 {r['all_returns_equal']} 个。"
+             f"在回报有差异的 {r['distinguishable_states']} 个状态中，首选最优或并列 "
+             f"{r['distinguishable_rank0_best_or_tied']} 个。",
+             f"- 负优势覆盖 {r['negative_states']} 个状态、{r['negative_scenarios']} 个场景。"
+             f"同时观察到正负优势的有 {r['mixed_sign_states']} 个状态、{r['mixed_sign_scenarios']} 个场景。",
+             f"- 已筛选但缺少基线的状态 {summary['status_counts'].get('BASELINE_MISSING',0)} 个，"
+             f"筛选后无候选的状态 {summary['nominal_not_found_states']} 个。",
              f"- 不同名义候选产生相同完整认证动作及飞行状态序列的配对："
              f"{len(summary['executed_trace_equivalent_candidate_pairs'])}。", "",
              "排序比较只在同一完整快照内进行；每个状态的已测最佳动作仅为"

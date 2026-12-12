@@ -16,6 +16,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/'src'))
+sys.path.insert(0, str(ROOT))
+from experiments.v4r.recovery_expanded_20261211.record_integrity import compare_rows
+
 
 from target_rl.plan_identity import content_hash, snapshot_hash
 from target_rl.v4r.paired_evidence import strict_json
@@ -24,8 +27,6 @@ from target_rl.v4r.paired_evidence import strict_json
 SCHEMA = 'v4r-recovery-replay-equivalence/1'
 CYCLE_S = 48.0
 VOLATILE_OUTCOME_KEYS = {'kind', 'evidence_path', 'evidence_stats'}
-DECISION_KEYS = ('before', 't_end', 'x_end', 'status_reason')
-EXECUTION_KEYS = ('chosen_action', 'pool_key', 'truth_rollout', 'reward', 'done')
 
 
 def _sha(path):
@@ -70,27 +71,6 @@ def _evidence(path):
 def _same(left, right, key, errors, where):
     if (key in left) != (key in right) or left.get(key) != right.get(key):
         errors.append(f'{where}: {key} differs')
-
-
-def _continuous(rows, initial_t, terminal_t, name, errors):
-    seen = set()
-    if rows[0]['before'].get('t') != initial_t:
-        errors.append(f'{name}: wrong first decision time')
-    for i, row in enumerate(rows):
-        t = row['before'].get('t')
-        end = row.get('t_end')
-        if not isinstance(t, (int, float)) or not isinstance(end, (int, float)) or end < t:
-            errors.append(f'{name}: invalid interval at decision {i}')
-            continue
-        if t in seen:
-            errors.append(f'{name}: duplicate decision time {t}')
-        seen.add(t)
-        if end == t and i != len(rows)-1:
-            errors.append(f'{name}: nonterminal zero-length decision at {t}')
-        if i+1 < len(rows) and rows[i+1]['before'].get('t') != end:
-            errors.append(f'{name}: missing/overlapping decision after {t}')
-    if rows[-1].get('t_end') != terminal_t:
-        errors.append(f'{name}: final decision endpoint differs from recorded terminal')
 
 
 def audit(manifest_json, parent_json, baseline_json, parent_steps, baseline_steps,
@@ -148,6 +128,13 @@ def audit(manifest_json, parent_json, baseline_json, parent_steps, baseline_step
         ('snapshot_hash', state, baseline),
     ):
         _same(left, right, name, errors, 'record identity')
+    for role, record in (('parent', parent), ('baseline', baseline)):
+        if record.get('evidence_sha256') != hashes[role + '_steps']:
+            errors.append(f'{role} recorded evidence digest mismatch')
+    if parent.get('id') != content_hash({k: v for k, v in parent.items() if k != 'id'}):
+        errors.append('Parent result content hash mismatch')
+    if state.get('flight', {}).get('attributes', {}).get('t') != checkpoint:
+        errors.append('Snapshot key differs from recorded time')
     if parent.get('case_id') != ph.get('metadata', {}).get('case_id'):
         errors.append('Parent evidence case identity mismatch')
     if ph.get('metadata', {}).get('branch') != 'parent' or bh.get('metadata', {}).get('branch') != 'baseline':
@@ -171,6 +158,10 @@ def audit(manifest_json, parent_json, baseline_json, parent_steps, baseline_step
             ph.get('initial_state', {}).get('target') != state['flight'].get('target'):
         errors.append('Parent evidence scenario/target differs from snapshot')
 
+    required = {'G', 'hit', 'feasible', 't_end', 'reason', 'failure_category', 'range_km',
+                'V_end', 'h_end', 'dD_km', 'dV_mps', 'n_switches', 'min_margin'}
+    if required - po.keys() or required - bo.keys():
+        errors.append('Missing required terminal outcome fields')
     outcome_keys = sorted((set(po) | set(bo)) - VOLATILE_OUTCOME_KEYS)
     for label, record, outcome in (('parent', parent['parent'], po),
                                    ('baseline', baseline['result'], bo)):
@@ -178,28 +169,17 @@ def audit(manifest_json, parent_json, baseline_json, parent_steps, baseline_step
             _same(record, outcome, key, errors, label+' evidence outcome')
     for key in outcome_keys:
         _same(parent['parent'], baseline['result'], key, errors, 'full-task terminal')
-    _continuous(pd, 0, parent['parent']['t_end'], 'parent', errors)
-    _continuous(bd, checkpoint, baseline['result']['t_end'], 'baseline', errors)
-    parent_suffix = [row for row in pd if row['before'].get('t') >= checkpoint]
-    if len(parent_suffix) != len(bd):
-        errors.append(f'decision-count mismatch: parent suffix {len(parent_suffix)} vs baseline {len(bd)}')
-    checked = min(len(parent_suffix), len(bd))
-    first_difference = None
-    for i, (left, right) in enumerate(zip(parent_suffix, bd)):
-        differing = [key for key in DECISION_KEYS if left.get(key) != right.get(key)]
-        lex, rex = left.get('execution') or {}, right.get('execution') or {}
-        differing.extend('execution.'+key for key in EXECUTION_KEYS if lex.get(key) != rex.get(key))
-        if differing:
-            errors.append(f'decision {i} at {left["before"].get("t")}: {", ".join(differing)} differs')
-            if first_difference is None:
-                first_difference = dict(index=i, time_s=left['before'].get('t'), fields=differing)
+    checked = compare_rows(pd, bd, checkpoint, parent['parent']['t_end'], baseline['result']['t_end'],
+                           po, bo)
+    errors.extend(checked['errors'])
     return dict(schema=SCHEMA, status='VALID' if not errors else 'INVALID',
                 case_id=parent.get('case_id'), snapshot_time_s=checkpoint,
                 experiment_id=parent.get('experiment_id'), snapshot_hash=state.get('snapshot_hash'),
                 files={name: dict(path=str(path.resolve()), sha256=hashes[name])
                        for name, path in paths.items()},
                 parent_decisions=len(pd), baseline_decisions=len(bd),
-                compared_suffix_decisions=checked, first_difference=first_difference,
+                compared_suffix_decisions=checked['compared_suffix_decisions'],
+                first_difference=checked['first_difference'],
                 errors=errors, terminal_equal=all(parent['parent'].get(key) == baseline['result'].get(key)
                                                   for key in outcome_keys),
                 evidence_stats_scope=dict(parent='whole flight', baseline='suffix only'),

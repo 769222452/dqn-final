@@ -139,6 +139,25 @@ def test_missing_or_discontinuous_suffix_is_invalid():
     assert any('duplicate decision time' in err for err in result['errors'])
 
 
+@pytest.mark.parametrize("field", ["execution", "x_end", "before", "status_reason",
+                                   "execution.chosen_action", "execution.truth_rollout",
+                                   "execution.reward", "execution.pool_key", "execution.done"])
+def test_missing_fields_on_both_sides_are_not_equal(field):
+    parent = [_decision(0)]
+    if "." in field:
+        parent[0]["execution"].pop(field.split(".")[1])
+    else:
+        parent[0].pop(field)
+    assert CONTROL.compare_decisions(parent, deepcopy(parent), 0, 3, 3)["errors"]
+
+
+def test_equal_but_impossible_time_jump():
+    parent = [_decision(t) for t in range(0, 90, 3)]
+    parent[-1]["t_end"] = 1200
+    report = CONTROL.compare_decisions(parent, deepcopy(parent[-1:]), 87, 1200, 1200)
+    assert any("3 s" in error for error in report["errors"])
+
+
 def test_immutable_control_record(tmp_path):
     path = tmp_path / 'result.json'
     assert CONTROL._write_once(path, dict(status='VALID')) is True
@@ -171,7 +190,7 @@ def test_raw_certified_audit_detects_execution_difference(tmp_path, monkeypatch,
     flight = dict(attributes=dict(t=87.0),
                   chain_state=dict(transition=deepcopy(CONTROL.EXPECTED_TRANSITION)))
     transition = CONTROL._transition(CONTROL.EXPECTED_TRANSITION, 87.0)
-    terminal = dict(G=1.0, hit=True, reason='END', t_end=96.0,
+    terminal = dict(G=1.0, hit=True, reason='END', t_end=1200.0,
                     feasible=True, range_km=10.0, V_end=1000.0,
                     h_end=30000.0, dD_km=0.0, dV_mps=0.0,
                     failure_category='COMPLETED_HIT', physical_violation=False,
@@ -189,8 +208,10 @@ def test_raw_certified_audit_detects_execution_difference(tmp_path, monkeypatch,
     monkeypatch.setattr(CONTROL, '_check_baseline', lambda *args: restored)
     for name in ('manifest.json', 'parent.json', 'baseline.json'):
         (tmp_path / name).write_text('{}', encoding='utf-8')
-    parent_rows = [_decision(float(t)) for t in range(0, 96, 3)]
-    baseline_rows = deepcopy(parent_rows[-3:])
+    parent_rows = [_decision(float(t)) for t in range(0, 1200, 3)]
+    parent_rows[-1]['status_reason'] = 'END'
+    parent_rows[-1]['execution']['done'] = True
+    baseline_rows = deepcopy(parent_rows[29:])
     if changed_action:
         baseline_rows[1]['execution']['chosen_action'] = 8
     parent_header = dict(kind='header', schema='plan-flight-evidence/1',
@@ -204,15 +225,17 @@ def test_raw_certified_audit_detects_execution_difference(tmp_path, monkeypatch,
                            snapshot_hash='snapshot-sha', branch='baseline',
                            control='natural-transition-restart'),
                            initial_state=dict(**flight, evidence_stats={}, exception=None))
-    outcome = dict(kind='outcome', **terminal)
     for name, header, rows in (
             ('parent_steps.jsonl.gz', parent_header, parent_rows),
             ('baseline_steps.jsonl.gz', baseline_header, baseline_rows)):
+        row = prior['parent'] if name.startswith('parent') else restored['result']
+        row['evidence_stats'] = dict(attempted_steps=len(rows), committed_steps=len(rows))
+        outcome = dict(kind='outcome', **row)
         with gzip.open(tmp_path / name, 'wt', encoding='utf-8') as stream:
             for item in (header, *rows, outcome):
                 stream.write(json.dumps(item) + '\n')
     result = CONTROL.audit(tmp_path)
-    assert result['compared_suffix_decisions'] == 3
+    assert result['compared_suffix_decisions'] == 371
     assert result['status'] == ('INVALID' if changed_action else 'VALID')
     if changed_action:
         assert result['first_difference']['time_s'] == 90.0

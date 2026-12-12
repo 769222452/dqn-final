@@ -23,7 +23,9 @@ def _json(path, data, *, with_id=True):
 
 
 def _result(G, hit, category):
-    return dict(G=G, hit=hit, t_end=1200.0, failure_category=category,
+    refusal = category == "CERTIFICATION_REJECTED"
+    return dict(G=G, hit=hit, t_end=1110.0 if refusal else 1200.0, failure_category=category,
+                reason="NOT_CERTIFIED" if refusal else "END",
                 range_km=1000.0, V_end=1200.0, min_margin=0.2,
                 dD_km=0.0, dV_mps=0.0, wall_s=2.0)
 
@@ -37,13 +39,24 @@ def _trace(path, *, experiment, policy, branch, result, snapshot=None,
     if case_id is not None:
         metadata["case_id"] = case_id
     path.parent.mkdir(parents=True, exist_ok=True)
-    rows = [dict(kind="header", metadata=metadata)]
-    for t, action, state in zip((48.0, 96.0), chosen, x):
-        rows.append(dict(kind="decision", before=dict(t=t, requested_w=0.2),
-                         execution=dict(chosen_action=action,
+    start = 0 if branch == "parent" else 48
+    before_x = [0]
+    rows = [dict(kind="header", metadata=metadata, schema="plan-flight-evidence/1",
+                 initial_state=dict(attributes=dict(t=start, x=before_x, done=False)))]
+    refusal = result["failure_category"] == "CERTIFICATION_REJECTED"
+    for t in range(start, int(result["t_end"]) + int(refusal), 3):
+        reject = t == result["t_end"]
+        end = t if reject else t + 3
+        action, after_x = chosen[int(t >= 96)], [x[int(t >= 96)]]
+        rows.append(dict(kind="decision", before=dict(t=t, requested_w=0.2, x=before_x, chain_state={}),
+                         t_end=end, status_reason=result["reason"] if reject or end == 1200 else None,
+                         execution=None if reject else dict(chosen_action=action, pool_key="p",
+                                        truth_rollout=dict(x=[after_x]), reward=0., done=end == 1200,
                                         info=dict(CL_cmd=0.05, executed_CL_mean=0.05,
                                                   transition_started=False)),
-                         x_end=[state]))
+                         x_end=after_x))
+        before_x = after_x
+    result["evidence_stats"] = dict(attempted_steps=len(rows)-1, committed_steps=len(rows)-1-int(refusal))
     rows.append(dict(result, kind="outcome"))
     with gzip.open(path, "wt", encoding="utf-8") as stream:
         for row in rows:
@@ -64,7 +77,7 @@ def fixture(root, *, second=(-1.0, False, "COMPLETED_MISS"),
     experiment = manifest["id"]
     _json(root / "manifest.json", manifest, with_id=False)
     case = root / "cases/ld_1_F"
-    flight = dict(t=48.0, x=[1, 2, 3])
+    flight = dict(attributes=dict(t=48.0, x=[0], done=False))
     state = dict(experiment_id=experiment, policy_sha256=policy,
                  flight=flight, controller=dict(memory=[1]),
                  snapshot_hash=audit._content_hash(dict(snapshot=flight)))
@@ -75,7 +88,7 @@ def fixture(root, *, second=(-1.0, False, "COMPLETED_MISS"),
                              result=parent_result)
     _json(case / "parent.json", dict(experiment_id=experiment, case_id="ld_1_F",
                                      parent=parent_result, evidence_sha256=parent_evidence,
-                                     snapshots={"48": state}))
+                                     snapshots={"48": state}, requested_times=[48], reached_times=[48]))
     plans = [[float(i)] * 6 for i in (1, 2, 3)]
     tested = [dict(name=f"direction_{i}", plan=plan, complete=True, feasible=True,
                    terminal_score=float(i), t_end=1200.0, min_margin=0.1)
@@ -107,6 +120,7 @@ def fixture(root, *, second=(-1.0, False, "COMPLETED_MISS"),
         trial = _json(case / f"trial_{rank}.json", dict(experiment_id=experiment,
                         state_id=state["id"], snapshot_hash=state["snapshot_hash"],
                         policy_sha256=policy, candidate=plans[rank], result=candidate,
+                        plans=[dict(t=48, source="candidate_once", parameters=plans[rank])],
                         evidence_sha256=evidence))
         # Trial is embedded in the pair in the real evidence; the helper file is
         # only for fixture construction and is not read by the analyzer.
@@ -207,3 +221,87 @@ def test_strict_json_and_immutable_report(tmp_path):
     audit._write_once(destination, "first\n")
     with pytest.raises(FileExistsError):
         audit._write_once(destination, "changed\n")
+
+
+def test_rehashed_missing_snapshots_do_not_become_not_reached(tmp_path):
+    case = fixture(tmp_path)
+    parent = json.loads((case / "parent.json").read_text())
+    _json(case / "parent.json", dict(parent, snapshots={}, reached_times=[]))
+    with pytest.raises(ValueError, match="snapshots differ"):
+        audit.analyze(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["pair_48_03_steps.jsonl.gz", "baseline_576.json",
+                                  "screen_384.json", "pair_999_00.json"])
+def test_orphan_files_are_rejected(tmp_path, name):
+    case = fixture(tmp_path)
+    (case / name).touch()
+    with pytest.raises(ValueError, match="Orphan"):
+        audit.analyze(tmp_path)
+
+
+def test_empty_screen_still_requires_baseline(tmp_path):
+    case = fixture(tmp_path)
+    screen = json.loads((case / "screen_48.json").read_text())
+    screen["screening"]["tested"] = [screen["screening"]["tested"][-1]]
+    _json(case / "screen_48.json", dict(screen, candidate_plans=[], candidate_plan=None))
+    for file in case.glob("pair_*"):
+        file.unlink()
+    summary, _ = audit.analyze(tmp_path)
+    assert summary["status_counts"] == {"NO_CANDIDATE": 1}
+    for file in case.glob("baseline_*"):
+        file.unlink()
+    summary, _ = audit.analyze(tmp_path)
+    assert summary["status_counts"] == {"BASELINE_MISSING": 1}
+    assert summary["status"] == "PARTIAL"
+
+
+def test_joint_ties_counted_in_both_marginals_only_once_in_partition(tmp_path):
+    case = fixture(tmp_path)
+    screen = json.loads((case / "screen_48.json").read_text())
+    screen["screening"]["tested"][1]["terminal_score"] = 1.0
+    screen["screening"]["tested"].pop(2)
+    screen["candidate_plans"].pop()
+    _json(case / "screen_48.json", screen)
+    summary, _ = audit.analyze(tmp_path)
+    assert summary["within_state_rank_comparisons"] == {"both_tied": 1}
+    assert summary["all_nominal_ties"] == summary["all_certified_return_ties"] == 1
+    assert summary["rank_coverage"]["all_returns_equal"] == 1
+    assert summary["rank_coverage"]["distinguishable_states"] == 0
+
+
+@pytest.mark.parametrize("change", ["zero", "duplicate", "wrong_step", "wrong_header", "unknown"])
+def test_rehashed_invalid_timeline_rejected(tmp_path, change):
+    case = fixture(tmp_path)
+    path = case / "parent_steps.jsonl.gz"
+    with gzip.open(path, "rt", encoding="utf-8") as stream:
+        rows = [json.loads(line) for line in stream]
+    if change == "zero":
+        rows = [rows[0], rows[-1]]
+    elif change == "duplicate":
+        rows.insert(2, rows[1])
+    elif change == "wrong_step":
+        rows[1]["t_end"] = 1200
+    elif change == "wrong_header":
+        rows[0]["initial_state"]["attributes"]["t"] = 3
+    else:
+        rows.insert(2, {"kind": "junk"})
+    with gzip.open(path, "wt", encoding="utf-8") as stream:
+        for row in rows:
+            stream.write(json.dumps(row) + "\n")
+    parent = json.loads((case / "parent.json").read_text())
+    _json(case / "parent.json", dict(parent, evidence_sha256=audit._digest(path)))
+    with pytest.raises(ValueError, match="Missing decisions|duplicate decision|3 s|initial time|Unexpected"):
+        audit.analyze(tmp_path)
+
+
+def test_rehashed_plan_label_conflict_is_rejected(tmp_path):
+    case = fixture(tmp_path)
+    path = case / "pair_48_01.json"
+    pair = json.loads(path.read_text())
+    trial = pair["trial"]
+    trial["plans"][0]["parameters"][0] += 1
+    trial["id"] = audit._content_hash({k: v for k, v in trial.items() if k != "id"})
+    _json(path, pair)
+    with pytest.raises(ValueError, match="Pair identity"):
+        audit.analyze(tmp_path)

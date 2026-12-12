@@ -52,7 +52,9 @@ def validate_evaluation_outcomes(outcomes, case_ids, *, method, cfg=None):
     contents were valid scientific measurements.
     """
     expected = tuple(case_ids)
-    if len(expected) != len(set(expected)) or not isinstance(outcomes, dict) or set(outcomes) != set(expected):
+    # The early-rejection reader may legitimately have no finished jobs at startup.
+    if ((not expected and method != 'gate_partial') or len(expected) != len(set(expected))
+            or not isinstance(outcomes, dict) or set(outcomes) != set(expected)):
         raise InvalidScientificOutcome(f'{method}: missing, duplicate, or unexpected independent-test case')
 
     def require_finite(value, context):
@@ -73,6 +75,13 @@ def validate_evaluation_outcomes(outcomes, case_ids, *, method, cfg=None):
         context = f'{method}/{case_id}'
         row = validate_outcome(outcomes[case_id], context=context, cfg=cfg)
         require_finite(row, context)
+        stats = row.get('evidence_stats', {})
+        if any(key in stats for key in ('attempted_steps', 'committed_steps')):
+            from .paired_evidence import _check_counts
+            try:
+                _check_counts(row, 0.)
+            except ValueError as exc:
+                raise InvalidScientificOutcome(f'{context}: {exc}') from exc
         for key in ('hit', 'physical_violation', 'total_failure'):
             if type(row.get(key)) is not bool:
                 raise InvalidScientificOutcome(f'{context}: missing/invalid {key}')

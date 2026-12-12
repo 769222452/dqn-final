@@ -204,13 +204,23 @@ def test_public_collection_entry_binds_index_before_dispatch(tmp_path, monkeypat
     monkeypatch.setattr(identity, 'runtime_versions', lambda: {})
     monkeypatch.setattr(driver, 'cases_for', lambda *args: cases([8]))
     folder = tmp_path/stage
-    def dispatch(fn, jobs, workers):
+    def dispatch(fn, jobs, workers, stream=None):
         assert (folder/'collection_manifest.json').exists() and not (folder/'index.json').exists()
-        return [dict(case=job[0]['case_id'], hit=False) for job in jobs]
+        rows = []
+        for job in jobs:
+            cid = job[0]['case_id']
+            path = folder/f'{cid}.npz'
+            path.write_bytes(b'unit-test payload')
+            row = dict(case=cid, hit=False, sha256=driver._sha(path))
+            if stream is not None:
+                stream.write(json.dumps(row)+'\n')
+            rows.append(row)
+        return rows
     monkeypatch.setattr(driver, '_pool', dispatch)
     model = ROOT/'experiments/v4r/mbrl_policy_20261208/nn_drag_model.json'
     args = SimpleNamespace(seeds=[8, 8], model=str(model), policy=None, out=folder,
-                           certifier_q_margin=None, workers=1)
+                           certifier_q_margin=None, workers=1, allow_repeat_scenarios=False,
+                           batch_limit=0, resume=False)
     getattr(driver, stage)(args)
     index = json.loads((folder/'index.json').read_text())
     assert identity.verify_collection_index(index, folder, stage) == 'BOUND_AT_OPENING'
@@ -340,6 +350,6 @@ def test_full_evidence_chronology(tmp_path, error):
     row['evidence_sha256'] = driver._sha(path)
     if error:
         with pytest.raises(ValueError, match='timeline|counts|duration|state|endpoint|execution|margins'):
-            check_evidence(tmp_path, row, case)
+            check_evidence(tmp_path, row, case, expected_start_s=1194.)
     else:
-        assert check_evidence(tmp_path, row, case)
+        assert check_evidence(tmp_path, row, case, expected_start_s=1194.)

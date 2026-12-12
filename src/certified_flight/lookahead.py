@@ -103,7 +103,8 @@ class LookaheadGuard:
         for key in QUALIFIED_KEYS:
             if options.get(key) != frozen.get(key):
                 raise ValueError('Qualified correction settings changed: '+key)
-        return dict(report=str(path.relative_to(plant.mission.root)), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        return dict(report=path.relative_to(plant.mission.root).as_posix(),
+                    sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
     def forecast(self, context, alpha, policy, deadline):
         """Forecast from the current 3 s plan endpoint; never mutate caller state.

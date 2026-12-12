@@ -17,8 +17,8 @@ from target_rl.v4r.store import V4RStore
 
 
 def _terminal():
-    return dict(G=0.0, t_end=1200.0, range_km=1000.0, V_end=1000.0,
-                dD_km=10.0, dV_mps=20.0, reason='END', hit=False,
+    return dict(G=-.5, t_end=1200.0, range_km=1000.0, V_end=1000.0,
+                dD_km=10.0, dV_mps=0.0, reason='END', hit=False,
                 failure_category='COMPLETED_MISS', exception=None)
 
 
@@ -120,8 +120,11 @@ def test_completed_gate_reopens_original_flights_without_rerun(
     training, acceptance = [train_case], [accept_case]
     store = V4RStore(tmp_path / 'training', manifest, cfg, False)
 
-    def terminal(G):
-        return dict(_terminal(), G=G, physical_violation=False, total_failure=False)
+    def terminal(score):
+        # Keep the synthetic ranking but give each miss a matching log-tolerance return.
+        reward = score - 1.
+        return dict(_terminal(), G=reward, dD_km=5. * 2.**(-2.*reward),
+                    physical_violation=False, total_failure=False)
 
     def save_flight(case, policy, G):
         key = dict(case=case['case_id'], method='policy', policy_hash=policy.identity,
@@ -194,7 +197,7 @@ def test_completed_gate_reopens_original_flights_without_rerun(
             message = 'Completed V4R flight is missing'
         else:
             wrapped = json.loads(target.read_text(encoding='utf-8'))
-            wrapped['result']['outcome']['result']['G'] += 0.05
+            wrapped['result']['outcome']['result'] = terminal(.5)
             wrapped['result_sha256'] = content_hash(wrapped['result'])
             target.write_text(json.dumps(wrapped), encoding='utf-8')
             message = 'Saved V4R '+gate_kind+' gate differs from original flights'

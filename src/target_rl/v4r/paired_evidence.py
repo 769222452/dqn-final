@@ -41,6 +41,7 @@ def validate_manifest(cases, methods):
         raise ValueError("duplicate method in manifest")
     by_case = {}
     groups = defaultdict(list)
+    scenarios = {}
     for case in cases:
         cid = case['case_id']
         suffix = cid.rsplit('_', 1)[-1]
@@ -55,11 +56,21 @@ def validate_manifest(cases, methods):
         strata = {'F': 'sampled_fixed_hull_inside', 'M': 'sampled_fixed_hull_outside'}
         if case.get('stratum', suffix) not in (suffix, strata[suffix]):
             raise ValueError(f"manifest stratum mismatch for {cid}")
+        sid = case['scenario_id']
+        if not isinstance(sid, str) or not sid:
+            raise ValueError(f"invalid scenario ID for {cid}")
         if 'scenario' in case:
             sc = case['scenario']
-            if case['scenario_id'] != f"{sc['level']}_{sc['seed']}":
-                raise ValueError(f"manifest scenario mismatch for {cid}")
-        groups[case['scenario_id']].append(suffix)
+            if (not isinstance(sc, dict) or type(sc.get('seed')) is not int or
+                    sid != f"{sc['level']}_{sc['seed']}" or
+                    (cid.startswith('ld_') and cid != f"ld_{sc['seed']}_{suffix}")):
+                raise ValueError(f"manifest scenario seed mismatch for {cid}")
+        # Historical minimal manifests can omit both copies. A partial or unequal
+        # pair must never count as two evaluations of the same disturbance.
+        serialized = json.dumps(case.get('scenario'), sort_keys=True, allow_nan=False)
+        if scenarios.setdefault(sid, serialized) != serialized:
+            raise ValueError(f"F/M scenario parameters differ for {sid}")
+        groups[sid].append(suffix)
         by_case[cid] = case
     if not groups or any(sorted(labels) != ['F', 'M'] for labels in groups.values()):
         raise ValueError("manifest needs exactly one F and one M per scenario")
@@ -124,9 +135,26 @@ def validate_paired_config(cfg):
     return duration, (min(*values, -reward['miss_cap']), max(*values, 0.))
 
 
+def _check_counts(row, start_s):
+    """All paired evaluations begin at zero. Only explicit suffix checks can start later."""
+    stats = row['evidence_stats']
+    attempted, committed = stats.get('attempted_steps'), stats.get('committed_steps')
+    if (type(attempted) is not int or type(committed) is not int or committed < 0 or
+            attempted <= 0 or attempted - committed not in (0, 1)):
+        raise ValueError('invalid archive decision counts')
+    if (not number(start_s) or start_s < 0 or not number(row['t_end']) or
+            not math.isclose(row['t_end']-start_s, 3.*committed, rel_tol=0., abs_tol=1e-7)):
+        raise ValueError('archive decision counts disagree with timeline duration')
+    category = row['failure_category']
+    if completed(row) or category == 'PHYSICAL_CONSTRAINT_VIOLATION':
+        if not committed or attempted != committed:
+            raise ValueError('terminal category contradicts committed decision counts')
+    elif category in ('CERTIFICATION_REJECTED', 'EXECUTION_REJECTED') and attempted != committed+1:
+        raise ValueError('refused terminal requires a final uncommitted decision')
+
+
 def check_row(row, case, cfg, duration_s, reward_bounds):
     from certified_flight.diagnostics import MARGIN_NAMES
-    from target_rl.plan_evidence import classify_failure
 
     if row.get('scenario_id') != case['scenario_id'] or row.get('stratum') != case['case_id'].rsplit('_', 1)[-1]:
         raise ValueError("scenario or stratum mismatch")
@@ -136,7 +164,20 @@ def check_row(row, case, cfg, duration_s, reward_bounds):
     stats = row.get('evidence_stats')
     if not isinstance(stats, dict):
         raise ValueError("missing evidence_stats")
-    validate_outcome(row, duration_s=duration_s, reward_bounds=reward_bounds)
+    # Compute errors from the frozen case, independently of reported delta fields.
+    target = case['target']
+    measured = dict(row)
+    for end, error, field in [('range_km', 'dD_km', 'range_km'), ('V_end', 'dV_mps', 'speed_mps')]:
+        if not number(row.get(end)) or not number(row.get(error)):
+            raise ValueError(f"invalid {end} or {error}")
+        measured[error] = row[end] - target[field]
+        if not math.isclose(measured[error], row[error], rel_tol=0, abs_tol=1e-7):
+            raise ValueError(f"{error} inconsistent with manifest target")
+    for key, expected in [('target', target['name']), ('target_range_km', target['range_km']),
+                          ('target_speed_mps', target['speed_mps'])]:
+        if key in row and row[key] != expected:
+            raise ValueError(f"{key} contradicts manifest")
+    validate_outcome(measured, cfg=cfg, duration_s=duration_s, reward_bounds=reward_bounds, context='')
     for key in ('h_end', 'min_margin', 'wall_s'):
         if not number(row.get(key)):
             raise ValueError(f"missing or nonfinite {key}")
@@ -156,7 +197,8 @@ def check_row(row, case, cfg, duration_s, reward_bounds):
             raise ValueError(f"invalid evidence count {item}")
     margins = stats.get('minimum_margins')
     committed_steps = stats.get('committed_steps')
-    if margins is not None or committed_steps is not None:
+    if any(key in stats for key in ('attempted_steps', 'committed_steps', 'minimum_margins')):
+        _check_counts(row, 0.)
         if (not isinstance(margins, dict) or type(committed_steps) is not int or committed_steps < 0
                 or stats['actual_truth_violation_steps'] > committed_steps):
             raise ValueError('inconsistent executed-margin evidence counts')
@@ -186,41 +228,6 @@ def check_row(row, case, cfg, duration_s, reward_bounds):
             raise ValueError(f"invalid evidence timing {key}")
     # Reject nested NaN and Infinity in rows obtained directly from workers too.
     json.dumps(row, allow_nan=False)
-    truth = classify_failure(row, stats, row.get('exception'))
-    for key in ('failure_category', 'physical_violation', 'total_failure'):
-        if row[key] != truth[key]:
-            raise ValueError(f"{key} contradicts recorded reason or evidence")
-    completed = row['failure_category'] in ('COMPLETED_HIT', 'COMPLETED_MISS')
-    if row['feasible'] != completed or (row['reason'] == 'END') != completed:
-        raise ValueError("feasibility or terminal reason contradicts failure category")
-    target = case['target']
-    for end, error, field in [('range_km', 'dD_km', 'range_km'), ('V_end', 'dV_mps', 'speed_mps')]:
-        if not math.isclose(row[end] - target[field], row[error], rel_tol=0, abs_tol=1e-7):
-            raise ValueError(f"{error} inconsistent with manifest target")
-    for key, expected in [('target', target['name']), ('target_range_km', target['range_km']),
-                          ('target_speed_mps', target['speed_mps'])]:
-        if key in row and row[key] != expected:
-            raise ValueError(f"{key} contradicts manifest")
-    # Reconstruct directly from endpoints and the separately supplied case target.
-    dr = row['range_km'] - target['range_km']
-    dv = row['V_end'] - target['speed_mps']
-    limits, reward = cfg['hit'], cfg['reward']
-    hit = completed and abs(dr) <= limits['range_km'] and abs(dv) <= limits['speed_mps']
-    if row['hit'] != hit or (row['failure_category'] == 'COMPLETED_HIT') != hit:
-        raise ValueError("hit contradicts terminal status or frozen tolerances")
-    if not completed:
-        expected = reward['violation']
-    elif hit:
-        expected = reward['hit_bonus']
-    elif reward.get('shape') == 'log_tol':
-        z = math.hypot(dr / limits['range_km'], dv / limits['speed_mps'])
-        expected = -min(0.5 * math.log2(max(z, 1.0)), reward['miss_cap'])
-    else:
-        z = math.hypot(dr / reward['range_scale_km'], dv / reward['speed_scale_mps'])
-        expected = -min(z, reward['miss_cap'])
-    atol = 1e-12 if completed and not hit else 0.
-    if not number(row['G']) or not math.isclose(row['G'], expected, rel_tol=0., abs_tol=atol):
-        raise ValueError(f"G disagrees with frozen terminal reward: recorded={row['G']}, expected={expected}")
 
 
 def check_controller(row, identities):
@@ -233,7 +240,7 @@ def check_controller(row, identities):
             raise ValueError(f"controller {key} mismatch")
 
 
-def check_evidence(folder, row, case):
+def check_evidence(folder, row, case, *, expected_start_s=0.):
     from certified_flight.diagnostics import MARGIN_NAMES
 
     root = Path(folder).resolve()
@@ -245,15 +252,21 @@ def check_evidence(folder, row, case):
         stats = row['evidence_stats']
         step_keys = ('attempted_steps', 'committed_steps')
         timeline = any(key in stats for key in step_keys)
+        if not timeline and ('initial_state' in header or 'minimum_margins' in stats or expected_start_s):
+            raise ValueError('missing archive decision counts')
         attempted = committed = truth_violations = 0
         observed_margins = {}
         if timeline:
-            if (any(type(stats.get(key)) is not int or stats[key] < 0 for key in step_keys)
-                    or stats['committed_steps'] > stats['attempted_steps']):
-                raise ValueError("invalid archive decision counts")
-            last_time = header['initial_state']['attributes']['t']
-            if not number(last_time):
-                raise ValueError("invalid archive start time")
+            _check_counts(row, expected_start_s)
+            initial_state = header.get('initial_state')
+            if not isinstance(initial_state, dict) or not isinstance(initial_state.get('attributes'), dict):
+                raise ValueError("invalid archive initial state")
+            if 'scenario' in case and (initial_state.get('scenario') != case['scenario'] or
+                                       initial_state.get('target') != case['target']):
+                raise ValueError("archive initial state differs from manifest scenario or target")
+            last_time = initial_state['attributes'].get('t')
+            if not number(last_time) or last_time != expected_start_s:
+                raise ValueError("invalid archive timeline start time")
             last_x = header['initial_state']['attributes'].get('x')
             if not isinstance(last_x, list) or len(last_x) != 4 or any(not number(v) for v in last_x):
                 raise ValueError('invalid archive initial state')
@@ -263,12 +276,20 @@ def check_evidence(folder, row, case):
             if footer is not None:
                 raise ValueError("records after evidence outcome")
             record = strict_json(line)
-            if record['kind'] == 'outcome':
+            if not isinstance(record, dict) or record.get('exception') is not None:
+                raise ValueError('invalid archive record or exception in decision timeline')
+            if record.get('kind') == 'outcome':
                 footer = record
-            elif timeline and record['kind'] == 'decision':
-                start, end = record['before']['t'], record['t_end']
+            elif timeline and record.get('kind') == 'decision':
+                if not isinstance(record.get('before'), dict) or 'execution' not in record:
+                    raise ValueError('missing decision state or execution record in archive timeline')
+                start, end = record['before'].get('t'), record.get('t_end')
                 if not number(start) or not number(end) or start != last_time or refusal_seen:
                     raise ValueError("discontinuous archive decision timeline")
+                if 'status_reason' in record:
+                    expected_reason = row['reason'] if attempted+1 == stats['attempted_steps'] else None
+                    if record['status_reason'] != expected_reason:
+                        raise ValueError('archive terminal status contradicts decision timeline')
                 execution = record.get('execution')
                 if execution is not None and (not isinstance(execution, dict) or not execution):
                     raise ValueError("invalid execution record in archive decision timeline")
@@ -306,6 +327,8 @@ def check_evidence(folder, row, case):
                 last_x = after_x
                 attempted += 1
                 committed += int(execution is not None)
+            else:
+                raise ValueError('unexpected record in archive decision timeline')
     check_evidence_endpoints(header, footer, row, case)
     if timeline and (attempted != stats['attempted_steps'] or committed != stats['committed_steps']
                      or last_time != footer['t_end']):
@@ -328,7 +351,8 @@ def check_evidence_endpoints(header, footer, row, case):
     roles = {'legacy_pc': 'strong_pc_morph', 'mbrl_policy': 'mbrl_policy_morph',
              'legacy_pc_learned_drag': 'learned_drag_pc_morph'}
     meta = header.get('metadata', {})
-    if (header.get('schema') != 'plan-flight-evidence/1' or header.get('kind') != 'header'
+    if (ctrl['kind'] not in roles or header.get('exception') is not None or
+            header.get('schema') != 'plan-flight-evidence/1' or header.get('kind') != 'header'
             or meta.get('case') != case['case_id'] or meta.get('method') != roles.get(ctrl['kind'])):
         raise ValueError("evidence header does not match case/controller")
     for key in ('policy_sha256', 'model_sha256'):
@@ -388,9 +412,15 @@ def audit_rows(rows, methods, cases, identities=None, evidence=None, cfg=None):
                 evidence_files=('NOT_VERIFIED' if evidence is None else 'INVALID' if errors else 'DIGEST_HEADER_OUTCOME_VERIFIED'))
 
 
-def require_valid(report):
+def require_valid(report, *, expected=None):
+    if not isinstance(report, dict) or not isinstance(report.get('errors'), list):
+        raise ValueError('invalid validation record')
     if report['errors']:
-        raise ValueError('\n'.join(report['errors']))
+        raise ValueError('\n'.join(map(str, report['errors'])))
+    if (report.get('status') != 'VALID' or type(report.get('expected')) is not int or
+            report['expected'] <= 0 or (expected is not None and report['expected'] != expected) or
+            report.get('controller_identity') == 'INVALID' or report.get('evidence_files') == 'INVALID'):
+        raise ValueError('invalid validation status or denominator')
 
 
 def stratum_summary(rows):

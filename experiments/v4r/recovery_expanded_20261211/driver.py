@@ -19,6 +19,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/'src'))
+sys.path.insert(0, str(ROOT))
+
+from experiments.v4r.recovery_expanded_20261211.record_integrity import (
+    Timeline, check_case_files, check_snapshots, number)
 
 from target_rl import config
 from target_rl.plan_identity import (content_hash, dependency_manifest, file_manifest,
@@ -297,16 +301,17 @@ def _check_parent(row, case, manifest, policy, folder):
     if (file_sha256(evidence) != row['evidence_sha256'] or
             file_sha256(energy_path) != row['reachability_sha256']):
         raise ValueError('Parent evidence or reachability trace bytes changed')
-    _check_evidence_outcome(evidence, row['parent'],
-                            dict(experiment_id=manifest['id'], case_id=case['case_id'],
-                                 policy_sha256=policy['sha256'], branch='parent'))
+    timeline = _check_evidence_outcome(
+        evidence, row['parent'], dict(experiment_id=manifest['id'], case_id=case['case_id'],
+                                      policy_sha256=policy['sha256'], branch='parent'))
     energy = _read(energy_path)
     if (energy['experiment_id'] != manifest['id'] or energy['case_id'] != case['case_id']
             or energy['source_evidence_sha256'] != row['evidence_sha256']):
         raise ValueError('Parent reachability trace identity mismatch')
-    if sorted(map(int, row['snapshots'])) != row['reached_times'] or \
-            set(row['snapshots']) - {str(t) for t in TIMES}:
-        raise ValueError('Parent snapshot index changed')
+    check_snapshots(row, TIMES, timeline.starts)
+    recorded = {str(int(r['t_s'])): r for r in energy['states'] if r['t_s'] in TIMES}
+    if row['checkpoint_reachability'] != {t: recorded[t] for t in row['snapshots']}:
+        raise ValueError('Parent checkpoint records disagree with reachability trace')
     for state in row['snapshots'].values():
         verify_branch(state, policy, manifest['id'])
     return row
@@ -393,10 +398,12 @@ def _with_evidence_sha(record, path):
     return record
 
 
-def _check_evidence_outcome(evidence, result, expected_metadata):
+def _check_evidence_outcome(evidence, result, expected_metadata, *, snapshot=None):
     """Bind the JSON result to the recorded certified flight, not only its bytes."""
     with gzip.open(evidence, 'rt', encoding='utf-8') as stream:
         header = strict_json(next(stream))
+        timeline = Timeline.from_header(header, 0 if snapshot is None else snapshot['attributes']['t'],
+                                        snapshot)
         outcome = None
         for line in stream:
             item = strict_json(line)
@@ -406,16 +413,20 @@ def _check_evidence_outcome(evidence, result, expected_metadata):
                 outcome = item
             elif outcome is not None:
                 raise ValueError('Certified evidence has records after its outcome')
+            else:
+                timeline.observe(item)
     if (header.get('kind') != 'header' or header.get('metadata') != expected_metadata
             or outcome is None or outcome.get('kind') != 'outcome'):
         raise ValueError('Certified evidence header or terminal outcome mismatch')
-    required = ('G', 'hit', 't_end', 'reason', 'failure_category', 'range_km', 'V_end')
+    timeline.finish(result['t_end'], outcome)
+    required = ('G', 'hit', 't_end', 'reason', 'failure_category', 'range_km', 'V_end',
+                'min_margin', 'dD_km', 'dV_mps', 'evidence_stats')
     if any(key not in result or key not in outcome for key in required):
         raise ValueError('Certified JSON or evidence lacks terminal outcome fields')
     for key, value in result.items():
         if key in outcome and outcome[key] != value:
             raise ValueError(f'Certified JSON and recorded outcome disagree: {key}')
-    return outcome
+    return timeline
 
 
 def _check_baseline(row, state, policy, manifest, evidence):
@@ -430,7 +441,8 @@ def _check_baseline(row, state, policy, manifest, evidence):
     _check_evidence_outcome(evidence, row['result'],
                             dict(experiment_id=manifest['id'],
                                  parent_policy_sha256=policy['sha256'],
-                                 snapshot_hash=state['snapshot_hash'], branch='baseline'))
+                                 snapshot_hash=state['snapshot_hash'], branch='baseline'),
+                            snapshot=state['flight'])
     return row
 
 
@@ -449,6 +461,10 @@ def _check_pair(row, state, policy, manifest, candidate, baseline, evidence):
             or trial.get('policy_sha256') != policy['sha256']
             or trial.get('snapshot_hash') != state['snapshot_hash']
             or trial.get('candidate') != candidate
+            or not trial.get('plans')
+            or trial['plans'][0].get('parameters') != candidate
+            or trial['plans'][0].get('t') != state['flight']['attributes']['t']
+            or trial['plans'][0].get('source') != 'candidate_once'
             or trial.get('evidence_sha256') != file_sha256(evidence)
             or row.get('baseline') != baseline['result']
             or row.get('candidate') != trial.get('result')):
@@ -457,8 +473,10 @@ def _check_pair(row, state, policy, manifest, candidate, baseline, evidence):
     _check_evidence_outcome(evidence, row['candidate'],
                             dict(experiment_id=manifest['id'],
                                  parent_policy_sha256=policy['sha256'],
-                                 snapshot_hash=state['snapshot_hash'], branch='candidate'))
-    if (abs(row['advantage']-(row['candidate']['G']-row['baseline']['G'])) > 1e-12
+                                 snapshot_hash=state['snapshot_hash'], branch='candidate'),
+                            snapshot=state['flight'])
+    if (not number(row.get('advantage'))
+            or abs(row['advantage']-(row['candidate']['G']-row['baseline']['G'])) > 1e-12
             or row['rescued'] is not (row['candidate']['hit'] and not row['baseline']['hit'])
             or row['lost'] is not (row['baseline']['hit'] and not row['candidate']['hit'])):
         raise ValueError('Cached certified advantage or hit transition mismatch')
@@ -551,11 +569,18 @@ def summarize(out):
     out, manifest, policy = _open(out)
     for prior in out.glob('summary_*.json'):
         value = _read(prior)
-        if (value.get('schema') != 'v4r-recovery-expanded-summary/1'
+        if (value.get('schema') not in ('v4r-recovery-expanded-summary/1', 'v4r-recovery-expanded-summary/2')
                 or value.get('experiment_id') != manifest['id']
                 or prior.name != f"summary_{content_hash(value)[:16]}.json"):
             raise ValueError(f'Prior pilot summary identity mismatch: {prior}')
     pairs, baseline_count, reached, parent_count, screens, expected_pairs = [], 0, 0, 0, 0, 0
+    baseline_violations = 0
+    violation_cases = set()
+    cases_root = out/'cases'
+    selected_ids = {r['case']['case_id'] for r in manifest['selected']}
+    if cases_root.exists() and any(not p.is_dir() or p.name not in selected_ids
+                                   for p in cases_root.iterdir()):
+        raise ValueError('Unexpected file or unselected case directory')
     per_case = []
     parent_wall, baseline_wall, candidate_wall = 0., 0., 0.
     for selected in manifest['selected']:
@@ -565,6 +590,7 @@ def summarize(out):
         folder = out/'cases'/case_id
         parent_file = folder/'parent.json'
         if not parent_file.exists():
+            check_case_files(folder, {})
             per_case.append(dict(case_id=case_id, stratum=stratum,
                                  historical_hit=selected['historical_hit'],
                                  stage='PARENT_NOT_RUN', pairs=0))
@@ -574,6 +600,8 @@ def summarize(out):
         parent_wall += row['parent']['wall_s']
         reached += len(row['snapshots'])
         case_pairs = []
+        registered = {}
+        case_baselines = 0
         fixed_first = None
         for t, state in row['snapshots'].items():
             base_file = folder/f'baseline_{t}.json'
@@ -582,6 +610,10 @@ def summarize(out):
                 baseline = _check_baseline(_read(base_file), state, policy, manifest,
                                            folder/f'baseline_{t}_steps.jsonl.gz')
                 baseline_count += 1
+                case_baselines += 1
+                if baseline['result']['failure_category'] == 'PHYSICAL_CONSTRAINT_VIOLATION':
+                    violation_cases.add(case_id)
+                    baseline_violations += 1
                 baseline_wall += baseline['result']['wall_s']
                 if any(baseline['result'][key] != row['parent'][key]
                        for key in ('G', 'hit', 't_end', 'range_km', 'V_end',
@@ -592,7 +624,8 @@ def summarize(out):
                 continue
             screens += 1
             screened = _check_screen(_read(screen_file), state, policy, manifest)
-            expected_pairs += len(screened['candidate_plans'][:MAX_CANDIDATES])
+            registered[t] = len(screened['candidate_plans'][:MAX_CANDIDATES])
+            expected_pairs += registered[t]
             for i, candidate in enumerate(screened['candidate_plans'][:MAX_CANDIDATES]):
                 path = folder/f'pair_{t}_{i:02d}.json'
                 if path.exists():
@@ -606,6 +639,9 @@ def summarize(out):
                     candidate_wall += pair_row['candidate']['wall_s']
                     if t == '48' and i == 0:
                         fixed_first = pair_row
+        check_case_files(folder, registered)
+        case_complete = (len(registered) == case_baselines == len(row['snapshots'])
+                         and len(case_pairs) == sum(registered.values()))
         per_case.append(dict(case_id=case_id, stratum=stratum,
                              historical_hit=selected['historical_hit'],
                              parent_hit=row['parent']['hit'],
@@ -625,7 +661,10 @@ def summarize(out):
                                                      advantage=fixed_first['advantage'],
                                                      failure_category=fixed_first['candidate']['failure_category'])
                                                 if fixed_first is not None else None),
-                             stage='PARTIAL_DIAGNOSTIC'))
+                             completed_baselines=case_baselines,
+                             expected_candidate_suffixes=sum(registered.values()),
+                             no_candidate_states=sum(n == 0 for n in registered.values()),
+                             stage='EXPANDED_PAIRS_RECORDED' if case_complete else 'PARTIAL_DIAGNOSTIC'))
     by_stratum = {}
     for stratum in 'FM':
         cohort = [row for row in per_case if row['stratum'] == stratum]
@@ -644,7 +683,7 @@ def summarize(out):
     finite_margins = [(float(a), float(b)) for a, b in finite_margins
                       if type(a) in (int, float) and type(b) in (int, float)
                       and math.isfinite(a) and math.isfinite(b)]
-    summary = dict(schema='v4r-recovery-expanded-summary/1', experiment_id=manifest['id'],
+    summary = dict(schema='v4r-recovery-expanded-summary/2', experiment_id=manifest['id'],
                    selected_cases=len(manifest['selected']), parent_cases=parent_count,
                    reached_states=reached, completed_screens=screens,
                    completed_baselines=baseline_count, expected_candidate_suffixes=expected_pairs,
@@ -664,7 +703,9 @@ def summarize(out):
                    safety=dict(candidate_physical_violations=sum(
                                    row['candidate']['failure_category'] == 'PHYSICAL_CONSTRAINT_VIOLATION'
                                    for row in pairs),
-                               baseline_physical_violations=sum(
+                               baseline_physical_violations=baseline_violations,
+                               baseline_cases_with_physical_violation=len(violation_cases),
+                               pairs_with_baseline_physical_violation=sum(
                                    row['baseline']['failure_category'] == 'PHYSICAL_CONSTRAINT_VIOLATION'
                                    for row in pairs),
                                finite_min_margin_pairs=len(finite_margins),
@@ -683,9 +724,9 @@ def summarize(out):
                                                              for row in fixed)/len(fixed) if fixed else None)),
                    candidate_failure_categories=dict(Counter(row['candidate']['failure_category']
                                                              for row in pairs)),
-                   stage='EXPANDED_PAIRS_RECORDED' if parent_count == len(manifest['selected'])
-                         and screens == reached and baseline_count == reached
-                         and len(pairs) == expected_pairs else 'INCOMPLETE_DIAGNOSTIC',
+                   stage='EXPANDED_PAIRS_RECORDED' if per_case and all(
+                       row['stage'] == 'EXPANDED_PAIRS_RECORDED' for row in per_case)
+                         else 'INCOMPLETE_DIAGNOSTIC',
                    claim='Pair-level diagnostics only; no new policy or independent success rate')
     # A progress snapshot is content addressed so later work never overwrites an
     # earlier scientific denominator or turns partial coverage into completion.

@@ -65,7 +65,7 @@ def test_executed_constraint_evidence_must_agree(change):
     from certified_flight.diagnostics import MARGIN_NAMES
     rows, cases = sample()
     for row in rows:
-        row['evidence_stats'].update(committed_steps=1, attempted_steps=1,
+        row['evidence_stats'].update(committed_steps=400, attempted_steps=400,
                                      minimum_margins=dict.fromkeys(MARGIN_NAMES, .2))
     assert audit_rows(rows, ['pc'], cases)['status'] == 'VALID'
     rows[0].update(change)
@@ -168,3 +168,77 @@ def test_feature_and_weight_layout():
     for key, value in [('obs_std', [1.]*29), ('plan_head', head[:-1]), ('cycle_s', 12.)]:
         with pytest.raises(ValueError):
             check_policy_contract(dict(p, **{key: value}), cfg)
+
+
+@pytest.mark.parametrize('changes', [
+    {'hit': False}, {'hit': 'True'}, {'total_failure': True}, {'total_failure': 0},
+    {'feasible': 'False'}, {'failed': True}, {'physical_violation': True},
+    {'min_margin': -.2}, {'min_margin': float('nan')}, {'G': -4.}, {'dD_km': 500.}, {'target_range_km': 10.},
+    {'reason': 'NOT_CERTIFIED'}, {'exception': {}}, {'G_end': 2.},
+])
+def test_generic_outcomes_reject_contradictory_terminal(changes):
+    from target_rl import config
+    from target_rl.v4r.validation import InvalidScientificOutcome, validate_outcome
+    rows, _ = sample()
+    cfg = config.load(config.ROOT/'configs/v4r_decision_restart_s23.yaml')
+    with pytest.raises(InvalidScientificOutcome):
+        validate_outcome(dict(rows[0], **changes), cfg=cfg)
+
+
+def test_every_payload_terminal_is_required_and_checked():
+    from target_rl import config
+    from target_rl.v4r.validation import InvalidScientificOutcome, validate_payload
+    rows, _ = sample()
+    cfg = config.load(config.ROOT/'configs/v4r_decision_restart_s23.yaml')
+    for malformed in [dict(baseline=rows[0]), dict(candidate=rows[0]),
+                      dict(baseline=rows[0], candidate={'G': float('nan')}),
+                      dict(baseline=rows[0], candidate=rows[1], advantage=1.),
+                      dict(result=rows[0], outcome=rows[1])]:
+        with pytest.raises(InvalidScientificOutcome):
+            validate_payload(malformed, cfg=cfg)
+
+
+def test_manifest_requires_equal_scenario_parameters():
+    from target_rl.v4r.paired_evidence import validate_manifest
+    _, cases = sample()
+    for case in cases:
+        case.update(scenario_id='L2_7', scenario=dict(level='L2', seed=7, k_drag=1.))
+    validate_manifest(cases, ['pc'])
+    cases[1]['scenario']['k_drag'] = 1.5
+    with pytest.raises(ValueError, match='scenario parameters'):
+        validate_manifest(cases, ['pc'])
+    del cases[1]['scenario']
+    with pytest.raises(ValueError, match='scenario parameters'):
+        validate_manifest(cases, ['pc'])
+
+
+def test_invalid_or_empty_cached_validation_cannot_be_promoted():
+    from target_rl.v4r.paired_evidence import require_valid
+    ok = dict(status='VALID', errors=[], expected=2)
+    require_valid(ok, expected=2)
+    for item in [{}, {'errors': []}, dict(ok, status='INVALID'), dict(ok, expected=0),
+                 dict(ok, expected=1), dict(ok, errors=['conflict']), dict(ok, expected=True)]:
+        with pytest.raises(ValueError):
+            require_valid(item, expected=2)
+
+
+def test_empty_timeline_disguised_as_success_is_rejected(tmp_path):
+    from target_rl.v4r.paired_evidence import check_evidence
+    rows, cases = sample()
+    row, case = rows[0], cases[0]
+    row['evidence_stats'].update(committed_steps=0, attempted_steps=0, minimum_margins={})
+    assert audit_rows(rows, ['pc'], cases)['status'] == 'INVALID'
+    folder = tmp_path/'pc'
+    folder.mkdir()
+    path = folder/(row['case_id']+'.jsonl.gz')
+    with gzip.open(path, 'wt', encoding='utf-8') as stream:
+        print(json.dumps(dict(kind='header', schema='plan-flight-evidence/1',
+                              initial_state={'attributes': {'t': 1200., 's0': 0.,
+                                                            'x': [20000., 1250., 0., 100000.]}},
+                              metadata=dict(method='strong_pc_morph', case=row['case_id']))), file=stream)
+        print(json.dumps(dict(row, kind='outcome', exception=None, target=case['target']['name'])), file=stream)
+    row['evidence_sha256'] = file_sha256(path)
+    with pytest.raises(ValueError, match='counts'):
+        check_evidence(tmp_path, row, case)
+    with pytest.raises(ValueError, match='counts'):
+        check_evidence(tmp_path, row, case, expected_start_s=1200.)

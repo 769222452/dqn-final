@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import gzip
-import json
 from pathlib import Path
 import time
 import traceback
@@ -17,6 +16,7 @@ from target_rl.plan_evidence import snapshot_flight
 from .actions import action_manifest
 from .rollout import ParentPolicy, paired_label, run_from_snapshot
 from .validation import validate_payload
+from .paired_evidence import strict_json
 
 
 def _now():
@@ -29,7 +29,11 @@ def _complete_gzip(path: Path):
     with gzip.open(path, 'rt', encoding='utf-8') as stream:
         last = None
         for line in stream:
-            last = json.loads(line)
+            if last is not None and last.get('kind') == 'outcome':
+                raise IdentityMismatch('Records after branch outcome footer: '+str(path))
+            last = strict_json(line)
+            if not isinstance(last, dict):
+                raise IdentityMismatch('Invalid branch evidence record: '+str(path))
     if last is None or last.get('kind') != 'outcome':
         raise IdentityMismatch("Branch evidence has no final outcome footer: " + str(path))
     return last
@@ -83,16 +87,30 @@ class V4RStore:
                    key=key, reason=reason)
         self.store.write_result('unreachable', key, row, content_hash(key))
 
-    def _attempt(self, key, operation):
+    def _attempt(self, key, operation, *, publish=None):
+        """Durably stage the exact validated output before acknowledging completion.
+
+        A failed publication leaves the recoverable record in place. A successful
+        PlanStore publication owns the full bytes, so only its digest need remain
+        in the attempt log. Read-only prefix cache checks retain their own protocol.
+        """
         job_id = content_hash(dict(experiment=self.identity, geometry_permission=self.morph, job=key))
         folder = self.out / ('morph' if self.morph else 'fixed') / 'attempts' / job_id
         folder.mkdir(parents=True, exist_ok=True)
         completed_hashes = set()
-        for prior_path in sorted(folder.glob('*.json')):
-            prior = json.loads(prior_path.read_text(encoding='utf-8'))
-            if (prior.get('schema') != 'v4r-attempt/1' or prior.get('job_id') != job_id or
+        ready = None
+        staging = folder/'publication.pending'
+        for prior_path in sorted(folder.glob('*.json')) + ([staging] if staging.exists() else []):
+            prior = strict_json(prior_path.read_text(encoding='utf-8'))
+            if (not isinstance(prior, dict) or prior.get('schema') not in ('v4r-attempt/1', 'v4r-attempt/2')
+                    or prior.get('job_id') != job_id or
                     content_hash(prior.get('key')) != content_hash(key) or
                     prior.get('identity', self.identity) != self.identity or
+                    (prior['schema'] == 'v4r-attempt/2' and
+                     ('sha256' not in prior or 'identity' not in prior)) or
+                    (prior_path == staging and (prior['schema'] != 'v4r-attempt/2' or
+                                               prior.get('status') != 'COMPLETED' or
+                                               'result' not in prior)) or
                     prior.get('status') not in ('COMPLETED', 'INTERRUPTED', 'ENGINEERING_EXCEPTION') or
                     ('sha256' in prior and prior['sha256'] != content_hash(
                         {field: value for field, value in prior.items() if field != 'sha256'}))):
@@ -108,21 +126,43 @@ class V4RStore:
                         any(char not in '0123456789abcdef' for char in digest)):
                     raise IdentityMismatch('Completed V4R attempt has no valid result hash: '+str(prior_path))
                 completed_hashes.add(digest)
+                if 'result' in prior:
+                    if digest != content_hash(prior['result']):
+                        raise IdentityMismatch('Unpublished attempt payload changed: '+str(prior_path))
+                    validate_payload(prior['result'], context=f'restored {key}', cfg=self.cfg)
+                    ready = prior
         if len(completed_hashes) > 1:
             raise IdentityMismatch('Conflicting completed V4R attempts: '+str(folder))
+
+        def publish_ready(attempt):
+            result = attempt['result']
+            marker = {k: v for k, v in attempt.items() if k not in ('sha256', 'result')}
+            marker['sha256'] = content_hash(marker)
+            # The staged bytes are already durable. Record the physical attempt
+            # before publishing so even a crash immediately after the PlanStore
+            # write cannot lose its timing or count. Publication is idempotent.
+            _write_once(folder/'completed.json', marker)
+            publish(result)
+            # Only remove the staging copy after both immutable writes succeeded.
+            staging.unlink(missing_ok=True)
+            return result
+
+        if ready is not None:
+            return publish_ready(ready) if publish is not None else ready['result']
+        if completed_hashes and key.get('kind') != 'prefix':
+            # A legacy digest alone cannot establish which parts of a new result
+            # changed. Do not rerun or poison the job with an engineering failure.
+            raise IdentityMismatch('Completed attempt missing its published payload: '+str(folder))
         path = folder / (uuid.uuid4().hex + '.json')
         start = time.perf_counter()
         started_at = _now()
         try:
             output = operation()
             validate_payload(output, context=f'{key}', cfg=self.cfg)
-            if completed_hashes and content_hash(output) not in completed_hashes:
-                raise IdentityMismatch('Recomputed V4R job differs from an unpublished completed attempt: '+
-                                       str(folder))
         except BaseException as exc:
             status = ('INTERRUPTED' if isinstance(exc, (InterruptedError, KeyboardInterrupt))
                       else 'ENGINEERING_EXCEPTION')
-            attempt = dict(schema='v4r-attempt/1', identity=self.identity,
+            attempt = dict(schema='v4r-attempt/2', identity=self.identity,
                            job_id=job_id, key=key, started=started_at,
                            wall_s=time.perf_counter()-start, status=status,
                            exception=type(exc).__name__, message=str(exc),
@@ -130,11 +170,21 @@ class V4RStore:
             attempt['sha256'] = content_hash(attempt)
             _write_once(path, attempt)
             raise
-        attempt = dict(schema='v4r-attempt/1', identity=self.identity,
+        digest = content_hash(output)
+        if completed_hashes:
+            if digest not in completed_hashes:
+                raise IdentityMismatch('Cached prefix differs from completed attempt: '+str(folder))
+            return output
+        attempt = dict(schema='v4r-attempt/2', identity=self.identity,
                        job_id=job_id, key=key, started=started_at,
                        wall_s=time.perf_counter()-start, status='COMPLETED',
-                       result_sha256=content_hash(output))
+                       result_sha256=digest)
+        if key.get('kind') != 'prefix':
+            attempt['result'] = output
         attempt['sha256'] = content_hash(attempt)
+        if publish is not None:
+            _write_once(staging, attempt)
+            return publish_ready(attempt)
         _write_once(path, attempt)
         return output
 
@@ -148,9 +198,9 @@ class V4RStore:
         if cached is not None:
             validate_payload(cached, context=f'cached baseline {key}', cfg=self.cfg)
             return cached
-        outcome = self._attempt(key, lambda: run_from_snapshot(snapshot, parent, self.cfg))
-        self.store.write_result('baselines', key, outcome, dependency)
-        return outcome
+        return self._attempt(key, lambda: run_from_snapshot(snapshot, parent, self.cfg),
+                             publish=lambda output: self.store.write_result(
+                                 'baselines', key, output, dependency))
 
     def label(self, case, t, parent: ParentPolicy, action_id: int):
         state_case = self.state_case(case['case_id'], parent)
@@ -164,12 +214,11 @@ class V4RStore:
         key = dict(case=state_case, t=float(t), snapshot=snapshot_hash(snapshot),
                    parent=parent.identity, action_id=action_id,
                    action_manifest_hash=content_hash(parent.manifest['action_manifest']))
-        row = self._attempt(key, lambda: paired_label(
+        return self._attempt(key, lambda: paired_label(
             snapshot, parent, action, self.cfg, experiment_id=self.identity,
             scenario_id=case['scenario_id'], target_id=case['target_id'],
-            case_id=case['case_id'], baseline=base))
-        self.store.write_plan(state_case, t, action_id, row, status='completed')
-        return row
+            case_id=case['case_id'], baseline=base),
+            publish=lambda row: self.store.write_plan(state_case, t, action_id, row, status='completed'))
 
     def labels_for_parent(self, parent: ParentPolicy, *, compact=False, allowed_states=None):
         """Return only the caller's planned complete tables for this parent.
@@ -248,14 +297,30 @@ class V4RStore:
             if parent is None:
                 raise ValueError('Policy flight needs a frozen parent')
             operation = lambda: full_policy_flight(case, parent, self.cfg, evidence_path)
-        outcome = self._attempt(key, operation)
-        row = dict(schema='v4r-full-flight/1', key=key, outcome=outcome)
-        if evidence_path is not None:
-            _complete_gzip(evidence_path)
-            row['evidence_file'] = relative.as_posix()
-            row['evidence_sha256'] = file_sha256(evidence_path)
-        self.store.write_result('flights', key, row, dep)
-        return row
+
+        def prepare():
+            row = dict(schema='v4r-full-flight/1', key=key, outcome=operation())
+            if evidence_path is not None:
+                row['evidence_file'] = relative.as_posix()
+                row['evidence_sha256'] = file_sha256(evidence_path)
+            return row
+
+        def publish(row):
+            _validate_flight_wrapper(row, key, self.cfg)
+            if evidence:
+                # On recovery, refer to the *original* immutable evidence path.
+                path = (self.out/row['evidence_file']).resolve()
+                if (path.parent != (self.out/relative.parent).resolve() or
+                        not path.name.startswith(job_id+'.') or not path.name.endswith('.jsonl.gz')
+                        or file_sha256(path) != row['evidence_sha256']):
+                    raise IdentityMismatch('Staged full-flight evidence changed')
+                footer = _complete_gzip(path)
+                result = row['outcome']['result']
+                if footer != dict(kind='outcome', **{k: v for k, v in result.items() if k != 'wall_s'}):
+                    raise IdentityMismatch('Staged full-flight outcome differs from evidence')
+            self.store.write_result('flights', key, row, dep)
+
+        return self._attempt(key, prepare, publish=publish)
 
     def read_verified_flight(self, case, method, parent=None, *, evidence=False):
         """Read a completed flight for checkpoint verification without launching it."""

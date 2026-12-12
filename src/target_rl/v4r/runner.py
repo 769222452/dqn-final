@@ -20,7 +20,7 @@ from target_rl import config
 from target_rl.joint_experiment import execution_lock
 from target_rl.plan_identity import (IdentityMismatch, _write_once,
                                      build_experiment_identity, content_hash,
-                                     file_sha256, freeze_identity, verify_identity)
+                                     file_sha256, freeze_identity)
 
 from .actions import action_manifest
 from .benchmark import run_benchmark
@@ -974,7 +974,7 @@ def run_evaluate(out, manifest, cfg, splits, workers, budget):
                           outcomes=outcomes, completed_at=_now())
             record['sha256'] = content_hash(record)
             _write_once(path, record)
-        result[name] = dict(cases=ntest, path=str(path.relative_to(out)))
+        result[name] = dict(cases=ntest, path=path.relative_to(out).as_posix())
         print(f'V4R independent test: {name} {ntest}/{ntest}', flush=True)
     return result
 

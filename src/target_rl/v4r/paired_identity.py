@@ -61,10 +61,9 @@ def controller_contracts(methods, models, baseline, margin):
     return contracts
 
 
-def evaluation_manifest(root, cfg, cases, methods, controllers, models, workers):
-    validate_manifest(cases, methods)
+def evaluation_metadata(root, cfg, methods):
+    """Active evaluation contract, also used for rereading cached evidence."""
     region = cfg['v4r']['region_file']
-    deps = dependency_manifest(cfg, root, active_only=True)
     features = ['altitude', 'speed', 'flight_path_angle', 'mission_time', 'remaining_range',
                 'speed_minus_target', 'local_density_ratio', 'dynamic_pressure_ratio',
                 'estimated_lift_scale', 'estimated_drag_scale', 'previous_density_ratio',
@@ -72,14 +71,21 @@ def evaluation_manifest(root, cfg, cases, methods, controllers, models, workers)
                 'current_morph', 'lift_request', 'prediction_age', 'prediction_valid',
                 'phase_1', 'phase_2', 'phase_3', 'current_morph_again', 'estimated_drag_scale_minus_one',
                 'previous_r1', 'previous_r2', 'previous_r3', 'previous_w1', 'previous_w2', 'previous_w3']
-    return dict(schema='learned-drag-evaluation-manifest/1', cases=cases, methods=list(methods),
-                controllers=controllers, models=models, resolved_config=cfg, config_sha256=content_hash(cfg),
-                source=source_identity(root), dependencies=deps, target_region=file_manifest(root, [region]),
+    return dict(target_region=file_manifest(root, [region]),
                 **({'protocol_sha256': file_sha256(
                     root/'experiments/v4r/mbrl_policy_20261208/PROTOCOL.md')}
                    if any(name.startswith('mbrl_') for name in methods) else {}),
                 policy_feature_order=features, feature_units='dimensionless after source-defined scaling',
-                timing_units='wall seconds', runtime=runtime_versions(), configured_workers=workers,
+                timing_units='wall seconds')
+
+
+def evaluation_manifest(root, cfg, cases, methods, controllers, models, workers):
+    validate_manifest(cases, methods)
+    deps = dependency_manifest(cfg, root, active_only=True)
+    return dict(schema='learned-drag-evaluation-manifest/1', cases=cases, methods=list(methods),
+                controllers=controllers, models=models, resolved_config=cfg, config_sha256=content_hash(cfg),
+                source=source_identity(root), dependencies=deps, **evaluation_metadata(root, cfg, methods),
+                runtime=runtime_versions(), configured_workers=workers,
                 scheduler_allocation={key: os.environ.get(key) for key in
                                       ('SLURM_JOB_ID', 'SLURM_CPUS_PER_TASK', 'SLURM_JOB_CPUS_PER_NODE',
                                        'SLURM_MEM_PER_NODE')})

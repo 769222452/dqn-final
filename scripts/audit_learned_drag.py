@@ -71,8 +71,15 @@ def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=
         raise ValueError("select one evidence source")
     manifest, opened, result = map(load, (manifest_path, opened_path, result_path))
     methods, cases = manifest['methods'], manifest['cases']
-    if result.get('schema') != 'v4r-learned-drag-paired-test/2':
+    if result.get('schema') not in ('v4r-learned-drag-paired-test/2', 'v4r-learned-drag-paired-test/3'):
         raise ValueError("unknown result schema")
+    bootstrap = {}
+    if result['schema'].endswith('/3'):
+        bootstrap = opened.get('bootstrap')
+        if (not isinstance(bootstrap, dict) or set(bootstrap) != {'seed', 'replicates'}
+                or any(type(v) is not int for v in bootstrap.values())
+                or bootstrap['seed'] < 0 or bootstrap['replicates'] <= 0):
+            raise ValueError('missing or invalid bootstrap identity')
     if (methods != opened['methods'] or len(cases) != opened['cases'] or result['opened'] != opened
             or opened['models'] != manifest['models']):
         raise ValueError("opening, independent manifest and result identities differ")
@@ -103,7 +110,7 @@ def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=
         if archive_index is not None:
             audit['archive_files_matched'] = check_archive_index(archive_index, rows, cases)
             audit['evidence_files'] = 'EXPORTED_DIGEST_HEADER_OUTCOME_MATCHED'
-        current = _summarize_valid_rows(rows, methods, cases)
+        current = _summarize_valid_rows(rows, methods, cases, **bootstrap)
         legacy = 'manifest_sha256' not in opened
         compare_summary(current, result['summary'], legacy=legacy)
         formal = methods == ['strong_pc_morph', 'mbrl_policy'] and opened.get('seeds') == [72000, 72255]

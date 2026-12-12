@@ -81,26 +81,61 @@ def test_interrupted_attempt_can_resume_without_erasing_original(tmp_path):
     assert original[0] in records
 
 
-def test_unpublished_completed_attempt_requires_identical_recomputed_result(tmp_path):
+def test_unpublished_completed_attempt_recovers_exact_payload_without_recompute(tmp_path):
     store = _store(tmp_path)
     key = dict(case='case_4', t=144.0, action_id=3)
     original = _valid_payload()
+    original['result']['wall_s'] = .01
     assert store._attempt(key, lambda: original) == original
     first = _attempts(store, key)
     assert len(first) == 1 and first[0]['status'] == 'COMPLETED'
-    # _attempt is the pre-publication portion of a job. A simulated crash
-    # leaves its attempt but no PlanStore result; an exact rerun may proceed.
-    assert store._attempt(key, lambda: _valid_payload()) == original
-    assert len(_attempts(store, key)) == 2
+    assert store._attempt(key, lambda: pytest.fail('should not rerun')) == original
+    assert _attempts(store, key) == first
 
-    changed = _valid_payload()
-    changed['result']['G'] = 0.5
-    with pytest.raises(IdentityMismatch, match='differs from an unpublished completed attempt'):
-        store._attempt(key, lambda: changed)
-    attempts = _attempts(store, key)
-    assert len(attempts) == 3
-    assert [row['status'] for row in attempts].count('COMPLETED') == 2
-    assert [row['status'] for row in attempts].count('ENGINEERING_EXCEPTION') == 1
+    path = next((tmp_path/'fixed'/'attempts').glob('*/*.json'))
+    changed = json.loads(path.read_text(encoding='utf-8'))
+    changed['result']['result']['wall_s'] = .02
+    changed['sha256'] = content_hash({k: v for k, v in changed.items() if k != 'sha256'})
+    path.write_text(json.dumps(changed), encoding='utf-8')
+    with pytest.raises(IdentityMismatch, match='payload changed'):
+        store._attempt(key, lambda: pytest.fail('should not rerun'))
+
+
+def test_publication_failure_recovers_staged_output_and_keeps_attempt_time(tmp_path):
+    store = _store(tmp_path)
+    key = dict(case='case_4', t=144., action_id=3)
+    output = _valid_payload()
+    output['result']['wall_s'] = .01
+
+    def fail(_):
+        raise OSError('store unavailable')
+
+    with pytest.raises(OSError, match='unavailable'):
+        store._attempt(key, lambda: output, publish=fail)
+    assert len(_attempts(store, key)) == 1
+    pending = next((tmp_path/'fixed'/'attempts').glob('*/publication.pending'))
+    staged = json.loads(pending.read_text(encoding='utf-8'))
+    saved = []
+    assert store._attempt(key, lambda: pytest.fail('duplicate work'), publish=saved.append) == output
+    assert saved == [output] and not pending.exists()
+    marker, = _attempts(store, key)
+    assert marker['wall_s'] == staged['wall_s']
+    assert marker['result_sha256'] == content_hash(output)
+
+
+def test_legacy_digest_only_requires_inspection_without_poisoning_retry(tmp_path):
+    store = _store(tmp_path)
+    key = dict(case='case_4', t=144., action_id=3)
+    store._attempt(key, _valid_payload)
+    path = next((tmp_path/'fixed'/'attempts').glob('*/*.json'))
+    record = json.loads(path.read_text(encoding='utf-8'))
+    record.pop('result')
+    record['schema'] = 'v4r-attempt/1'
+    record['sha256'] = content_hash({k: v for k, v in record.items() if k != 'sha256'})
+    path.write_text(json.dumps(record), encoding='utf-8')
+    with pytest.raises(IdentityMismatch, match='missing its published payload'):
+        store._attempt(key, lambda: pytest.fail('duplicate work'))
+    assert _attempts(store, key) == [record]
 
 
 def test_completed_flight_reader_never_launches_missing_job(tmp_path):

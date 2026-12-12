@@ -138,6 +138,91 @@ def _train_head(X, Y, vX, vY, hidden, seed, cfg):
                              holdout_rmse=rmse(vX, vY))
 
 
+def _fit_counts(visits):
+    """Each visit contributes (held out, all labels, labels used by either head)."""
+    out = {f'{fold}_{unit}': 0 for fold in ('total', 'fitted', 'holdout', 'excluded')
+           for unit in ('flights', 'plans')}
+    for held, total, used in visits:
+        fold = 'holdout' if held else 'fitted'
+        out['total_flights'] += 1
+        out['total_plans'] += total
+        out[f'{fold}_flights'] += int(used > 0)
+        out[f'{fold}_plans'] += used
+        out['excluded_flights'] += int(used == 0)
+        out['excluded_plans'] += total - used
+    return out
+
+
+def _collection_visits(policy, collections):
+    # Historical policies retained only aggregate counts. Reconstruct the same
+    # round-qualified sample names and short-visit filter as train_policy.
+    repeated = (policy.get('fit_identity') or {}).get('repeated_scenarios', False)
+    held = set(policy['holdout_scenarios'])
+    remaining = set(policy['fit_cases'])
+    if len(remaining) != policy['n_flights']:
+        raise ValueError('duplicate or missing policy fit case')
+    groups = set()
+    for i, index in enumerate(collections):
+        for row in index['flights']:
+            total = row['n_plans']
+            if type(total) is not int or total < 0:
+                raise ValueError('invalid plan count')
+            if total < 2:
+                continue
+            case = row['case']
+            name = f'r{i}_{case}' if repeated else case
+            if name not in remaining:
+                raise ValueError(f'unexpected or duplicate fit case: {name}')
+            remaining.remove(name)
+            group = case.rsplit('_', 1)[0]
+            groups.add(group)
+            used = total
+            if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
+                counts = row.get('label_status_counts')
+                if (not isinstance(counts, dict) or set(counts) - LABEL_STATUSES
+                        or any(type(n) is not int or n < 0 for n in counts.values())
+                        or sum(counts.values()) != total):
+                    raise ValueError(f'invalid label counts for {name}')
+                used = sum(counts.get(k, 0) for k in TRAINABLE_LABEL_STATUSES)
+            yield group in held, total, used
+    if remaining or not held <= groups:
+        raise ValueError('incomplete collection or mismatched holdout scenarios')
+
+
+def policy_fit_counts(policy, collections=None):
+    """Report cumulative visits after the short-flight filter, before and after label exclusion.
+
+    Pass verified collection indices from R0 onward for legacy models or to
+    cross-check a new model. A partly usable flight counts once in its fold.
+    An excluded flight has no usable labels in either head.
+    """
+    saved = policy.get('fit_counts')
+    if collections is None and saved is None:
+        raise ValueError('historical fit counts require the original collection indices')
+    counts = saved if collections is None else _fit_counts(_collection_visits(policy, collections))
+    if (not isinstance(counts, dict) or counts.keys() != _fit_counts(()).keys()
+            or any(type(n) is not int or n < 0 for n in counts.values())
+            or (saved is not None and saved != counts)):
+        raise ValueError('invalid or inconsistent policy fit counts')
+    for unit in ('flights', 'plans'):
+        total = counts[f'total_{unit}']
+        if (total != policy[f'n_{unit}']
+                or total != sum(counts[f'{k}_{unit}'] for k in ('fitted', 'holdout', 'excluded'))):
+            raise ValueError(f'inconsistent policy {unit} denominator')
+    for fold in ('fitted', 'holdout', 'excluded'):
+        if counts[f'{fold}_flights'] > counts[f'{fold}_plans']:
+            raise ValueError(f'inconsistent {fold} flight and plan counts')
+    if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
+        label = policy['label_training']
+        for prefix, fold in [('train', 'fitted'), ('holdout', 'holdout')]:
+            if counts[f'{fold}_plans'] != (label[f'{prefix}_plan_labels']
+                                          + label[f'{prefix}_correction_labels']):
+                raise ValueError(f'inconsistent {fold} label counts')
+    elif counts['excluded_plans']:
+        raise ValueError('legacy fit cannot exclude individual labels')
+    return dict(counts)
+
+
 def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed=20261208,
                holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None,
                label_statuses=None, training_targets=None):
@@ -228,6 +313,10 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
                n_flights=len(samples), n_plans=int(sum(len(s[2]) for s in samples)),
                holdout_scenarios=sorted(hold), fit_cases=sorted(names), fit_identity=fit_identity,
                drag_model=deepcopy(drag_model))
+    out['fit_counts'] = _fit_counts(
+        (scen[i] in hold, len(plans), len(plans) if label_statuses is None else
+         sum(s in TRAINABLE_LABEL_STATUSES for s in label_statuses[i]))
+        for i, (_, _, plans) in enumerate(samples))
     if label_statuses is not None:
         from collections import Counter
         counts = dict(sorted(Counter(str(s) for status in label_statuses for s in status).items()))
@@ -241,10 +330,11 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     return out
 
 
-def verify_policy(policy):
+def verify_policy(policy, *, cfg=None):
     from target_rl.plan_identity import content_hash
-    from .drag_residual import verify_model
-    if policy.get('schema') not in (SCHEMA, STATUS_SCHEMA_V3, STATUS_SCHEMA) or policy.get('sha256') != content_hash(
+    from . import drag_nn, drag_residual
+    from .paired_identity import check_policy_contract
+    if not isinstance(policy, dict) or policy.get('schema') not in (SCHEMA, STATUS_SCHEMA_V3, STATUS_SCHEMA) or policy.get('sha256') != content_hash(
             {k: v for k, v in policy.items() if k != 'sha256'}):
         raise ValueError('Policy identity mismatch')
     if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
@@ -256,11 +346,27 @@ def verify_policy(policy):
         if not isinstance(label, dict) or label.get('schema') != expected_contract or \
                 label.get('excluded_statuses') != expected_excluded:
             raise ValueError('Policy label-status training identity mismatch')
-    for head in ('plan_head', 'correction_head'):
-        for p in policy[head]:
-            if not np.isfinite(np.asarray(p, float)).all():
-                raise ValueError('Nonfinite policy weights')
-    verify_model(policy['drag_model'])
+    # Archived models can be checked without loading the caller's default task.
+    # An explicit config additionally binds the ratio range to that experiment.
+    try:
+        box = np.asarray(policy['bounds'])
+        if (box.shape != (2, 6) or box.dtype.kind not in 'iuf'
+                or not np.isfinite(box).all() or not (box[0] < box[1]).all()):
+            raise ValueError('invalid policy bounds')
+        if cfg is None:
+            cfg = {'predictor_corrector': {'r_bounds': box[:, 0]}}
+        check_policy_contract(policy, cfg)
+        margin = policy['certifier_q_margin']
+        if margin is not None and (type(margin) not in (float, int) or not 0 <= margin < 1):
+            raise ValueError('invalid policy margin')
+        if 'fit_counts' in policy:
+            policy_fit_counts(policy)
+        drag = policy['drag_model']
+        if not isinstance(drag, dict) or drag.get('schema') not in (drag_nn.SCHEMA, drag_residual.SCHEMA):
+            raise ValueError('invalid embedded drag model')
+        drag_residual.verify_model(drag)
+    except (KeyError, IndexError, TypeError, OverflowError) as exc:
+        raise ValueError('incomplete or malformed policy contract') from exc
     return policy
 
 

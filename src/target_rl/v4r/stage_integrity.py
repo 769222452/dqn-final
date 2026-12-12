@@ -131,7 +131,9 @@ def verify_evaluation(out, manifest, cfg, test_cases, marker):
     rows = {}
     for name, (morph, policy_hash) in expected.items():
         relative = f'evaluation/{name}.json'
-        if marker[name] != {'cases': ntest, 'path': relative}:
+        # Legacy Windows archives used a single native separator in this marker.
+        if marker[name] not in ({'cases': ntest, 'path': relative},
+                                {'cases': ntest, 'path': relative.replace('/', '\\')}):
             raise IdentityMismatch('Evaluation stage marker points to a different method: '+name)
         record = _read(out/relative)
         raw = {key: value for key, value in record.items() if key != 'sha256'}

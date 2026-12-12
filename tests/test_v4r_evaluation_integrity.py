@@ -1,6 +1,7 @@
 """Independent-test aggregates cannot promote invalid cached flights to results."""
 
 import gzip
+import math
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -25,7 +26,7 @@ def _cfg(seeds=(17,), bootstrap=None):
 
 def _terminal():
     return dict(failure_category='COMPLETED_MISS', exception=None, reason='END',
-                G=0.0, t_end=1200.0, range_km=1200.0, V_end=1300.0,
+                G=-.5 * math.log2(math.hypot(2., .4)), t_end=1200.0, range_km=1200.0, V_end=1300.0,
                 dD_km=-10.0, dV_mps=10.0, hit=False,
                 physical_violation=False, total_failure=False,
                 n_switches=0, wall_s=1.0, evidence_stats={})
@@ -42,6 +43,7 @@ def _cases():
     {'wall_s': float('nan')},
     {'evidence_stats': {'minimum_margins': {'heat': '+Infinity'}}},
     {'hit': True},
+    {'evidence_stats': {'attempted_steps': 0, 'committed_steps': 0}},
     {'physical_violation': True},
 ])
 def test_evaluation_outcome_validation_rejects_non_scientific_rows(change):
@@ -266,6 +268,8 @@ def test_cached_evaluation_stage_rechecks_policy_and_scientific_case(tmp_path, m
         marker[name] = {'cases': 1024, 'path': f'evaluation/{name}.json'}
     cfg = _cfg()
     manifest = {'id': 'experiment'}
+    # A historical Windows marker can coexist with current POSIX markers.
+    marker['legacy_fixed']['path'] = r'evaluation\legacy_fixed.json'
     rows = stage_integrity.verify_evaluation(tmp_path, manifest, cfg, cases, marker)
     assert set(rows) == set(names)
     assert len(checked) == len(names)*len(cases)

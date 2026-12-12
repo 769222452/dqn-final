@@ -35,3 +35,10 @@ then run `../recovery_rank_20261211/analyze.py` on this evidence directory to
 analyze same-state nominal ranking versus certified task return. A new
 policy needs a separate training protocol and a complete paired development
 evaluation. The 800-case final test remains unopened here.
+
+The version 2 summary counts baseline violations once per recorded baseline.
+It separately reports affected parent cases and pairs that share a failed
+baseline. A complete case requires each reached checkpoint to have its screen,
+verified baseline and every retained candidate. Read older version 1 summaries
+with their original pair-level counting convention. Never write revised
+summaries into a frozen run from another source revision.
