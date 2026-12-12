@@ -21,7 +21,7 @@ OPS="$V4R_OPS"
 HERE="$V4R_SRC/experiments/v4r/full_dagger_convergence_20261210"
 # Slurm executes a copy. Reject a queued script superseded before allocation.
 cmp -s "$0" "$HERE/cloud_job.sbatch" || { echo 'Stale job script' >&2; exit 1; }
-bash "$HERE/one_stage.sh" --bind
+bash "$V4R_ROOTLESS_EXEC" bash "$HERE/one_stage.sh" --bind
 printf '%s\n' "$SLURM_JOB_ID" >> "$OPS/job_chain.txt"
 date -Is > "$OPS/started-${SLURM_JOB_ID}.txt"
 set +e
