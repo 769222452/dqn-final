@@ -1,0 +1,91 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>航程与末速 · 两组仿真终点</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f5f7;color:#162c3b;margin:0;font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1300px;margin:0 auto;padding:26px 32px 35px}h1,h2,p{margin:0}h1{font-size:clamp(24px,2.55vw,35px);font-weight:650;letter-spacing:.025em}h2{font-size:16px;font-weight:600}header,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{margin-bottom:19px}header p{margin-top:7px}.sub{font-size:14px;color:#516878;line-height:1.65}.paper{background:#fff;border:1px solid #d6e0e5;border-radius:8px}.columns{display:grid;grid-template-columns:1.48fr 1fr}.left{padding:20px 19px 7px}.right{padding:22px 24px;border-left:1px solid #dce5ea;background:#fbfcfd;border-radius:0 8px 8px 0}svg{width:100%;display:block;overflow:visible}#map{touch-action:none;cursor:crosshair;margin-top:12px}svg text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;fill:#4c6272;font-size:14px}.legend{display:flex;align-items:center;gap:18px;font-size:14px;flex-wrap:wrap}.blue{color:#106790}.rust{color:#af461f}.symbol{display:inline-block;width:10px;height:10px;background:currentColor;margin-right:7px;vertical-align:1px}.blue .symbol{border-radius:50%}.rust .symbol{transform:rotate(45deg);width:9px;height:9px}label{font-size:14px;cursor:pointer;white-space:nowrap}input{accent-color:#125f7c;vertical-align:middle}input[type=range]{display:block;width:100%;margin:17px 0 3px;cursor:pointer}.barbox{padding-bottom:14px;border-bottom:1px solid #dae3e9}.speed{font-size:31px;letter-spacing:-.02em;font-weight:650;line-height:1.2}.speed small{font-size:15px;font-weight:500;color:#526878}button{background:#fff;color:#1c5269;padding:5px 11px;border:1px solid #c5d6dd;border-radius:4px;cursor:pointer;font-size:14px}button:hover{background:#e7f1f8}.data{padding-top:19px}#bar{margin:9px 0 3px}.row{display:grid;grid-template-columns:1.04fr .9fr 1fr;gap:10px;font-size:15px;padding:13px 0;border-bottom:1px solid #e1e8ec}.row>div:not(:first-child){text-align:right;white-space:nowrap}.row.head{font-size:13px;color:#546e7c}.helper{font-size:13px;line-height:1.65;color:#5a7280;margin:16px 0 0}.footer{margin:15px 0;font-size:14px;line-height:1.75;color:#435a6b}.tag{font-size:13px;color:#385162;font-weight:600;border-left:3px solid #06648c;padding:2px 0 2px 10px}.note{margin-top:17px;padding:12px 15px;background:#eaf2f6;line-height:1.75;font-size:14px}.opts{display:flex;align-items:center;gap:10px}.left .sub{font-size:13px;margin:4px 7px 8px}.bottom{border-top:1px solid #dce5ea;padding:15px 23px}.bottom summary{cursor:pointer;font-size:14px}#detail{font-size:14px;line-height:1.85;overflow-wrap:anywhere;padding-top:8px}.hint{font-size:12px;color:#6d7e89}.empty{text-align:center;color:#71838d}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #156988;outline-offset:3px}
+@media(max-width:920px){.columns{display:block}main{padding:18px 11px}.right{border-left:0;border-top:1px solid #e0e9ec;padding:16px}.left{padding:15px 10px}#map,.right{max-width:700px;margin:auto}.legend{gap:10px}#bar{max-width:470px;margin:5px auto}}
+</style></head>
+<body><main>
+<header><div><h1>1200 s 航程与末速</h1><p class="sub" id="byline"></p></div><span class="tag" id="tag"></span></header>
+<div class="paper">
+<div class="columns"><section class="left">
+<div class="line"><div class="legend"><span class="blue"><i class="symbol"></i>允许变构</span><span class="rust"><i class="symbol"></i>固定构型</span></div>
+<div class="opts"><label><input type="checkbox" id="tol" checked> 容差范围</label><label><input type="checkbox" id="hull"> 经验凸包</label></div></div>
+<svg id="map" viewBox="0 0 680 488" role="img" aria-label="两组完整终点，浅色区表示单条轨迹可覆盖的目标范围"></svg>
+<p class="sub">点击图面或拖动横线选择末速。浅色矩形对应航程 ±5 km、末速 ±25 m/s 的目标容差。</p>
+</section>
+<aside class="right">
+<div class="barbox">
+<div class="line"><h2>目标末速</h2><button onclick="change(data.initial)">重置</button></div>
+<div class="line" style="margin-top:10px"><div class="speed"><span id="read"></span> <small>m/s</small></div>
+<div class="opts"><button id="minus" aria-label="降低末速">− 5</button><button id="plus" aria-label="增加末速">＋ 5</button></div></div>
+<input type="range" id="velocity" step="1" aria-label="目标末速">
+<div class="line hint"><span id="minv"></span><span id="maxv"></span></div>
+</div>
+<div class="data"><h2>该末速下有样本覆盖的目标航程</h2>
+<svg id="bar" viewBox="0 0 430 143" role="img" aria-label="固定构型和允许变构的离散航程区间"></svg>
+<div class="row head"><div>组别</div><div>符合末速</div><div>分离区间数</div></div>
+<div id="nums"></div>
+<p class="helper" id="guide"></p>
+<p class="note">有色段由完整终点的容差范围合并得到。白色空隙表示现有扫描缺少对应样本，无法据此判定不可达。</p>
+</div></aside></div>
+<div class="bottom"><details><summary>查看当前末速对应的各段目标航程（km）</summary><div id="detail"></div></details></div>
+</div>
+<p class="footer" id="foot"></p>
+</main>
+<script>
+const data=__DATA__, el=id=>document.getElementById(id);
+const names=['允许变构','固定构型'],colors=['#126a91','#b64d24'],light=['#a9d2e3','#f0bea3'],cn=['blue','rust'];
+const [l,r,b,t]=data.bounds, X=x=>70+(x-l)*585/(r-l), Y=y=>423-(y-b)*392/(t-b), B=x=>72+(x-l)*348/(r-l);
+const rect=(x,y,w,h,fill,op=1)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" opacity="'+op+'"/>';
+const txt=(x,y,s,a='middle',style='')=>'<text text-anchor="'+a+'" x="'+x+'" y="'+y+'" style="'+style+'">'+s+'</text>';
+const line=(x,y,X,Y,c,w=1,d='')=>'<line x1="'+x+'" y1="'+y+'" x2="'+X+'" y2="'+Y+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+d+'"/>';
+const group=el('map'),v=el('velocity');el('tag').textContent=data.tag; el('byline').textContent=data.byline;el('foot').textContent=data.foot;
+v.min=b+25;v.max=t-25;el('minv').textContent=v.min;el('maxv').textContent=v.max;
+const dstep=(r-l)>800?200:100;
+function draw(){
+ let a='<defs><clipPath id="panel"><rect x="70" y="31" width="585" height="392"/></clipPath></defs>';
+ for(let x=Math.ceil(l/dstep)*dstep;x<=r;x+=dstep)a+=line(X(x),31,X(x),423,'#e0e9ee')+txt(X(x),445,x);
+ for(let y=Math.ceil(b/100)*100;y<=t;y+=100)a+=line(70,Y(y),655,Y(y),'#e0e9ee')+txt(59,Y(y)+4,y,'end');
+ a+=line(70,31,70,423,'#a7b7c3')+line(70,423,655,423,'#a7b7c3')+txt(363,477,'航程 / km','middle','font-size:16px')+txt(70,17,'末速 / (m/s)','start','font-size:15px');
+ a+='<g clip-path="url(#panel)">';
+ if(el('tol').checked)for(let i=0;i<2;i++)for(let [x,y] of data.p[i])a+=rect(X(x-5),Y(y+25),X(5)-X(-5),Y(-25)-Y(25),light[i],.53);
+ if(el('hull').checked)for(let i=0;i<2;i++)a+='<polygon points="'+data.h[i].map(([x,y])=>X(x)+','+Y(y)).join(' ')+'" fill="none" stroke="'+colors[i]+'" stroke-width="1.35" stroke-dasharray="6 4"/>';
+ const radius=data.p[0].length+data.p[1].length>450?1.85:3.8;
+ for(let i=0;i<2;i++)for(let [x,y] of data.p[i]){
+  let u=X(x),w=Y(y),title='<title>'+names[i]+' · '+x.toFixed(2)+' km / '+y.toFixed(2)+' m/s</title>';
+  let sty=' fill="'+colors[i]+'" stroke="white" stroke-width="'+(radius*.18)+'">';
+  a+=i===0?'<circle cx="'+u+'" cy="'+w+'" r="'+radius+'"'+sty+title+'</circle>':'<rect transform="translate('+u+' '+w+') rotate(45)" x="'+(-radius*.85)+'" y="'+(-radius*.85)+'" width="'+(1.7*radius)+'" height="'+(1.7*radius)+'"'+sty+title+'</rect>';
+ }
+ group.innerHTML=a+'</g><g id="slice" pointer-events="none"></g>';
+}
+function change(value){
+ v.value=Math.min(+v.max,Math.max(+v.min,Math.round(value)));
+ const z=+v.value;el('read').textContent=z;
+ let a=rect(70,Y(z+25),585,Y(z-25)-Y(z+25),'#455f72',.065)+line(70,Y(z),655,Y(z),'#384f61',1.5,'4 3')+rect(11,Y(z)-11,54,22,'#344b5e')+txt(38,Y(z)+5,z,'middle','fill:#fff;font-weight:600');
+ let u='',table='',detail='';
+ for(let x=Math.ceil(l/dstep)*dstep;x<=r;x+=dstep)u+=line(B(x),9,B(x),101,'#dde6ec')+txt(B(x),119,x,'middle','font-size:12px');
+ for(let i=0;i<2;i++){
+  const pts=data.p[i].filter(([x,y])=>Math.abs(y-z)<=25).map(arr=>arr[0]).sort((a,b)=>a-b), intervals=[];
+  for(let x of pts){let last=intervals[intervals.length-1]; if(last&&last[1]>=x-5)last[1]=Math.max(last[1],x+5);else intervals.push([x-5,x+5])}
+  const y=29+48*i;
+  u+=txt(61,y+5,names[i],'end','font-size:13px;fill:'+colors[i])+rect(72,y-8,348,16,'#ebf0f3');
+  for(let [x1,x2] of intervals)u+=rect(B(x1),y-8,B(x2)-B(x1),16,colors[i]);
+  table+='<div class="row"><div class="'+cn[i]+'">'+names[i]+'</div><div>'+pts.length+' 个终点</div><div>'+intervals.length+' 段</div></div>';
+  detail+='<div class="'+cn[i]+'">'+names[i]+'　'+(intervals.map(([s,e])=>s.toFixed(2)+'–'+e.toFixed(2)).join('，')||'本轮无对应样本')+'</div>';
+ }
+ el('slice').innerHTML=a; el('bar').innerHTML=u+txt(246,141,'目标航程 / km');
+ el('nums').innerHTML=table;el('detail').innerHTML=detail;
+ el('guide').textContent='本行统计末速在 '+(z-25)+' 至 '+(z+25)+' m/s 的完整轨迹。每个终点向左右各扩展 5 km，重叠区间合并。';
+}
+function drag(e){
+ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(group.getScreenCTM().inverse());
+ if(p.x>=65&&p.x<=666&&p.y>=20&&p.y<=435)change(b+(423-p.y)*(t-b)/392);
+}
+group.addEventListener('pointerdown',e=>{group.setPointerCapture(e.pointerId);drag(e)});
+group.addEventListener('pointermove',e=>{if(group.hasPointerCapture(e.pointerId))drag(e)});
+v.addEventListener('input',()=>change(v.value));
+el('minus').onclick=()=>change(+v.value-5);el('plus').onclick=()=>change(+v.value+5);
+for(let id of ['tol','hull'])el(id).onchange=()=>{draw();change(v.value)};
+draw();change(data.initial);
+</script></body></html>
