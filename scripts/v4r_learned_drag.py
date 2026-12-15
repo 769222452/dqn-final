@@ -364,10 +364,25 @@ def _collect_job(args):
     return result
 
 
+def _stage_cases(a, stage):
+    """The original sampler is still the default for every historical command."""
+    from target_rl import config
+    from target_rl.v4r.paired_design import design
+    if getattr(a, 'paired_cells', False):
+        if getattr(a, 'development_reuse', False):
+            raise ValueError('paired cells require fresh development scenarios')
+        if stage == 'collect' and not getattr(a, 'label_diagnostics', False):
+            raise ValueError('paired cells require --label-diagnostics')
+        return design(config.load(), a.seeds, stage)
+    if stage == 'collect':
+        return cases_for(*a.seeds), None
+    return cases_for(*a.seeds, a.development_reuse), None
+
+
 def collect(a):
     if a.batch_limit < 0:
         raise ValueError('batch limit must be nonnegative')
-    cases = cases_for(a.seeds[0], a.seeds[1])
+    cases, sample_design = _stage_cases(a, 'collect')
     model = _load_model(a.model)
     actors = {'drag_model': model}
     if a.policy:
@@ -375,6 +390,9 @@ def collect(a):
         actor = actors['policy']
         check_label_identity(dict(drag_model_sha256=actor['drag_model']['sha256'],
                                   certifier_q_margin=actor['certifier_q_margin']), model, a.certifier_q_margin)
+    if a.policy:
+        from target_rl.v4r.paired_design import verify_repeat
+        verify_repeat(actors['policy'], sample_design)
     _check_collect_overlap(cases, actors, a.allow_repeat_scenarios)
     out = Path(a.out)
     model_path = str(Path(a.model).resolve())
@@ -382,6 +400,8 @@ def collect(a):
     metadata = dict(seeds=list(a.seeds),
                     planner=dict(drag_model_sha256=model['sha256'], certifier_q_margin=a.certifier_q_margin),
                     actor=dict(kind='policy', policy_sha256=actors['policy']['sha256']) if a.policy else dict(kind='planner'))
+    if sample_design is not None:
+        metadata['target_design'] = sample_design
     if a.allow_repeat_scenarios:
         metadata['repeat_training_scenarios'] = True
     label_options = dict(label_diagnostics=True, recovery_teacher=bool(getattr(a, 'recovery_teacher', False))) \
@@ -451,6 +471,7 @@ def train_policy(a):
     statuses = [] if respect_status else None
     targets = [] if respect_status else None
     index_digests = set()
+    sample_design = None
     for round_index, d in enumerate(a.data):
         d = Path(d)
         digest = _sha(d/'index.json')
@@ -459,6 +480,18 @@ def train_policy(a):
         index_digests.add(digest)
         index = strict_json((d/'index.json').read_text(encoding='utf-8'))
         binding = verify_collection_index(index, d, 'collect')
+        if round_index == 0:
+            sample_design = index.get('target_design')
+        if sample_design != index.get('target_design'):
+            raise ValueError('cannot mix target designs or paired cohorts')
+        if sample_design is not None:
+            from target_rl import config
+            from target_rl.v4r.paired_design import design
+            _, expected = design(config.load(), index['seeds'], 'collect')
+            opening = strict_json((d/'collection_manifest.json').read_text(encoding='utf-8'))
+            if (sample_design != expected or content_hash(opening['cases']) != expected['cases_sha256']
+                    or not respect_status or not a.allow_repeat_scenarios or a.fit_seed != expected['fit_seed']):
+                raise ValueError('paired fit requires the bound cases, scenario groups, seed and status labels')
         schema = index['schema']
         if schema == 'v4r-mbrl-plan-data/3' or \
                 respect_status != (schema == 'v4r-mbrl-plan-data/4'):
@@ -505,6 +538,8 @@ def train_policy(a):
     if dropped:
         print('SKIPPED_SHORT_FLIGHTS', dropped, flush=True)
     fit_identity = dict(plan_data=identity, id=content_hash(identity))
+    if sample_design is not None:
+        fit_identity['target_design'] = sample_design
     if a.allow_repeat_scenarios or a.fit_seed != 20261208:
         fit_identity.update(fit_seed=a.fit_seed,
                             repeated_scenarios=bool(a.allow_repeat_scenarios))
@@ -609,10 +644,12 @@ def comparisons(methods):
 def summarize(rows, methods, cases, *, cfg=None):
     from target_rl import config
     require_valid(audit_rows(rows, methods, cases, cfg=config.load() if cfg is None else cfg))
+    # This helper also reconstructs old unversioned files. New runs go through
+    # _build_result with a manifest-bound reporting horizon.
     return _summarize_valid_rows(rows, methods, cases)
 
 
-def _summarize_valid_rows(rows, methods, cases, *, seed=20261207, replicates=10000):
+def _summarize_valid_rows(rows, methods, cases, *, seed=20261207, replicates=10000, duration_s=None):
     ids = sorted(c['case_id'] for c in cases)
     per = {m: {r['case_id']: r for r in rows if r['method'] == m} for m in methods}
     out = dict(cases=len(ids), scenarios=len({c['scenario_id'] for c in cases}), methods={}, paired=[])
@@ -634,7 +671,7 @@ def _summarize_valid_rows(rows, methods, cases, *, seed=20261207, replicates=100
             mean_switches=float(np.mean([r['n_switches'] for r in rr])))
         out['methods'][m].update(nonhits=len(rr)-out['methods'][m]['hits'],
                                  strata={s: stratum_summary([r for r in rr if r['stratum'] == s]) for s in 'FM'},
-                                 timing_and_events=timing_and_events(rr))
+                                 timing_and_events=timing_and_events(rr, duration_s=duration_s))
     for a, b in comparisons(methods):
         pair = cluster_bootstrap(rows, a, b, n=replicates, seed=seed)
         pair['rescued'] = [c for c in ids if not per[b][c]['hit'] and per[a][c]['hit']]
@@ -660,9 +697,18 @@ def parse_models(entries):
     return models
 
 
+def reporting_horizon(manifest):
+    if 'timing_schema' not in manifest:
+        return None
+    if manifest['timing_schema'] != 'termination-time/2':
+        raise ValueError('unknown timing contract')
+    return manifest['resolved_config']['mission']['duration_s']
+
+
 def _build_result(rows, opened, manifest):
     methods = tuple(opened['methods'])
-    summary = _summarize_valid_rows(rows, methods, manifest['cases'], **opened['bootstrap'])
+    summary = _summarize_valid_rows(rows, methods, manifest['cases'],
+                                    duration_s=reporting_horizon(manifest), **opened['bootstrap'])
     result = dict(schema='v4r-learned-drag-paired-test/3', opened=opened, summary=summary)
     if methods == (BASELINE, 'mbrl_policy') and tuple(opened['seeds']) == (72000, 72255):
         result['preregistered_gates'] = policy_test_gates(summary, historical=True)
@@ -710,7 +756,7 @@ def evaluate(a):
                      replicates=getattr(a, 'bootstrap_replicates', 10000))
     if bootstrap['seed'] < 0 or bootstrap['replicates'] <= 0:
         raise ValueError('invalid bootstrap configuration')
-    cases = cases_for(a.seeds[0], a.seeds[1], a.development_reuse)
+    cases, sample_design = _stage_cases(a, 'evaluate')
     validate_manifest(cases, methods)
     _refuse_fit_overlap(cases, models)
     out = Path(a.out)
@@ -721,6 +767,8 @@ def evaluate(a):
                   source=_source(), workers=a.workers, evidence=bool(a.evidence),
                   certifier_q_margin=a.certifier_q_margin,
                   development_reuse_of_configured_split=bool(a.development_reuse))
+    if sample_design is not None:
+        opened['target_design'] = sample_design
     controllers = controller_contracts(methods, models, BASELINE, a.certifier_q_margin)
     if a.selection:
         selection = strict_json(Path(a.selection).read_text(encoding='utf-8'))
@@ -728,6 +776,9 @@ def evaluate(a):
             raise ValueError("independent evaluation model differs from selected dev model")
         opened['selection_file_sha256'] = _sha(a.selection)
     manifest = evaluation_manifest(ROOT, config.load(), cases, methods, controllers, opened['models'], a.workers)
+    manifest['timing_schema'] = 'termination-time/2'
+    if sample_design is not None:
+        manifest['target_design'] = sample_design
     if opened['source']['commit'] != manifest['source']['commit']:
         raise ValueError("source commit changed during evaluation setup")
     opened['manifest_sha256'] = content_hash(manifest)
@@ -847,6 +898,7 @@ def main():
     f.add_argument('--workers', type=int, default=5)
     c = sub.add_parser('collect')
     c.add_argument('--seeds', nargs=2, type=int, required=True)
+    c.add_argument('--paired-cells', action='store_true', help='opt in to paired-cells-v1 training design')
     c.add_argument('--model', required=True, help='drag model used by the planner that labels plans')
     c.add_argument('--out', required=True)
     c.add_argument('--workers', type=int, default=6)
@@ -873,6 +925,7 @@ def main():
     p.add_argument('--certifier-q-margin', type=float, default=None, help=margin_help)
     e = sub.add_parser('evaluate')
     e.add_argument('--seeds', nargs=2, type=int, required=True)
+    e.add_argument('--paired-cells', action='store_true', help='development only, seeds 140000 140399')
     e.add_argument('--model', action='append', required=True, help='[NAME=]MODEL.json, repeatable')
     e.add_argument('--out', required=True)
     e.add_argument('--workers', type=int, default=6)

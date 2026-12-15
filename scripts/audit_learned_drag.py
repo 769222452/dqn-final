@@ -66,7 +66,7 @@ def check_archive_index(path, rows, cases):
 
 
 def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=None, archive_index=None):
-    from v4r_learned_drag import _summarize_valid_rows, policy_test_gates
+    from v4r_learned_drag import _summarize_valid_rows, policy_test_gates, reporting_horizon
     if evidence is not None and archive_index is not None:
         raise ValueError("select one evidence source")
     manifest, opened, result = map(load, (manifest_path, opened_path, result_path))
@@ -110,7 +110,9 @@ def audit_files(manifest_path, opened_path, flights_path, result_path, evidence=
         if archive_index is not None:
             audit['archive_files_matched'] = check_archive_index(archive_index, rows, cases)
             audit['evidence_files'] = 'EXPORTED_DIGEST_HEADER_OUTCOME_MATCHED'
-        current = _summarize_valid_rows(rows, methods, cases, **bootstrap)
+        if opened.get('target_design') != manifest.get('target_design'):
+            raise ValueError('different sampling designs at opening and evaluation')
+        current = _summarize_valid_rows(rows, methods, cases, duration_s=reporting_horizon(manifest), **bootstrap)
         legacy = 'manifest_sha256' not in opened
         compare_summary(current, result['summary'], legacy=legacy)
         formal = methods == ['strong_pc_morph', 'mbrl_policy'] and opened.get('seeds') == [72000, 72255]

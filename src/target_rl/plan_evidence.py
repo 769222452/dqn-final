@@ -272,6 +272,19 @@ class RecordedChainFlight(ChainFlight):
                 if self._evidence_exception:
                     record['exception'] = self._evidence_exception
                 accumulate(self._evidence_stats, record)
+                # Optional, compact log. A request, a certified action and a
+                # measured aerodynamic coefficient are three different things.
+                sink = getattr(self, 'execution_log', None)
+                if sink is not None:
+                    e = record['execution']
+                    a = int(e['chosen_action']) if e is not None else None
+                    tr = self.chain_state['transition']
+                    sink.append(dict(t=before['t'], end=self.t, cl_target=float(before['CL_target']),
+                                     requested_w=float(before['requested_w']), committed=e is not None,
+                                     certified_index=a, certified_cl=None if a is None else float(c['env'].cl_actions[a]),
+                                     channel=None if e is None else e['info'].get('channel'),
+                                     source=int(tr.source), target=int(tr.target),
+                                     switches=int(self.n_switches), reason=self.reason))
                 if self._evidence:
                     self._evidence.write(record)
                 self._evidence_stats['recording_wall_s'] += time.perf_counter()-start_record
@@ -282,6 +295,8 @@ class RecordedChainFlight(ChainFlight):
         branch = super().fork()
         branch.info = deepcopy(self.info)
         branch._evidence = None
+        if getattr(self, 'execution_log', None) is not None:
+            branch.execution_log = deepcopy(self.execution_log)
         branch._evidence_stats = deepcopy(self._evidence_stats)
         branch._evidence_exception = deepcopy(self._evidence_exception)
         return branch

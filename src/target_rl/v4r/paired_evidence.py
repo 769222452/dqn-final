@@ -153,11 +153,43 @@ def _check_counts(row, start_s):
         raise ValueError('refused terminal requires a final uncommitted decision')
 
 
+def _check_event_counts(row, stats):
+    """Newer full traces include counts not present in compact legacy records."""
+    for key in ('attempted_certificates', 'certificate_passes', 'oracle_accepted',
+                'physics_attempts'):
+        if key in stats and (type(stats[key]) is not int or stats[key] < 0):
+            raise ValueError(f'invalid evidence count {key}')
+    if stats.get('oracle_accepted', 0) > stats['oracle_attempts']:
+        raise ValueError('accepted oracle events exceed attempts')
+    # UNKNOWN certificates exist. Do not force PASS + REJECT to equal the total.
+    if ('attempted_certificates' in stats and
+            stats.get('certificate_passes', 0) + stats['nominal_audit_rejections']
+            > stats['attempted_certificates']):
+        raise ValueError('certificate counts exceed attempted certificates')
+    if 'channels' in stats and (
+            not isinstance(stats['channels'], dict) or
+            any(type(n) is not int or n < 0 for n in stats['channels'].values()) or
+            stats['channels'] != row['channels']):
+        raise ValueError('committed channels differ from evidence')
+    # Compact archives can carry an empty placeholder without a channel log.
+    # A full certificate record must provide its own per-channel receipt.
+    if 'attempted_certificates' in stats and 'channels' not in stats:
+        raise ValueError('missing channel evidence for full record')
+    if ('committed_steps' in stats and ('channels' in stats or row['channels'])
+            and sum(row['channels'].values()) != stats['committed_steps']):
+        raise ValueError('committed channels disagree with step count')
+
+
 def check_row(row, case, cfg, duration_s, reward_bounds):
     from certified_flight.diagnostics import MARGIN_NAMES
 
     if row.get('scenario_id') != case['scenario_id'] or row.get('stratum') != case['case_id'].rsplit('_', 1)[-1]:
         raise ValueError("scenario or stratum mismatch")
+    scenario = case.get('scenario', {})
+    for field in ('level', 'seed'):
+        if field in scenario and field in row and (
+                type(row[field]) is not type(scenario[field]) or row[field] != scenario[field]):
+            raise ValueError(f'{field} contradicts manifest scenario')
     for name in ('hit', 'feasible', 'physical_violation', 'total_failure'):
         if type(row.get(name)) is not bool:
             raise ValueError(f"{name} must be a boolean")
@@ -195,6 +227,7 @@ def check_row(row, case, cfg, duration_s, reward_bounds):
     for item in ('actual_truth_violation_steps', 'nominal_audit_rejections', 'oracle_attempts'):
         if type(stats.get(item)) is not int or stats[item] < 0:
             raise ValueError(f"invalid evidence count {item}")
+    _check_event_counts(row, stats)
     margins = stats.get('minimum_margins')
     committed_steps = stats.get('committed_steps')
     if any(key in stats for key in ('attempted_steps', 'committed_steps', 'minimum_margins')):
@@ -433,7 +466,10 @@ def stratum_summary(rows):
                 failure_categories=dict(Counter(r['failure_category'] for r in rows)))
 
 
-def timing_and_events(rows):
+def timing_and_events(rows, *, duration_s=None):
+    """A missing duration reproduces historical reports with no timing schema."""
+    if duration_s is not None and (not number(duration_s) or duration_s <= 0):
+        raise ValueError('invalid reporting horizon')
     def all_or_unrecorded(values):
         if not all(number(v) and v >= 0 for v in values):
             return None
@@ -445,13 +481,16 @@ def timing_and_events(rows):
         solver_calls[stage] = sum(counts) if all(type(n) is int and n >= 0 for n in counts) else None
     complete = [r for r in rows if completed(r)]
     incomplete = [r for r in rows if not completed(r)]
-    return dict(unit='mean cumulative wall seconds per flight; measured component scopes may overlap',
+    early = incomplete if duration_s is None else [r for r in incomplete if r['t_end'] < duration_s]
+    extra = {} if duration_s is None else dict(noncompleted_flights=len(incomplete),
+                                               failures_at_horizon=len(incomplete)-len(early))
+    return dict(**extra, unit='mean cumulative wall seconds per flight; measured component scopes may overlap',
                 wall_s_scope='case flight only; first-use setup may be included, external setup is not allocated',
-                all_flights=len(rows), completed_flights=len(complete), early_terminated_flights=len(incomplete),
+                all_flights=len(rows), completed_flights=len(complete), early_terminated_flights=len(early),
                 flight_wall_s=all_or_unrecorded([r['wall_s'] for r in rows]),
                 completed_flight_wall_s=all_or_unrecorded([r['wall_s'] for r in complete]) if complete else None,
-                early_terminated_flight_wall_s=(all_or_unrecorded([r['wall_s'] for r in incomplete])
-                                                if incomplete else None),
+                early_terminated_flight_wall_s=(all_or_unrecorded([r['wall_s'] for r in early])
+                                                if early else None),
                 plan_inference_wall_s=all_or_unrecorded([r['controller'].get('inference_wall_s') for r in rows]),
                 pc_optimization_wall_s=all_or_unrecorded([r['controller'].get('optimization_wall_s') for r in rows]),
                 recording_wall_s=all_or_unrecorded([s.get('recording_wall_s') for s in stats]),

@@ -376,6 +376,16 @@ class PolicyController:
 
     def __init__(self, env, policy):
         self.policy = verify_policy(deepcopy(policy))
+        lock = (self.policy.get('fit_identity') or {}).get('geometry_lock')
+        if lock is not None:
+            # A fixed inner checkpoint has a valid network signature too.
+            # Reject accidental deployment through the generic morphing entry.
+            if getattr(env, 'morph', None) is not False:
+                raise ValueError('fixed-only checkpoint requires a locked flight')
+            from target_rl.chain import core
+            sim = core(env.phys)['env']
+            if sim.db.ids[sim.start] != lock:
+                raise ValueError('fixed checkpoint geometry differs from the plant')
         self.learned = LearnedDrag(self.policy['drag_model'])
         self.heads = [[np.asarray(p, float) for p in self.policy[h]]
                       for h in ('plan_head', 'correction_head')]
@@ -407,7 +417,17 @@ class PolicyController:
             self.cycles += 1
         flown = cap_q_ratio(self.u, len(self.phases)+1, env.k_rho(), self.q_margin)
         cl, wl = planned_target(env, flown, self.phases, 'r')
-        return action_to_target(env, cl, wl)
+        action = action_to_target(env, cl, wl)
+        sink = getattr(self, 'decision_log', None)
+        if sink is not None:
+            from target_rl.flight import decode
+            ic, iw = decode(action, env.morph)
+            sink.append(dict(t=float(env.t), morph=bool(env.morph), cycle=self.cycles,
+                             retained=self.u.tolist(), capped=flown.tolist(),
+                             continuous_cl=float(cl), continuous_w=float(wl),
+                             action=int(action), delta_cl=float(env.w['cl_levels'][ic]),
+                             requested_w=float(env.w['w_levels'][iw])))
+        return action
 
 
 def policy_flight(case, cfg, policy, evidence_path=None):
