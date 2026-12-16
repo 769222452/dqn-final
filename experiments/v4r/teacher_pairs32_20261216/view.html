@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>教师建议与学生执行 · 32 场景配对诊断</title>
+<style>
+:root{--ink:#15314d;--slate:#50667c;--soft:#edf3f7;--green:#0c786d;--red:#ae4923;--blue:#235789;--line:#d6e0e9}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:16px/1.7 "Microsoft YaHei","Noto Sans SC",sans-serif;background:#f3f6f9}
+main{width:min(1140px,97%);margin:24px auto;background:white;padding:34px clamp(12px,4vw,54px);border-top:6px solid var(--blue)}
+h1{font-size:clamp(23px,3.5vw,36px);line-height:1.3;margin:.4em 0}h2{font-size:21px;margin:27px 0 9px}
+p{margin:8px 0}small,.note{font-size:14px;color:var(--slate)}strong{font-weight:700}
+header{display:flex;justify-content:space-between;flex-wrap:wrap;color:var(--blue);font-weight:bold;font-size:14px}
+.tagline{font-size:18px;border-left:4px solid var(--green);padding:8px 16px;background:#eef7f5;margin:22px 0}
+.filters{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--soft);padding:12px}
+label{font-size:14px;font-weight:bold}select{background:white;border:1px solid #b2c4d4;border-radius:3px;color:var(--ink);font:inherit;padding:6px;margin-left:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0 12px}.stats div{border-bottom:2px solid var(--line);padding-bottom:10px}
+.stats strong{font-size:26px;display:block;font-variant-numeric:tabular-nums}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:7px 8px;border-bottom:1px solid #e3e9ef}th{background:var(--soft);font-weight:600}tr:hover{background:#f4f9fc}th:first-child,td:first-child{text-align:left}
+#plot{min-width:670px}.bar{position:relative;height:20px;flex:auto;background:linear-gradient(to right,transparent 49.86%,#a9bccc 49.86%,#a9bccc 50.14%,transparent 50.14%)}.bar i{position:absolute;top:5px;height:10px;background:currentColor;border-radius:1px}.bar i:after{content:"";background:currentColor;position:absolute;top:0;width:3px;height:10px;right:0}.bar i.neg:after{right:auto;left:0}
+.grow{width:41%;min-width:180px}footer{margin-top:30px;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)} main{margin-top:0}}
+@media print{main{margin:0;padding:0;width:100%}.filters{padding:4px}body{background:white;font-size:12px}td,th{padding:4px}h2{font-size:16px}.scroll{overflow:visible}*{print-color-adjust:exact}}
+</style></head>
+<body><main>
+<header><span>V4R　/　冻结 v9　/　训练集诊断</span><span>32 个扰动场景　·　种子 17</span></header>
+<h1>换用一次教师建议，任务回报会提高吗？</h1>
+<p>从同一仿真快照出发，只在当前决策替换一次计划。之后由同一冻结学生根据各自的新状态续飞。所有分支沿用原认证链、约束与任务判据。</p>
+<div id="take" class="tagline"></div>
+<h2>比较每个场景的实际结果</h2>
+<div class="filters">
+<label>场景组<select id="g"><option value="history128">长期失败样本 · 14</option><option value="all">全部场景 · 32</option><option value="near">早期近界 · 8</option><option value="far">早期远界 · 8</option><option value="missing">早期标签缺失 · 8</option><option value="control_success">早期成功对照 · 8</option><option value="outside128">其余样本 · 18</option></select></label>
+<label>核验位置<select id="p"><option value="correction">首次合格改动</option><option value="initial">初始计划</option></select></label>
+<label>回报差<select id="k"><option value="teacher_vs_student">教师 − 学生</option><option value="teacher_vs_keep">教师 − 保持</option><option value="keep_vs_student">保持 − 学生</option></select></label>
+</div>
+<div class="stats" id="stats"></div>
+<p id="ci" class="note"></p>
+<div class="scroll"><table id="plot"><thead><tr><th>案例</th><th>时刻 / s</th><th>学生</th><th>教师</th><th>保持</th><th class="grow" style="text-align:center">回报降低　←　0　→　回报提高</th><th>回报差</th><th>成败</th></tr></thead><tbody id="data"></tbody></table></div>
+<p class="note" id="limits"></p>
+<p class="note">条长表示当前比较下的回报差，正值表示减号左侧的方法更好。保持指本次沿用上一次计划。初始时没有上一次计划。未配对与零收益分别计算。表中只显示舍入后的数值。</p>
+<h2>如何区分教师价值和学生模仿误差</h2>
+<div class="scroll"><table><thead><tr><th>14 例的首次合格改动</th><th>数量</th><th style="text-align:left">本次干预能支持的解释</th></tr></thead><tbody id="interpret"></tbody></table></div>
+<p id="evidence"></p>
+<p class="note">同一任务两个时刻的回报差不可相加。零收益可能来自执行相同，也可能来自同一回报等级。正向投影仅说明两次改动的夹角小于 90°，不能证明两者大小一致。</p>
+<h2>结论的适用范围</h2>
+<p>样本由历史 R1–R3 的拟合折确定，包含 14 个长期失败案例和 18 个其他案例。历史 128 例中另有 114 例没有进行新配对。单次替换只能回答局部建议的价值，无法评定全程改由教师决策的效果。</p>
+<footer class="note">训练数据内机制诊断　·　完整场景为统计单位　·　未打开独立测试集　·　未更新模型<br>云端作业 39579071　·　2026-12-16　·　弹出的选择项仅改变展示</footer>
+</main><script>
+const q=__DATA__;
+const $=id=>document.getElementById(id);
+const f=(v,d=4)=>v==null?"—":v.toFixed(d);
+const sign=v=>v>0?"pos":v<0?"neg":"";
+function part(){
+ const g=$("g").value,p=$("p").value;
+ $("k").disabled=p==="initial";
+ if(p==="initial")$("k").value="teacher_vs_student";
+ const k=$("k").value;
+ const a=q.summary[p][g][k], z=q.rows.filter(r=>r.slot===p&&(g==="all"||(g==="history128"?r.hard:g==="outside128"?!r.hard:r.group===g)));
+ const items=z.filter(x=>x.valid), max=Math.max(1e-9,...items.map(x=>Math.abs(x[k].delta_G)));
+ const count=name=>a.signs?.[name]||0;
+ $("stats").innerHTML=[["有效配对 / 原分母",a.evaluated+" / "+a.expected],["正 / 零 / 负",count("positive")+" / "+count("zero")+" / "+count("negative")],["平均回报差",f(a.mean,5)],["新增成功 / 损失成功",(a.rescued??"—")+" / "+(a.lost??"—")]].map(r=>"<div><small>"+r[0]+"</small><strong>"+r[1]+"</strong></div>").join("");
+ $("ci").textContent="按场景重采样的平均差 95% 区间 "+(a.ci?"["+a.ci.map(x=>f(x,5)).join(", ")+"]":"数据不足")+"。本次周期内首次出现执行差异 "+(a.timing?.immediate||0)+" 例，后续才出现 "+(a.timing?.later||0)+" 例，全程执行记录相同 "+(a.timing?.same||0)+" 例。";
+ $("data").innerHTML=z.sort((x,y)=>((y[k]?.delta_G??-100)-(x[k]?.delta_G??-100))).map(r=>{
+ const start="<tr><td>"+r.case.replace("ld_","")+"</td>";
+ if(!r.valid)return start+'<td colspan="7">'+(r.status==="NO_QUALIFIED_CHANGE"?"没有合格改动建议":"基准重放不一致")+"</td></tr>";
+ const v=r[k].delta_G,w=49*Math.abs(v)/max;
+ return start+"<td>"+r.t+"</td><td>"+f(r.student.G)+"</td><td>"+f(r.teacher.G)+"</td><td>"+f(r.keep?.G)+"</td>"+'<td><div class="bar">'+(v?'<i class="'+sign(v)+'" style="width:'+w+'%;left:'+(v<0?50-w:50)+'%"></i>':"")+'</div></td><td class="'+sign(v)+'">'+f(v,5)+'</td><td>'+(r[k].rescued?"新增成功":r[k].lost?"损失成功":"不变")+"</td></tr>"
+ }).join("");
+ $("limits").textContent="横轴范围 ±"+f(max,5)+"，随筛选结果调整。未配对 "+(a.expected-a.evaluated)+" 例。";
+}
+const hard=q.rows.filter(x=>x.hard&&x.valid&&x.slot==="correction"), better=hard.filter(x=>x.teacher_vs_keep.delta_G>0), top=better.filter(x=>x.teacher_vs_student.delta_G>0);
+const n=q.summary.correction.history128.teacher_vs_student;
+$("take").textContent="在 "+hard.length+" 个长期失败样本中，教师修正比保持更好的有 "+better.length+" 例，其中只有 "+top.length+" 例也超过学生。直接替换这一次修正新增成功 "+n.rescued+" 例。";
+$("interpret").innerHTML=[["教师同时优于保持和学生",top.length,"有局部收益，仍需检查是否足以改变任务结果。"],["教师优于保持，但学生相当或更好",better.length-top.length,"学生已经实现相近或更大的收益。"],["教师不优于保持",hard.length-better.length,"缺少建议本身有正向价值的证据。"]].map(x=>"<tr><td>"+x[0]+"</td><td>"+x[1]+'</td><td style="text-align:left">'+x[2]+"</td></tr>").join("");
+$("evidence").textContent="核对 v9 的历史拟合表后，14 例的初始观测及目标都曾出现 9 次。首次合格改动对应的观测没有在原拟合表中精确出现。学生有 13 例比保持更接近教师，14 例的改动与教师均为正向投影。";
+["g","p","k"].forEach(i=>$(i).addEventListener("change",part));part();
+</script></body></html>
