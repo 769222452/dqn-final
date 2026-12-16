@@ -29,7 +29,7 @@ def setup_fit(design, monkeypatch, variant):
 
 
 def add_round(root, agg, design, i, parent, monkeypatch, short=1):
-    cohort = design["train"][i if agg.meta["variant"] == "fresh" else 0]
+    cohort = design["train"][i if f.RULES["variants"][agg.meta["variant"]]["refresh"] else 0]
     args = batches.prepare(root, agg.meta, f.rname(i), f.LABEL, cohort, parent)
     binding = args[0][4]
     rows = []
@@ -54,7 +54,7 @@ def add_round(root, agg, design, i, parent, monkeypatch, short=1):
         labels = [[x.tolist(), plan, plan, "FEASIBLE_HOLD", {}] for x in obs]
         if j < short:
             labels.pop()
-        elif j == short:
+        elif j == 1:
             labels[0][3] = "FAILED_HOLD"
             labels[1][3] = "CLIPPED_TARGET_REJECTED"
         payload = dict(row=row, labels=labels)
@@ -62,7 +62,8 @@ def add_round(root, agg, design, i, parent, monkeypatch, short=1):
         mock[key] = (payload, digest)
         rows.append(dict(row, record_sha256=digest))
     f.save(
-        root / f.rname(i) / "index.json", dict(binding=binding, records=list(map(batches.receipt, rows)))
+        root / f.rname(i) / "index.json",
+        dict(binding=binding, records=list(map(batches.receipt, rows))),
     )
 
     def get_record(path, case, method, bound, actor_hash, morph):
@@ -74,8 +75,10 @@ def add_round(root, agg, design, i, parent, monkeypatch, short=1):
     return rows
 
 
-@pytest.mark.parametrize("variant", ["fresh", "unique", "guarded"])
+@pytest.mark.parametrize("variant", ["fresh", "unique", "guarded", "crossed", "anchored"])
 def test_two_round_fit_with_strict_qualification(tmp_path, design, monkeypatch, variant):
+    if variant == "crossed":
+        design = cohorts.build(CFG, 23, 2, crossed=True)
     root = tmp_path / "fixed"
     agg = setup_fit(design, monkeypatch, variant)
     first = None
@@ -105,17 +108,69 @@ def test_two_round_fit_with_strict_qualification(tmp_path, design, monkeypatch, 
             first = model
         else:
             assert summary["collection_parent"] == first["sha256"]
-            assert len(set(agg.groups)) == (700 if variant == "fresh" else 400)
-    if variant == "unique":
+            assert len(set(agg.groups)) == (700 if variant in ("fresh", "crossed") else 400)
+    if variant in ("unique", "anchored"):
         w = model["first_weighting"]
         assert w["effective_train"] + w["effective_holdout"] == 798
         assert w["duplicate_visits"] == 799
     else:
         assert "first_weighting" not in model
+    if variant == "anchored":
+        assert model["schema"] == f.pc.ANCHORED_SCHEMA
+        assert model["initial_scale"]["source"] == first["sha256"]
+        broken = dict(model, initial_scale=dict(model["initial_scale"], std=[0.0] * f.pc.OBS_DIM))
+        broken["sha256"] = content_hash({k: v for k, v in broken.items() if k != "sha256"})
+        with pytest.raises(ValueError, match="normalization"):
+            f.pc.verify_policy(broken, cfg=CFG)
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(f.pc, "observe", lambda *args: agg.probe["first"][0])
+        # Head selection via the same public planning method as the simulation.
+        actor = f.pc.PolicyController.__new__(f.pc.PolicyController)
+        actor.policy, actor.learned, actor.u = model, None, None
+        actor.mean, actor.std = f.pc.feature_scale(model, initial=False)
+        actor.lo, actor.hi = np.asarray(model["bounds"])
+        actor.heads = [[np.asarray(v) for v in model[h]] for h in ("plan_head", "correction_head")]
+        expected = f.readout(first, "plan_head", agg.probe["first"][:1])[0]
+        np.testing.assert_allclose(
+            actor.plan(SimpleNamespace()), actor.lo + (actor.hi - actor.lo) * expected
+        )
+        assert model["obs_mean"] != first["obs_mean"]
+        for key in ("plan_head", "correction_head"):
+            q = f.readout(model, key, agg.probe["first"])
+            if key == "plan_head":
+                np.testing.assert_array_equal(q, f.readout(first, key, agg.probe["first"]))
+            else:
+                assert model[key] != first[key]
+        agg.samples[-1][1][0, 5] += 1
+        with pytest.raises(ValueError, match="inconsistent first"):
+            agg.fit(root, 2)
+        agg.samples[-1][1][0, 5] -= 1
     path = f.model_path(root, 2)
     f.save(path, dict(model, seed=17), True)
     with pytest.raises(ValueError, match="identity mismatch"):
         agg.fit(root, 2)
+
+
+def test_anchor_refits_newly_available_first_label_and_tracks_retained_parent(
+    tmp_path, monkeypatch
+):
+    design = cohorts.build(CFG, 23, 4)
+    agg = setup_fit(design, monkeypatch, "anchored")
+    root = tmp_path / "fixed"
+    add_round(root, agg, design, 0, None, monkeypatch)
+    a, _ = agg.fit(root, 1)
+    add_round(root, agg, design, 1, a, monkeypatch, short=0)
+    b, _ = agg.fit(root, 2)
+    assert "initial_scale" not in b
+    assert a["fit_identity"]["initial_data_sha256"] != b["fit_identity"]["initial_data_sha256"]
+    add_round(root, agg, design, 2, b, monkeypatch, short=0)
+    c, _ = agg.fit(root, 3)
+    assert c["initial_scale"]["source"] == b["sha256"]
+    add_round(root, agg, design, 3, c, monkeypatch, short=0)
+    d, _ = agg.fit(root, 4)
+    assert d["initial_scale"] == c["initial_scale"]
+    assert d["plan_head"] == b["plan_head"]
 
 
 def test_lost_scenario_is_reported_before_fit(tmp_path, design, monkeypatch):

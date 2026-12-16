@@ -8,7 +8,7 @@ from statistics import mean, stdev
 
 from target_rl.plan_identity import content_hash, file_sha256
 
-from .contract import RULES, SEEDS, check, encode, read
+from .contract import BASE_RULES, RULES, SEEDS, check, check_sampling, encode, read
 
 
 def collect(folders):
@@ -23,6 +23,7 @@ def collect(folders):
         report = read(folder / "paired_development.json")
         seed = meta["seed"]
         check(seed in SEEDS and seed not in results, "duplicate or unknown seed")
+        check_sampling(seed, meta["variant"], meta["design"])
         check(
             meta["id"]
             == done["experiment"]
@@ -33,7 +34,8 @@ def collect(folders):
             and report["test_used"] is False
             and "diagnostic" not in meta
             and report["variant"] == meta["variant"]
-            and meta["rules"] == RULES,
+            and meta["rules"] in (BASE_RULES, RULES)
+            and meta["variant"] in meta["rules"]["variants"],
             "identity mismatch",
         )
         common.add(

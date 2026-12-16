@@ -50,7 +50,12 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-RULES = read(HERE / "protocol.json")
+# Keep the historical declaration intact. Every new identity binds both files.
+BASE_RULES = read(HERE / "protocol.json")
+EXTRA = read(HERE / "extensions.json")
+check(BASE_RULES["variants"].keys().isdisjoint(EXTRA["variants"]), "cannot override a baseline")
+RULES = dict(BASE_RULES, **EXTRA)
+RULES["variants"] = {**BASE_RULES["variants"], **EXTRA["variants"]}
 P = read(LEGACY / "protocol.json")
 REV = read(LEGACY / "review_v2.json")
 P["convergence"].update(REV["convergence"])
@@ -80,7 +85,16 @@ def runtime():
     return env
 
 
+def check_sampling(seed, variant, manifest):
+    from .cohorts import NAME, CROSSED_NAME
+
+    check(variant in RULES["variants"] and manifest["fit_seed"] == seed, "unbound sampling variant")
+    expected = CROSSED_NAME if variant == "crossed" else NAME
+    check(manifest.get("name") == expected, "variant and training schedule disagree")
+
+
 def identity(seed, variant, workers, manifest):
+    check_sampling(seed, variant, manifest)
     validate(CFG)
     check(
         manifest["fit_seed"] == seed

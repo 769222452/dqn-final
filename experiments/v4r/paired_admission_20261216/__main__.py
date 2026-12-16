@@ -38,20 +38,27 @@ def main():
     from .runner import adjusted_rule, execute
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "run", "diagnose"))
+    parser.add_argument("mode", choices=("prepare", "run", "diagnose", "prepare-heads", "diagnose-heads"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, choices=SEEDS, default=17)
     parser.add_argument("--workers", type=int, default=44)
     parser.add_argument("--variant", choices=tuple(RULES["variants"]), default="guarded")
     parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
-    if (args.mode == "diagnose") != (args.reference is not None):
-        parser.error("only diagnose requires --reference <historical results folder>")
-    if args.mode == "diagnose" and (args.seed != 17 or args.variant != "guarded"):
-        parser.error("diagnose uses historical seed 17 and no training variant")
+    diagnostic = args.mode in ("diagnose", "prepare-heads", "diagnose-heads")
+    if diagnostic != (args.reference is not None):
+        parser.error("provide --reference only for a diagnostic panel")
+    if diagnostic and (args.seed != 17 or args.variant != "guarded"):
+        parser.error("diagnostics use historical seed 17 and no training variant")
     if not 1 <= args.workers <= 44:
         parser.error("worker count must be between 1 and 44")
     root = args.out.resolve()
+    if args.mode in ("prepare-heads", "diagnose-heads"):
+        from .head_panel import execute as heads
+
+        result = heads(root, args.reference, args.workers, args.mode == "diagnose-heads")
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     if args.mode != "prepare":
         ncpu = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
         check(
@@ -59,7 +66,7 @@ def main():
             "worker count exceeds available CPUs",
         )
     n = P["maximum_generations"]
-    design = build(CFG, args.seed, n)
+    design = build(CFG, args.seed, n, crossed=args.variant == "crossed")
     meta = identity(args.seed, args.variant, args.workers, design["manifest"])
     if args.mode == "run":
         execute(root, meta, design)
@@ -78,6 +85,9 @@ def main():
             )
             for i in range(n)
         ]
+        if args.variant == "crossed":
+            for row, entry in zip(schedule[1:], manifest["train"][1:], strict=True):
+                row["crossing"] = entry["crossing"]
         summary = dict(
             status="PREPARED_ONLY",
             experiment=meta["id"],
@@ -85,6 +95,7 @@ def main():
             seed=args.seed,
             variant=args.variant,
             workers=args.workers,
+            sampling=manifest["name"],
             variant_settings=RULES["variants"][args.variant],
             max_cases_two_arms=2 * P["batch_flights"] * (2 + 4 * (n - 1)),
             diagnostic_cases_two_arms=2 * sum(map(len, blocks.values())),

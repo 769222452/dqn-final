@@ -15,6 +15,7 @@ from .admission import compare
 from .batches import atom, check_stop, read_rows, save
 from .contract import CFG, LABEL, NET, RULES, check, read
 from .fitting import choose, decision, dname, model_path, rname
+from .longitudinal import DevelopmentLedger
 
 
 def table(rows):
@@ -52,6 +53,7 @@ def trace(root, meta, design, arm, selection):
     accepted = 0
     decisions = Counter()
     cases_run = 0
+    ledger = DevelopmentLedger(design["dev"], experiment=meta["id"], arm=arm)
     rows = {}
     for n in range(1, selection["generation"] + 1):
         check_stop(root)
@@ -133,6 +135,14 @@ def trace(root, meta, design, arm, selection):
             ),
             "changed development result",
         )
+        # read_rows has verified this exact development binding and its model.
+        ledger.add(
+            dev,
+            generation=n,
+            cohort_sha256=content_hash(design["dev"]),
+            model_sha256=model["sha256"],
+            current_generation=accepted,
+        )
         if n == selection["current"]["generation"]:
             rows = dev
     check(
@@ -142,12 +152,15 @@ def trace(root, meta, design, arm, selection):
         and read(d / f"selection_{len(hist):02d}.json") == selection,
         "selection drift",
     )
+    for filename, body in ledger.tables().items():
+        atom(d / filename, body)
     atom(d / "generation_history.csv", table(hist))
     save(d / "model_selection.json", selection)
     return rows, dict(
         selection=selection,
         decisions=decisions,
         cases_run=cases_run,
+        last_development_progress=ledger.last,
         development=audit.stratum_summary(rows),
     )
 
@@ -182,7 +195,28 @@ def finalize(root, meta, design, selected):
         f"按场景配对重采样的描述性 95% 区间为 [{100 * lo:.3f}, {100 * hi:.3f}] 个百分点。",
         "",
         "该区间仅描述同一开发集上的差异。独立泛化效果尚未验证。",
+        "",
+        "## 固定开发集上的成功与回退",
+        "",
+        "各组 development_progress.csv 分别跟踪候选（candidate）与实际保留模型（current）。"
+        "总计行的 stratum 和 dv_group 均为 all，其他行分层统计，不能重复相加。"
+        "首次成功和恢复按各自历史判定，累计曾成功不代表单一模型的成绩。",
+        "",
+        "development_cases.csv 逐例保留失败分类与连续成功长度。"
+        "保留同一父模型时 current 行标记 reused，引用原代记录，"
+        "不新增案例、不增加连胜次数。首代和复用行的相邻变化留空。",
+        "",
+        "|组别|候选代|候选命中|本代首次成功|恢复|丢失|候选历代曾成功|保留代|保留历代曾成功|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    for arm, label in [("fixed", "固定"), ("morph", "变构")]:
+        last = entries[arm]["last_development_progress"]
+        c, a = last["candidate"], last["current"]
+        changes = [str(c[k]) if c[k] is not None else "—" for k in ("recovered", "lost")]
+        lines.append(
+            f"|{label}|{c['generation']}|{c['hits']}/{c['n']}|{c['first_time']}|"
+            f"{changes[0]}|{changes[1]}|{c['ever_hit']}|{a['model_generation']}|{a['ever_hit']}|"
+        )
     save(
         root / "paired_development.json",
         dict(

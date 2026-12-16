@@ -27,6 +27,14 @@ def test_positive_reproducible_on_unordered_inputs():
     assert json.loads(json.dumps(decision, allow_nan=False)) == decision
 
 
+def test_gate_rejects_repeated_coordinates_even_when_ids_differ():
+    a, b, cases = cohort()
+    for i, c in enumerate(cases):
+        c["target"] = {"range_km": i // 2, "speed_mps": 30}
+    with pytest.raises(ValueError, match="repeated target"):
+        compare(a, b, cases, rule=RULE)
+
+
 def test_paired_bootstrap_draws_whole_scenarios():
     old, new, cases = cohort()
     # Every cluster has one successful candidate. Independent row sampling

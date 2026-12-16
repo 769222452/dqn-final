@@ -180,7 +180,7 @@ def _visit(env, teacher, actor, initial):
     ]
 
 
-def fly(case, method, policy, morph):
+def fly(case, method, policy, morph, *, student=Student):
     check(
         type(morph) is bool and method in (NET, LABEL) and (method == LABEL or policy is not None),
         "invalid flight role",
@@ -189,7 +189,7 @@ def fly(case, method, policy, morph):
     sim = runtime()
     env = Flight(case, morph)
     teacher = Teacher(env, teacher_model()) if method == LABEL else None
-    actor = teacher if policy is None else Student(env, policy)
+    actor = teacher if policy is None else student(env, policy)
     plans, labels = [], []
     while not env.done:
         if teacher is not None and env.t >= teacher.next_cycle - 1e-9:

@@ -30,7 +30,8 @@ def model_path(root, n):
 
 def readout(model, key, X):
     params = [np.asarray(x) for x in model[key]]
-    logits = pc.forward(params, (X - np.asarray(model["obs_mean"])) / np.asarray(model["obs_std"]))[0]
+    mean, std = pc.feature_scale(model, initial=key == "plan_head")
+    logits = pc.forward(params, (X - mean) / std)[0]
     return 1.0 / (1.0 + np.exp(-logits))
 
 
@@ -75,6 +76,8 @@ class Aggregate:
             "unbound internal holdout",
         )
         self.visit_keys = []
+        # Reconstructed in order on resume. Resolve only the active parent's first head.
+        self.anchor_sources = {}
         self.visits = []
         check(type(morph) is bool, "invalid arm")
         self.morph = morph
@@ -218,6 +221,31 @@ class Aggregate:
         )
         if not self.morph:
             params["geometry_lock"] = LOCK
+        anchor = None
+        if mode["unique_first"]:
+            _, signature, expected = pc.initial_ledger(
+                self.samples, self.visit_keys, self.groups, self.st, self.targets, self.held
+            )
+            params["initial_data_sha256"] = signature
+            if mode.get("anchor_first") and n > 1:
+                active = self.history[-1]["actor"]
+                check(active in self.anchor_sources, "unknown first-head parent")
+                version, digest = self.anchor_sources[active]
+                base = pc.verify_policy(read(model_path(root, version)), cfg=CFG)
+                old = base["fit_identity"]
+                check(
+                    old["experiment"] == self.meta["id"]
+                    and old["variant"] == self.meta["variant"]
+                    and old["plan_data"] == self.history[:version]
+                    and old.get("geometry_lock") == params.get("geometry_lock")
+                    and base["sha256"] == digest,
+                    "first-head reference changed",
+                )
+                # If new first labels passed the short-visit filter, refit both heads.
+                # The refit becomes eligible to anchor only after its own admission.
+                if old["initial_data_sha256"] == signature:
+                    anchor = base
+                    params["anchor_sha256"] = base["sha256"]
         path = model_path(root, n)
         if not path.exists():
             model = pc.fit_policy(
@@ -232,13 +260,14 @@ class Aggregate:
                 label_statuses=self.st,
                 initial_case_keys=self.visit_keys if mode["unique_first"] else None,
                 training_targets=self.targets,
+                initial_anchor=anchor,
             )
             pc.verify_policy(model, cfg=CFG)
             pc.policy_fit_counts(model, self.indices)
             save(path, model)
         m = pc.verify_policy(read(path), cfg=CFG)
         check(
-            m["schema"] == pc.STATUS_SCHEMA
+            m["schema"] == (pc.ANCHORED_SCHEMA if anchor else pc.STATUS_SCHEMA)
             and m["seed"] == seed
             and m["fit_identity"] == params
             and m["holdout_scenarios"] == sorted(self.held)
@@ -250,17 +279,19 @@ class Aggregate:
         )
         check(("first_weighting" in m) == mode["unique_first"], "first-sample weighting mismatch")
         if mode["unique_first"]:
-            first = {}
-            for k, g, status in zip(self.visit_keys, self.groups, self.st, strict=True):
-                first.setdefault(k, (g in self.held, status[0] in pc.TRAINABLE_LABEL_STATUSES))
-            expected = dict(
-                rule="once_per_case",
-                duplicate_visits=len(self.visit_keys) - len(first),
-                effective_train=sum(not h and ok for h, ok in first.values()),
-                effective_holdout=sum(h and ok for h, ok in first.values()),
-            )
             check(m["first_weighting"] == expected, "incorrect effective initial counts")
-        return m, pc.policy_fit_counts(m, self.indices)
+        if anchor:
+            check(
+                m["plan_head"] == anchor["plan_head"]
+                and m["plan_diagnostics"] == anchor["plan_diagnostics"]
+                and m["initial_scale"] == dict(
+                    source=anchor["sha256"], mean=anchor["obs_mean"], std=anchor["obs_std"]
+                ), "initial head or scale changed",
+            )
+        counts = pc.policy_fit_counts(m, self.indices)
+        if mode.get("anchor_first"):
+            self.anchor_sources[m["sha256"]] = (version, digest) if anchor else (n, m["sha256"])
+        return m, counts
 
 
 def metrics(root, agg, i, parent, previous, current, counts, train_rows, dev_rows):
@@ -336,6 +367,11 @@ def metrics(root, agg, i, parent, previous, current, counts, train_rows, dev_row
         collection_label_counts=dict(statuses),
         collection_skipped_short=sum(x["n_plans"] < 2 for x in visits),
         fit_counts=counts,
+        initial_weighting=current.get("first_weighting"),
+        initial_anchor=current["fit_identity"].get("anchor_sha256"),
+        initial_mode=("REUSED" if "anchor_sha256" in current["fit_identity"]
+                      else "REFIT_NEW_LABELS" if i and RULES["variants"][agg.meta["variant"]].get("anchor_first")
+                      else "FIT"),
         normalized_policy_difference=diff,
         active_policy_difference=active_delta,
         model_sha256=current["sha256"],

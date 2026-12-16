@@ -12,7 +12,7 @@ def fixture(root, seed, variant="guarded"):
     meta = dict(
         seed=seed,
         variant=variant,
-        design=dict(dev="common", gate=["shared"], fit_seed=seed),
+        design=dict(name="paired-admission-cells-v1", dev="common", gate=["shared"], fit_seed=seed),
         test_access=False,
         rules=RULES,
     )
@@ -57,6 +57,8 @@ def test_five_seeds_are_matched_and_not_pooled(tmp_path):
         multi_seed.collect(folders[1:])
     with pytest.raises(ValueError, match="incompatible"):
         multi_seed.collect(folders[1:] + [fixture(tmp_path / "extra", SEEDS[0], "fresh")])
+    with pytest.raises(ValueError, match="disagree"):
+        multi_seed.collect([fixture(tmp_path / "mislabeled", SEEDS[0], "crossed")])
     save(folders[2] / "paired_development.json", {}, True)
     with pytest.raises(ValueError, match="changed"):
         multi_seed.collect(folders)

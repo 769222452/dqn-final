@@ -72,7 +72,15 @@ def progress(root, phase, **detail):
 
 def init_worker(models):
     global active
-    active = {k: pc.verify_policy(m, cfg=CFG) if m else None for k, m in models.items()}
+    active = {}
+    for k, m in models.items():
+        if m and "head_pair" in m:
+            from .head_panel import verify_pair
+
+            verify_pair(m)
+            active[k] = m
+        else:
+            active[k] = pc.verify_policy(m, cfg=CFG) if m else None
     runtime()
 
 
@@ -100,7 +108,15 @@ def work(args):
         policy = active[arm]
         check((None if policy is None else policy["sha256"]) == actor_hash, "worker policy mismatch")
         if not path.exists():
-            d = fly(case, method, policy, morph)
+            if policy and "head_pair" in policy:
+                from .head_panel import DiagnosticStudent
+
+                check(method == NET and morph, "head pair outside a diagnostic")
+                d = fly(case, method, policy, morph, student=DiagnosticStudent)
+            else:
+                d = fly(case, method, policy, morph)
+            if policy and "head_pair" in policy:
+                d["row"]["controller"]["diagnostic_case_sha256"] = content_hash(case)
             d.update(batch=binding, case_sha256=content_hash(case))
             validate_record(d, case, method, actor_hash, morph)
             atom(
@@ -164,6 +180,8 @@ def prepare(root, meta, name, method, cohort, policy):
     morph = arm == "morph"
     folder = root / name
     check(not (folder / "errors").exists(), "prior error")
+    if "head_panel" not in meta and policy is not None:
+        check("head_pair" not in policy, "diagnostic model in a regular batch")
     expected_n = meta["diagnostic"]["batch_size"] if "diagnostic" in meta else 800
     check(
         len(cohort) == expected_n and content_hash(cohort) == expected_digest(meta, name, method),
@@ -176,7 +194,15 @@ def prepare(root, meta, name, method, cohort, policy):
         check(seeds.isdisjoint(int(k.rsplit("_", 2)[1]) for k in actor["fit_cases"]), "fit overlap")
 
     disjoint(teacher_model())
-    if policy is not None:
+    if "head_panel" in meta:
+        from .head_panel import verify_pair
+
+        check(method == NET and morph and policy is not None, "head panel is evaluation-only")
+        verify_pair(policy)
+        check(policy["sha256"] == meta["head_panel"][name], "wrong head combination")
+        for source in policy["head_pair"]:
+            disjoint(source)
+    elif policy is not None:
         fit = policy["fit_identity"]
         expected_id = meta["id"]
         if "diagnostic" in meta:
@@ -256,14 +282,64 @@ def read_rows(root, name, method, cohort, meta, policy):
     return seq
 
 
+def _seal_batch(folder, items, seq, *, recover=False):
+    """Publish an index only for the exact, fully validated JSONL bytes."""
+    method = items[0][2]
+    cohort = [item[3] for item in items]
+    audit.require_valid(audit.audit_rows(seq, [method], cohort, cfg=CFG), expected=len(cohort))
+    data = b"".join(encode(r) + b"\n" for r in seq)
+    path = folder / "flights.jsonl"
+    if recover:
+        check(path.read_bytes() == data, "interrupted batch rows differ from original records")
+    else:
+        atom(path, data)
+    save(
+        folder / "index.json",
+        dict(
+            binding=items[0][4],
+            records=[receipt(r) for r in seq],
+            flights_sha256=sha(data),
+            timing=latency(seq),
+        ),
+    )
+
+
+def _recover_batch(folder, items):
+    """A published flights.jsonl is a complete batch, never a list of pending work."""
+    records = folder / "records"
+    expected = {item[3]["case_id"] + ".json.gz" for item in items}
+    check(
+        len(expected) == len(items)
+        and {p.name for p in records.glob("*.json.gz")} == expected,
+        "interrupted batch has missing or extra records",
+    )
+    seq = []
+    for arm, _, method, case, binding, actor in items:
+        path = records / (case["case_id"] + ".json.gz")
+        data, digest = payload(path, case, method, binding, actor, arm == "morph")
+        seq.append(dict(data["row"], record_sha256=digest))
+    _seal_batch(folder, items, seq, recover=True)
+    return seq
+
+
 def run_batch(root, meta, name, method, cohort, models):
     check_stop(root)
     for arm in models:
         folder = root / arm / name
-        if (folder / "index.json").exists():
+        if (folder / "index.json").exists() or (folder / "flights.jsonl").exists():
             check((folder / "binding.json").is_file(), "missing batch binding")
     batches = {k: prepare(root / k, meta, name, method, cohort, m) for k, m in models.items()}
-    pending_batches = {k: v for k, v in batches.items() if not (root / k / name / "index.json").exists()}
+    pending_batches, recovered = {}, {}
+    recovery_start = time.perf_counter()
+    for arm, items in batches.items():
+        folder = root / arm / name
+        if (folder / "index.json").exists():
+            continue
+        if (folder / "flights.jsonl").exists():
+            recovered[arm] = _recover_batch(folder, items)
+        else:
+            pending_batches[arm] = items
+    recovery_seconds = time.perf_counter() - recovery_start if recovered else 0.0
     if pending_batches:
         rows = {k: {} for k in pending_batches}
 
@@ -340,25 +416,18 @@ def run_batch(root, meta, name, method, cohort, models):
                 == {r["case_id"] + ".json.gz" for r in seq},
                 "extra records",
             )
-            audit.require_valid(audit.audit_rows(seq, [method], cohort, cfg=CFG), expected=len(cohort))
-            atom(folder / "flights.jsonl", b"".join(encode(r) + b"\n" for r in seq))
-            save(
-                folder / "index.json",
-                dict(
-                    binding=items[0][4],
-                    records=[receipt(r) for r in seq],
-                    flights_sha256=file_sha256(folder / "flights.jsonl"),
-                    timing=latency(seq),
-                ),
-            )
+            _seal_batch(folder, items, seq)
         report("batch_complete")
     start = time.perf_counter()
-    result = {k: read_rows(root / k, name, method, cohort, meta, m) for k, m in models.items()}
+    result = {
+        k: recovered[k] if k in recovered else read_rows(root / k, name, method, cohort, meta, m)
+        for k, m in models.items()
+    }
     progress(
         root,
         "batch_verified",
         batch=name,
         from_cache=[k for k in models if k not in pending_batches],
-        verification_seconds=time.perf_counter() - start,
+        verification_seconds=time.perf_counter() - start + recovery_seconds,
     )
     return result

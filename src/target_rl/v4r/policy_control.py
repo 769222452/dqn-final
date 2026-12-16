@@ -25,6 +25,8 @@ from .drag_residual import LearnedDrag, LearnedDragController, SPEC, cap_q_ratio
 SCHEMA = 'v4r-mbrl-policy/2'
 STATUS_SCHEMA_V3 = 'v4r-mbrl-policy/3'  # Historical diagnostic-only contract.
 STATUS_SCHEMA = 'v4r-mbrl-policy/4'
+# An anchored checkpoint carries the first head's own frozen feature transform.
+ANCHORED_SCHEMA = 'v4r-mbrl-policy/5'
 LABEL_CONTRACT = 'v4r-teacher-label-status/2'
 LABEL_STATUSES = frozenset(('ACCEPTED_IMPROVEMENT', 'FEASIBLE_HOLD',
                             'FAILED_HOLD', 'NOMINAL_CANDIDATE_ONLY',
@@ -177,7 +179,7 @@ def _collection_visits(policy, collections):
             group = case.rsplit('_', 1)[0]
             groups.add(group)
             used = total
-            if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
+            if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA, ANCHORED_SCHEMA):
                 counts = row.get('label_status_counts')
                 if (not isinstance(counts, dict) or set(counts) - LABEL_STATUSES
                         or any(type(n) is not int or n < 0 for n in counts.values())
@@ -212,7 +214,7 @@ def policy_fit_counts(policy, collections=None):
     for fold in ('fitted', 'holdout', 'excluded'):
         if counts[f'{fold}_flights'] > counts[f'{fold}_plans']:
             raise ValueError(f'inconsistent {fold} flight and plan counts')
-    if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
+    if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA, ANCHORED_SCHEMA):
         label = policy['label_training']
         for prefix, fold in [('train', 'fitted'), ('holdout', 'holdout')]:
             if counts[f'{fold}_plans'] != (label[f'{prefix}_plan_labels']
@@ -223,10 +225,35 @@ def policy_fit_counts(policy, collections=None):
     return dict(counts)
 
 
+def initial_ledger(samples, keys, groups, statuses, targets, held):
+    """The first-label evidence must agree on cache hits as well as at fit time."""
+    from target_rl.plan_identity import content_hash
+    first, duplicate = {}, set()
+    for i, (sample, key, group, status, target) in enumerate(
+            zip(samples, keys, groups, statuses, targets, strict=True)):
+        if not isinstance(key, str) or not key:
+            raise ValueError('bad first-case key')
+        j = first.setdefault(key, i)
+        if j != i:
+            if (group != groups[j] or status[0] != statuses[j][0]
+                    or not np.array_equal(sample[1][0], samples[j][1][0])
+                    or not np.array_equal(sample[2][0], samples[j][2][0])
+                    or not np.array_equal(target[0], targets[j][0])):
+                raise ValueError('inconsistent first observation, group, target or status')
+            duplicate.add(i)
+    data = [(k, str(groups[i]), groups[i] in held, str(statuses[i][0]),
+             samples[i][1][0].tolist(), samples[i][2][0].tolist(), targets[i][0].tolist())
+            for k, i in sorted(first.items())]
+    kept = [row[2] for row in data if row[3] in TRAINABLE_LABEL_STATUSES]
+    counts = dict(rule='once_per_case', duplicate_visits=len(duplicate),
+                  effective_train=kept.count(False), effective_holdout=kept.count(True))
+    return duplicate, content_hash(data), counts
+
+
 def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed=20261208,
                holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None,
                label_statuses=None, training_targets=None, *, holdout_groups=None,
-               initial_case_keys=None):
+               initial_case_keys=None, initial_anchor=None):
     """samples: list of (case_id, obs array [n,OBS_DIM], plans array [n,6]) per flight.
 
     Distills the planner into two heads, holdout by whole disturbance scenario:
@@ -283,17 +310,10 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     if initial_case_keys is not None:
         if label_statuses is None or len(initial_case_keys) != len(samples):
             raise ValueError('first-case weighting requires qualified labels and one key per visit')
-        first = {}
-        for i, key in enumerate(initial_case_keys):
-            if not isinstance(key, str) or not key:
-                raise ValueError('bad first-case key')
-            j = first.setdefault(key, i)
-            if j != i:
-                if (scen[i] != scen[j] or label_statuses[i][0] != label_statuses[j][0]
-                        or not np.array_equal(samples[i][1][0], samples[j][1][0])
-                        or not np.array_equal(training_targets[i][0], training_targets[j][0])):
-                    raise ValueError('inconsistent first observation, group, target or status')
-                duplicate.add(i)
+        duplicate, ledger, first_counts = initial_ledger(
+            samples, initial_case_keys, scen, label_statuses, training_targets, hold)
+        if fit_identity and fit_identity.get('initial_data_sha256', ledger) != ledger:
+            raise ValueError('First-label history changed')
 
     def scale_rows(i):
         obs = samples[i][1]
@@ -333,8 +353,29 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
             raise ValueError('No trainable teacher labels for policy head %d in this fold' % head)
         return (x-mean)/std, y
 
+    anchor_scale = None
+    if initial_anchor is not None:
+        a = verify_policy(initial_anchor)
+        old, new = a['fit_identity'], fit_identity
+        fields = ('experiment', 'variant', 'initial_data_sha256', 'geometry_lock',
+                  'teacher', 'holdout_sha256', 'fit_seed')
+        if (initial_case_keys is None or not new or not old or not new.get('initial_data_sha256')
+                or new.get('variant') != 'anchored' or a['schema'] != STATUS_SCHEMA
+                or new.get('anchor_sha256') != a['sha256'] or not old.get('plan_data')
+                or len(new['plan_data']) <= len(old['plan_data'])
+                or new['plan_data'][:len(old['plan_data'])] != old['plan_data']
+                or a['certifier_q_margin'] != certifier_q_margin
+                or a['seed'] != seed or a['hidden'] != hidden or a['training'] != cfg
+                or a['holdout_scenarios'] != sorted(hold) or a['drag_model'] != drag_model
+                or any(old.get(k) != new.get(k) for k in fields)):
+            raise ValueError('Incompatible initial anchor')
+        anchor_scale = dict(mean=a['obs_mean'], std=a['obs_std'], source=a['sha256'])
     heads, diags = [], []
     for head in (0, 1):
+        if head == 0 and anchor_scale is not None:
+            heads.append(deepcopy(a['plan_head']))
+            diags.append(deepcopy(a['plan_diagnostics']))
+            continue
         p, d = _train_head(*split(tr, head), *split(te, head), hidden, seed+head, cfg)
         heads.append([w.tolist() for w in p])
         diags.append(d)
@@ -365,9 +406,10 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
                                      holdout_plan_labels=first_count(te),
                                      holdout_correction_labels=len(split(te, 1)[0]))
         if initial_case_keys is not None:
-            out['first_weighting'] = dict(rule='once_per_case',
-                effective_train=len(split(tr, 0)[0]), effective_holdout=len(split(te, 0)[0]),
-                duplicate_visits=len(duplicate))
+            out['first_weighting'] = first_counts
+    if anchor_scale is not None:
+        out['schema'] = ANCHORED_SCHEMA
+        out['initial_scale'] = deepcopy(anchor_scale)
     out['sha256'] = content_hash(out)
     return out
 
@@ -376,15 +418,15 @@ def verify_policy(policy, *, cfg=None):
     from target_rl.plan_identity import content_hash
     from . import drag_nn, drag_residual
     from .paired_identity import check_policy_contract
-    if not isinstance(policy, dict) or policy.get('schema') not in (SCHEMA, STATUS_SCHEMA_V3, STATUS_SCHEMA) or policy.get('sha256') != content_hash(
+    if not isinstance(policy, dict) or policy.get('schema') not in (SCHEMA, STATUS_SCHEMA_V3, STATUS_SCHEMA, ANCHORED_SCHEMA) or policy.get('sha256') != content_hash(
             {k: v for k, v in policy.items() if k != 'sha256'}):
         raise ValueError('Policy identity mismatch')
-    if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA):
+    if policy['schema'] in (STATUS_SCHEMA_V3, STATUS_SCHEMA, ANCHORED_SCHEMA):
         label = policy.get('label_training')
         expected_excluded = (sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES)
-                             if policy['schema'] == STATUS_SCHEMA else
+                             if policy['schema'] != STATUS_SCHEMA_V3 else
                              sorted((LABEL_STATUSES-{'CLIPPED_TARGET_REJECTED'})-TRAINABLE_LABEL_STATUSES))
-        expected_contract = LABEL_CONTRACT if policy['schema'] == STATUS_SCHEMA else 'v4r-teacher-label-status/1'
+        expected_contract = LABEL_CONTRACT if policy['schema'] != STATUS_SCHEMA_V3 else 'v4r-teacher-label-status/1'
         if not isinstance(label, dict) or label.get('schema') != expected_contract or \
                 label.get('excluded_statuses') != expected_excluded:
             raise ValueError('Policy label-status training identity mismatch')
@@ -398,6 +440,22 @@ def verify_policy(policy, *, cfg=None):
         if cfg is None:
             cfg = {'predictor_corrector': {'r_bounds': box[:, 0]}}
         check_policy_contract(policy, cfg)
+        anchored = policy['schema'] == ANCHORED_SCHEMA
+        fit = policy.get('fit_identity') or {}
+        if anchored != ('initial_scale' in policy) or anchored != ('anchor_sha256' in fit):
+            raise ValueError('Inconsistent initial head contract')
+        if anchored:
+            scale = policy['initial_scale']
+            if (not isinstance(scale, dict) or set(scale) != {'mean', 'std', 'source'}
+                    or not isinstance(scale['source'], str) or len(scale['source']) != 64
+                    or scale['source'] != fit['anchor_sha256'] or fit.get('variant') != 'anchored'
+                    or not fit.get('initial_data_sha256') or 'first_weighting' not in policy):
+                raise ValueError('Invalid initial anchor identity')
+            for key in ('mean', 'std'):
+                x = np.asarray(scale[key])
+                if (x.dtype.kind not in 'fiu' or x.shape != (OBS_DIM,) or not np.isfinite(x).all()
+                        or (key == 'std' and (x <= 0).any())):
+                    raise ValueError('Invalid initial head normalization')
         margin = policy['certifier_q_margin']
         if margin is not None and (type(margin) not in (float, int) or not 0 <= margin < 1):
             raise ValueError('invalid policy margin')
@@ -413,6 +471,13 @@ def verify_policy(policy, *, cfg=None):
 
 
 # ---------------------------------------------------------------------------------------------- flight
+def feature_scale(policy, *, initial):
+    if initial and policy.get('schema') == ANCHORED_SCHEMA:
+        scale = policy['initial_scale']
+        return np.asarray(scale['mean'], float), np.asarray(scale['std'], float)
+    return np.asarray(policy['obs_mean'], float), np.asarray(policy['obs_std'], float)
+
+
 class PolicyController:
     """One forward pass per cycle; no optimization at flight time."""
 
@@ -431,8 +496,7 @@ class PolicyController:
         self.learned = LearnedDrag(self.policy['drag_model'])
         self.heads = [[np.asarray(p, float) for p in self.policy[h]]
                       for h in ('plan_head', 'correction_head')]
-        self.mean = np.asarray(self.policy['obs_mean'], float)
-        self.std = np.asarray(self.policy['obs_std'], float)
+        self.mean, self.std = feature_scale(self.policy, initial=False)
         self.lo, self.hi = (np.asarray(b, float) for b in self.policy['bounds'])
         self.delta = np.asarray(self.policy['delta'], float)
         self.phases = [float(p) for p in self.policy['phases']]
@@ -444,7 +508,8 @@ class PolicyController:
 
     def plan(self, env):
         prev = U0 if self.u is None else self.u
-        obs = ((observe(env, self.learned, prev)-self.mean)/self.std)[None, :]
+        mean, std = feature_scale(self.policy, initial=True) if self.u is None else (self.mean, self.std)
+        obs = ((observe(env, self.learned, prev)-mean)/std)[None, :]
         if self.u is None:
             return squash(forward(self.heads[0], obs)[0][0], self.lo, self.hi)
         correction = squash(forward(self.heads[1], obs)[0][0], -self.delta, self.delta)

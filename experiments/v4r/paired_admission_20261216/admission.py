@@ -133,6 +133,17 @@ def compare(parent: list[dict], candidate: list[dict], cases: list[dict], *, rul
     """Fail on malformed data. On valid data, return all reasons for retention."""
     _check_rule(rule)
     manifest = {r["case_id"]: r for r in _index(cases)}
+    # A repeated target is allowed in a crossed *fit* block only. Such rows
+    # would violate the independence of the gate's scenario bootstrap.
+    if any("target" in r for r in cases):
+        points = set()
+        for r in cases:
+            t = r.get("target") or {}
+            xy = (t.get("range_km"), t.get("speed_mps"))
+            if (any(type(v) not in (int, float) or not math.isfinite(v) for v in xy)
+                    or xy in points or "cross_group_id" in r):
+                raise ValueError("missing or repeated target on the admission panel")
+            points.add(xy)
     old, new = _index(parent, manifest), _index(candidate, manifest)
     a, b = _summary(old), _summary(new)
     for rows, metrics in ((old, a), (new, b)):

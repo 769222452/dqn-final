@@ -199,7 +199,8 @@ def test_diagnostic_controls_leave_second_half_blind():
 
 @pytest.mark.parametrize(
     "variant,collector,new_data",
-    [("guarded", 1, False), ("unique", 1, False), ("latest", 2, False), ("fresh", 1, True)],
+    [("guarded", 1, False), ("unique", 1, False), ("latest", 2, False), ("fresh", 1, True),
+     ("crossed", 1, True), ("anchored", 1, False)],
 )
 def test_next_collection_uses_admitted_model_not_development_winner(
     tmp_path, monkeypatch, variant, collector, new_data
