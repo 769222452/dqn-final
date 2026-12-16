@@ -1,0 +1,52 @@
+{
+  "schema": "v4r-paired-admission/1",
+  "diagnostic": {"target_pairs": 12, "disturbances": 12, "seed": 20261216},
+  "config": "11002db389fe4dcf5264422d9b05ea0d5a6ade82ff22c6dafe88760b80d8d4f7",
+  "physical": "89781e2350194faf76cbb74b285810670ea02bc086ae3c0eec331590761e18a9",
+  "teacher_file": "df3c52361d45896cd96ad4e70e0e3ec6c3b0e777b2d457a01ea0479f71e4fe2f",
+  "protocol_digest": "12bf379f9b01787fafd02401492915136bae5b45ec87cbad51762edfcef6d995",
+  "base_driver": "0f62022c61f9f314c35d8651b12e28248ffd910640a510551699387bb03c15d1",
+  "reference": {
+    "source_commit": "c00645aaee7a3bb51bcc41a42d0d390f08fea94f",
+    "experiment": "cb790231a8de8562a2789f160c1730aa2dbb8336de6c33be8a8dffb7ccbda28c",
+    "fixed": {
+      "generation": 6,
+      "sha256": "856c72db9d61318a64b0f7ed56e53380414ff8f3d7c73905d6a908845b1c758c"
+    },
+    "morph": {
+      "generation": 8,
+      "sha256": "d3f77fc00ae8c1613e7de36d4d6f068b9c31380072c14b1e4203695a4deff040"
+    },
+    "use": "historical_development_reference_only"
+  },
+  "variants": {
+    "latest": {
+      "guard": false,
+      "refresh": false,
+      "unique_first": false
+    },
+    "guarded": {
+      "guard": true,
+      "refresh": false,
+      "unique_first": false
+    },
+    "fresh": {
+      "guard": true,
+      "refresh": true,
+      "unique_first": false
+    },
+    "unique": {
+      "guard": true,
+      "refresh": false,
+      "unique_first": true
+    }
+  },
+  "admission": {
+    "min_net_hits": 1,
+    "replicates": 10000,
+    "bootstrap_seed": 20261210,
+    "confidence": 0.95
+  },
+  "adjustment": "Bonferroni across 29 opportunities per seed, variant and arm",
+  "final_test": false
+}

@@ -225,7 +225,8 @@ def policy_fit_counts(policy, collections=None):
 
 def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed=20261208,
                holdout_frac=.25, cfg=TRAIN, fit_identity=None, scenario_groups=None,
-               label_statuses=None, training_targets=None):
+               label_statuses=None, training_targets=None, *, holdout_groups=None,
+               initial_case_keys=None):
     """samples: list of (case_id, obs array [n,OBS_DIM], plans array [n,6]) per flight.
 
     Distills the planner into two heads, holdout by whole disturbance scenario:
@@ -267,12 +268,43 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
                     [c.rsplit('_', 1)[0] for c in names])
     uniq = np.unique(scen)
     rng = np.random.default_rng(seed)
-    hold = set(rng.choice(uniq, int(round(len(uniq)*holdout_frac)), replace=False).tolist())
+    if holdout_groups is None:
+        hold = set(rng.choice(uniq, int(round(len(uniq)*holdout_frac)), replace=False).tolist())
+    else:
+        hold = set(holdout_groups)
+        if (scenario_groups is None or not hold or len(hold) != len(holdout_groups)
+                or not hold < set(uniq.tolist())):
+            raise ValueError('explicit holdout must be a nonempty proper subset of observed groups')
     tr = [i for i in range(len(samples)) if scen[i] not in hold]
     te = [i for i in range(len(samples)) if scen[i] in hold]
-    X = np.concatenate([samples[i][1] if label_statuses is None else
-                        samples[i][1][np.isin(label_statuses[i], list(TRAINABLE_LABEL_STATUSES))]
-                        for i in tr])
+    # Optional paired study. Keep all visits in the ledger. An exactly repeated
+    # first label has one vote in both the plan loss and the input scaler.
+    duplicate = set()
+    if initial_case_keys is not None:
+        if label_statuses is None or len(initial_case_keys) != len(samples):
+            raise ValueError('first-case weighting requires qualified labels and one key per visit')
+        first = {}
+        for i, key in enumerate(initial_case_keys):
+            if not isinstance(key, str) or not key:
+                raise ValueError('bad first-case key')
+            j = first.setdefault(key, i)
+            if j != i:
+                if (scen[i] != scen[j] or label_statuses[i][0] != label_statuses[j][0]
+                        or not np.array_equal(samples[i][1][0], samples[j][1][0])
+                        or not np.array_equal(training_targets[i][0], training_targets[j][0])):
+                    raise ValueError('inconsistent first observation, group, target or status')
+                duplicate.add(i)
+
+    def scale_rows(i):
+        obs = samples[i][1]
+        if label_statuses is None:
+            return obs
+        keep = np.isin(label_statuses[i], list(TRAINABLE_LABEL_STATUSES))
+        if i in duplicate:
+            keep[0] = False
+        return obs[keep]
+
+    X = np.concatenate([scale_rows(i) for i in tr])
     if len(X) == 0:
         raise ValueError('No trainable teacher labels in the training fold')
     mean, std = X.mean(axis=0), X.std(axis=0)+1e-8
@@ -285,6 +317,8 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
             if head == 0:
                 keep = np.ones(1, bool) if label_statuses is None else \
                     np.isin(label_statuses[i][:1], list(TRAINABLE_LABEL_STATUSES))
+                if i in duplicate:
+                    keep[0] = False
                 Xs.append(obs[:1][keep])
                 Ys.append(((targets[:1]-lo)/(hi-lo))[keep])
             else:
@@ -320,12 +354,20 @@ def fit_policy(samples, drag_model, certifier_q_margin=None, hidden=HIDDEN, seed
     if label_statuses is not None:
         from collections import Counter
         counts = dict(sorted(Counter(str(s) for status in label_statuses for s in status).items()))
+        # fit_counts describes eligibility, before optional reweighting.
+        def first_count(indices):
+            return sum(label_statuses[i][0] in TRAINABLE_LABEL_STATUSES for i in indices)
+
         out['label_training'] = dict(schema=LABEL_CONTRACT, raw_status_counts=counts,
                                      excluded_statuses=sorted(LABEL_STATUSES-TRAINABLE_LABEL_STATUSES),
-                                     train_plan_labels=len(split(tr, 0)[0]),
+                                     train_plan_labels=first_count(tr),
                                      train_correction_labels=len(split(tr, 1)[0]),
-                                     holdout_plan_labels=len(split(te, 0)[0]),
+                                     holdout_plan_labels=first_count(te),
                                      holdout_correction_labels=len(split(te, 1)[0]))
+        if initial_case_keys is not None:
+            out['first_weighting'] = dict(rule='once_per_case',
+                effective_train=len(split(tr, 0)[0]), effective_holdout=len(split(te, 0)[0]),
+                duplicate_visits=len(duplicate))
     out['sha256'] = content_hash(out)
     return out
 
