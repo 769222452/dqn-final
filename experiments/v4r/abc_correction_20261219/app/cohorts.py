@@ -35,6 +35,8 @@ def input_identity():
         for n in (
             "launch.py",
             "ops/sample.py",
+            "ops/freeze_mixed.py",
+            "train_balanced.py",
             "checks/verify.py",
             "checks/check.py",
             "archive_r0.py",
@@ -78,7 +80,8 @@ def panel(role):
         slot = j % 2
         cid = f"abc17_{role}_{sid}_{slot}"
         check(
-            int(r["scene"]) == sid and r["case_id"] == cid and int(r["slot"]) == slot, "row assignment"
+            int(r["scene"]) == sid and r["case_id"] == cid and int(r["slot"]) == slot,
+            "row assignment",
         )
         if slot == 0:
             sc = dataclasses.asdict(scenario("L2", sid, CFG))
@@ -88,7 +91,9 @@ def panel(role):
                 target_id=cid,
                 scenario_id=f"L2_{sid}",
                 scenario=sc.copy(),
-                target=dict(name=cid, range_km=float(r["range_km"]), speed_mps=float(r["speed_mps"])),
+                target=dict(
+                    name=cid, range_km=float(r["range_km"]), speed_mps=float(r["speed_mps"])
+                ),
                 split=role,
                 stream=17,
                 slot=slot,
@@ -97,7 +102,8 @@ def panel(role):
         )
     for s in range(2):
         check(
-            Counter(x["support_band"] for x in result[s::2]) == dict(A=n // 2, B=n * 3 // 10, C=n // 5),
+            Counter(x["support_band"] for x in result[s::2])
+            == dict(A=n // 2, B=n * 3 // 10, C=n // 5),
             "slot imbalance",
         )
     return result
@@ -115,7 +121,9 @@ def entry(role, rows):
 def assemble(variant="guarded"):
     check(variant in ("anchored", "fresh", "guarded"), "unregistered design")
     run = read(I / "revision.json")
-    check(variant in run["variants"] and run["seed"] == 17 and run["allow_test"] is False, "protocol")
+    check(
+        variant in run["variants"] and run["seed"] == 17 and run["allow_test"] is False, "protocol"
+    )
     t, held = fit_block()
     train = [t]
     if variant == "fresh":
@@ -144,6 +152,11 @@ def check_disjoint(designs):
     check(len(designs) == 1, "one seed per deployment")
     d = designs[0]
     variant = d["manifest"]["variant"]
+    if variant == "balanced":
+        from .balanced import validate
+
+        validate(d)
+        return
     # Reconstruct from pinned inputs. Includes comparisons of all case values,
     # not just IDs or a caller-supplied hash.
     check(d == assemble(variant), "changed cohort, split, scenario or binding")

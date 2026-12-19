@@ -86,7 +86,8 @@ class Aggregate:
         self.held = set(held)
         check(
             content_hash(sorted(self.held)) == meta["design"]["holdout_sha256"]
-            and len(self.held) == 100,
+            and len(self.held)
+            == (meta["design"]["plan"]["held_scenes"] if meta["variant"] == "balanced" else 100),
             "unbound internal holdout",
         )
         self.visit_keys = []
@@ -104,7 +105,7 @@ class Aggregate:
             i == len(self.indices)
             and len(seq)
             == len(cohort)
-            == (600 if i and self.meta["variant"] == "fresh" else P["batch_flights"])
+            == self.meta["design"]["train"][i if self.meta["variant"] == "fresh" else 0]["n"]
             and content_hash(cohort) == expected_digest(self.meta, rname(i), LABEL),
             "wrong collection or round",
         )
@@ -161,7 +162,9 @@ class Aggregate:
             statuses = np.asarray([e[3] for e in labels], dtype=str)
             index.append(
                 dict(
-                    case=key, n_plans=len(labels), label_status_counts=dict(Counter(statuses.tolist()))
+                    case=key,
+                    n_plans=len(labels),
+                    label_status_counts=dict(Counter(statuses.tolist())),
                 )
             )
             visits.append(
@@ -188,7 +191,8 @@ class Aggregate:
                 ids.append(key)
         self.visits.append(summarize_labels(visits))
         missing = sorted(
-            {c["case_id"][:-2] for c in cohort} - {c["case"][:-2] for c in index if c["n_plans"] >= 2}
+            {c["case_id"][:-2] for c in cohort}
+            - {c["case"][:-2] for c in index if c["n_plans"] >= 2}
         )
         self.visits[-1]["missing_scenarios_after_short_filter"] = missing
         save(folder / "label_summary.json", self.visits[-1])
@@ -343,14 +347,17 @@ class Aggregate:
         )
         save(root / f"correction_{n:02d}.json", record)
         if mode.get("anchor_first"):
-            self.anchor_sources[selected["sha256"]] = (version, digest) if anchor else (n, m["sha256"])
+            self.anchor_sources[selected["sha256"]] = (
+                (version, digest) if anchor else (n, m["sha256"])
+            )
         return selected, counts
 
 
 def metrics(root, agg, i, parent, previous, current, counts, train_rows, dev_rows):
     n = i + 1
     check(
-        len(dev_rows) == P["batch_flights"] and len(train_rows) == len(agg.indices[i]["flights"]),
+        len(dev_rows) == agg.meta["design"]["dev"]["n"]
+        and len(train_rows) == len(agg.indices[i]["flights"]),
         "incomplete generation",
     )
     check(
@@ -451,4 +458,6 @@ def decision(hist):
 
 
 def choose(hist):
-    return max(hist, key=lambda r: (r["development_hits"], r["development_mean_G"], -r["generation"]))
+    return max(
+        hist, key=lambda r: (r["development_hits"], r["development_mean_G"], -r["generation"])
+    )

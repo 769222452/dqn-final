@@ -60,10 +60,16 @@ def trace(root, meta, design, arm, selection):
     from .weighting import behavior_id
     from .stratify import scores
 
+    mixed = meta["variant"] == "balanced"
+    nfit = meta["design"]["plan"].get("fitted_cases", 600)
+    if mixed:
+        from .balanced import scores
+
     rows = {}
     collections = []
     for n in range(1, selection["generation"] + 1):
         check_stop(root)
+        collector = n - 1 if mixed else accepted
         rec = read(d / f"generation_{n:02d}.json")
         note = read(d / f"admission_{n:02d}.json")
         check(
@@ -72,9 +78,8 @@ def trace(root, meta, design, arm, selection):
             and note["arm"] == arm
             and rec["admission_sha256"] == content_hash(note)
             and note["parent_generation"] == (accepted or None)
-            and note["parent_sha256"]
-            == rec["collection_parent"]
-            == (models[accepted]["sha256"] if accepted else None)
+            and note["parent_sha256"] == (models[accepted]["sha256"] if accepted else None)
+            and rec["collection_parent"] == (models[collector]["sha256"] if collector else None)
             and note["action"] == rec["decision"]
             and note["next_generation"] == rec["next_generation"],
             "changed generation history",
@@ -107,9 +112,17 @@ def trace(root, meta, design, arm, selection):
             "changed checkpoint",
         )
         models[n] = model
+        if mixed:
+            check(
+                rec["collector_generation"] == (collector or None)
+                and rec["admission_parent"] == note["parent_sha256"]
+                and rec["admitted_policy"] == note["next_sha256"]
+                and rec["latest_candidate"] == model["sha256"],
+                "collection or admission drift",
+            )
         train = design["train"][n - 1 if RULES["variants"][meta["variant"]]["refresh"] else 0]
         batches = [
-            (rname(n - 1), LABEL, train, accepted, rec["collection_sha256"]),
+            (rname(n - 1), LABEL, train, collector, rec["collection_sha256"]),
             (dname(n), NET, design["dev"], n, rec["development_sha256"]),
         ]
         if n > 1:
@@ -135,11 +148,16 @@ def trace(root, meta, design, arm, selection):
             from .runner import adjusted_rule
 
             score = compare(
-                checked[f"parent_v{n:02d}"], checked[f"candidate_v{n:02d}"], gate, rule=adjusted_rule()
+                checked[f"parent_v{n:02d}"],
+                checked[f"candidate_v{n:02d}"],
+                gate,
+                rule=adjusted_rule(),
             )
             check(score == note["score"], "decision evidence changed")
         else:
-            check(note["score"] is None and note["evidence"] is None, "unexpected initial comparison")
+            check(
+                note["score"] is None and note["evidence"] is None, "unexpected initial comparison"
+            )
         from .runner import transition
 
         accepted, action = transition(n, meta["variant"], accepted or None, note["score"])
@@ -159,8 +177,10 @@ def trace(root, meta, design, arm, selection):
                 arm=arm,
                 model=model["sha256"],
                 development=scores(checked[dname(n)], design["dev"]),
-                collection_fit=scores(visits[:600], train[:600]),
-                collection_holdout=scores(visits[600:], train[600:]) if len(train) > 600 else None,
+                collection_fit=scores(visits[:nfit], train[:nfit]),
+                collection_holdout=scores(visits[nfit:], train[nfit:])
+                if len(train) > nfit
+                else None,
             ),
             "stratum summary drift",
         )
@@ -175,17 +195,22 @@ def trace(root, meta, design, arm, selection):
             entry["cases_sha256"] == content_hash(train)
             and entry["index_sha256"] == rec["collection_sha256"]
             and entry["actor"] == rec["collection_parent"]
-            and entry["collector_behavior"] == behavior_id(models[note["parent_generation"] or 0]),
+            and entry["collector_behavior"] == behavior_id(models[collector]),
             "collector identity mismatch",
         )
         collections.append(entry)
-        check(collections == model["fit_identity"]["plan_data"], "candidate evidence history changed")
+        check(
+            collections == model["fit_identity"]["plan_data"], "candidate evidence history changed"
+        )
         decisions[action] += 1
         hist.append(rec)
-        stop = stopping(hist, models[accepted], collections, design)
+        stop = stopping(hist, models[n if mixed else accepted], collections, design)
         check(read(d / f"convergence_{n:02d}.json") == stop, "invalid stopping evidence")
         terminal = stop["status"] in FINAL
-        check(terminal == (not exhausted and n == selection["generation"]), "wrong stopping generation")
+        check(
+            terminal == (not exhausted and n == selection["generation"]),
+            "wrong stopping generation",
+        )
         dev = checked[dname(n)]
         check(
             sum(x["hit"] for x in dev) == rec["development_hits"]
@@ -209,10 +234,11 @@ def trace(root, meta, design, arm, selection):
     if exhausted:
         i = len(hist)
         panel = design["train"][i if RULES["variants"][meta["variant"]]["refresh"] else 0]
-        final_visits = read_rows(d, rname(i), LABEL, panel, meta, models[accepted])
+        last_collector = models[i if mixed else accepted]
+        final_visits = read_rows(d, rname(i), LABEL, panel, meta, last_collector)
         cases_run += len(final_visits)
         last = exhausted_selection(
-            d, meta, i + 1, last, models[accepted], read(d / rname(i) / "effective_weights.json")
+            d, meta, i + 1, last, last_collector, read(d / rname(i) / "effective_weights.json")
         )
         check(read(d / "no_novel_labels.json") == last, "terminal collection changed")
     check(
@@ -221,6 +247,15 @@ def trace(root, meta, design, arm, selection):
         and last == selection,
         "selection drift",
     )
+    if mixed:
+        from .runner import model_pointer
+
+        check(
+            last["latest"] == model_pointer(d, hist, len(hist))
+            and last["current"] == model_pointer(d, hist, accepted)
+            and last["best_development"] == model_pointer(d, hist, choose(hist)["generation"]),
+            "incorrect model pointer",
+        )
     for filename, body in ledger.tables().items():
         atom(d / filename, body)
     atom(d / "generation_history.csv", table(hist))

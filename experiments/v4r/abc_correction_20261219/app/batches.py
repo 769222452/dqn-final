@@ -109,7 +109,9 @@ def work(args):
     morph = arm == "morph"
     try:
         policy = active[folder.name, arm]
-        check((None if policy is None else policy["sha256"]) == actor_hash, "worker policy mismatch")
+        check(
+            (None if policy is None else policy["sha256"]) == actor_hash, "worker policy mismatch"
+        )
         if not path.exists():
             # Independent flights must not inherit another trial's certificate.
             from target_rl.chain import core
@@ -130,7 +132,9 @@ def work(args):
             validate_record(d, case, method, actor_hash, morph)
             atom(
                 path,
-                gzip.compress(encode(dict(data=d, sha256=sha(encode(d)))), compresslevel=3, mtime=0),
+                gzip.compress(
+                    encode(dict(data=d, sha256=sha(encode(d)))), compresslevel=3, mtime=0
+                ),
             )
         d, h = payload(path, case, method, binding, actor_hash, morph)
         row = d["row"]
@@ -139,7 +143,12 @@ def work(args):
     except BaseException:
         save(
             folder / "errors" / (key + ".json"),
-            dict(time=utc(), case=key, job=os.getenv("SLURM_JOB_ID"), traceback=traceback.format_exc()),
+            dict(
+                time=utc(),
+                case=key,
+                job=os.getenv("SLURM_JOB_ID"),
+                traceback=traceback.format_exc(),
+            ),
         )
         raise
 
@@ -185,14 +194,24 @@ def expected_digest(meta, name, method):
 
 def prepare(root, meta, name, method, cohort, policy):
     arm = root.name
-    check(arm in ("fixed", "morph") and ((policy is None) == (name == "round_00")), "bad batch role")
+    check(
+        arm in ("fixed", "morph") and ((policy is None) == (name == "round_00")), "bad batch role"
+    )
     morph = arm == "morph"
     folder = root / name
     check(not (folder / "errors").exists(), "prior error")
     if "head_panel" not in meta and policy is not None:
         check("head_pair" not in policy, "diagnostic model in a regular batch")
     expected_n = 800
-    if "diagnostic" in meta:
+    if meta.get("variant") == "balanced":
+        design = meta["design"]
+        if method == LABEL:
+            expected_n = design["train"][0]["n"]
+        elif name.startswith("development_v"):
+            expected_n = design["dev"]["n"]
+        else:
+            expected_n = design["gate"][int(name[-2:]) - 2]["n"]
+    elif "diagnostic" in meta:
         expected_n = meta["diagnostic"]["batch_size"]
     elif method == LABEL and name != "round_00" and meta.get("variant") == "fresh":
         expected_n = 600
@@ -282,9 +301,12 @@ def read_rows(root, name, method, cohort, meta, policy):
         "changed batch",
     )
     seq = [
-        audit.strict_json(l) for l in (folder / "flights.jsonl").read_text(encoding="utf8").splitlines()
+        audit.strict_json(l)
+        for l in (folder / "flights.jsonl").read_text(encoding="utf8").splitlines()
     ]
-    check([receipt(r) for r in seq] == idx["records"] and len(seq) == len(cohort), "rows versus index")
+    check(
+        [receipt(r) for r in seq] == idx["records"] and len(seq) == len(cohort), "rows versus index"
+    )
     for r, arg in zip(seq, checks, strict=True):
         check(
             r["case_id"] == arg[3]["case_id"]
@@ -390,7 +412,10 @@ def _dispatch(root, workers, models, missing, rows, report):
     # Work order is fixed before observing outcomes. Each key is (batch, arm);
     # parent and candidate may intentionally have the same arm and case ID.
     tasks = (
-        item for group in itertools.zip_longest(*missing.values()) for item in group if item is not None
+        item
+        for group in itertools.zip_longest(*missing.values())
+        for item in group
+        if item is not None
     )
     pool = ProcessPoolExecutor(
         max_workers=workers,
@@ -549,7 +574,9 @@ def run_gate_pair(root, meta, n, gate, parents, current):
         "unpaired admission models or invalid generation",
     )
     check(
-        set(parents) <= {"fixed", "morph"} and "diagnostic" not in meta and "head_panel" not in meta,
+        set(parents) <= {"fixed", "morph"}
+        and "diagnostic" not in meta
+        and "head_panel" not in meta,
         "invalid admission arms or scope",
     )
     left, right = f"parent_v{n:02d}", f"candidate_v{n:02d}"

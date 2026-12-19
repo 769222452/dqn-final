@@ -8,7 +8,7 @@ from target_rl.plan_identity import (
     content_hash,
     file_sha256,
 )
-from . import dual, dynamic
+from . import dual, dynamic, balanced
 
 from .admission import compare
 from .batches import check_stop, progress, run_batch, save
@@ -31,7 +31,9 @@ def transition(n, variant, parent_generation, comparison):
     if n == 1:
         check(parent_generation is None and comparison is None, "unexpected bootstrap parent")
         return 1, "INITIAL_STUDENT"
-    check(1 <= parent_generation < n and type(comparison["accepted"]) is bool, "incomplete admission")
+    check(
+        1 <= parent_generation < n and type(comparison["accepted"]) is bool, "incomplete admission"
+    )
     if not guarded:
         return n, "LATEST_CONTROL"
     return (n, "ACCEPT") if comparison["accepted"] else (parent_generation, "RETAIN_PARENT")
@@ -92,12 +94,17 @@ def model_pointer(d, hist, n):
     )
 
 
-FINAL = ("EMPIRICALLY_STABLE", "MAX_GENERATIONS_REACHED", "NO_NEW_COLLECTION")
+FINAL = ("SMOKE_COMPLETE", "EMPIRICALLY_STABLE", "MAX_GENERATIONS_REACHED", "NO_NEW_COLLECTION")
 
 
 def stopping(history, model, collections, design):
     """A data-exhaustion stop is independent of the convergence rule."""
     status = decision(history)
+    if (
+        design["manifest"]["plan"].get("profile") == "smoke"
+        and len(history) == design["manifest"]["rounds"]
+    ):
+        return dict(status, status="SMOKE_COMPLETE", convergence_status=status["status"])
     if status["status"] in FINAL:
         return status
     panels = design["manifest"]["train"]
@@ -118,7 +125,7 @@ def exhausted_selection(d, meta, n, previous, collector, ledger):
         n > 1
         and previous["generation"] == n - 1
         and previous["test_used"] is False
-        and previous["current"]["sha256"] == collector["sha256"]
+        and previous.get("latest", previous["current"])["sha256"] == collector["sha256"]
         and ledger["new_fit_labels"] == 0
         and not model_path(d, n).exists()
         and not (d / f"generation_{n:02d}.json").exists(),
@@ -143,16 +150,20 @@ def run(root, meta, design):
     """Reconstruct ancestry from immutable records even after an interrupted comparison."""
     check_stop(root)
     check(not list(root.rglob("errors")), "existing unreviewed worker failure")
-    check(meta["variant"] in ("anchored", "fresh"), "historical diagnostic cannot train")
-    histories = {arm: [] for arm in ARMS}
-    development = {arm: [] for arm in ARMS}
-    agg = {arm: Aggregate(arm == "morph", meta, design["holdout"]) for arm in ARMS}
-    parents = dict.fromkeys(ARMS)
+    mixed = meta["variant"] == balanced.VARIANT
+    arms = tuple(meta["design"]["plan"]["roles"]) if mixed else ARMS
+    check(
+        meta["variant"] in ("anchored", "fresh", "balanced"), "historical diagnostic cannot train"
+    )
+    histories = {arm: [] for arm in arms}
+    development = {arm: [] for arm in arms}
+    agg = {arm: Aggregate(arm == "morph", meta, design["holdout"]) for arm in arms}
+    parents = dict.fromkeys(arms)
     previous = parents.copy()
     selected = parents.copy()
     selections = {}
     refresh = RULES["variants"][meta["variant"]]["refresh"]
-    for i in range(P["maximum_generations"]):
+    for i in range(design["manifest"]["rounds"]):
         n = i + 1
         check_stop(root)
         train = design["train"][i if refresh else 0]
@@ -176,18 +187,25 @@ def run(root, meta, design):
                             (root / arm / f"{stage}_v{n:02d}" / "index.json").is_file(),
                             "missing evidence for existing admission",
                         )
-        for arm, parent in parents.items():
+        collectors = balanced.collection(n, previous, parents, meta["variant"])
+        for arm, parent in collectors.items():
             check(
                 not would_repeat(agg[arm].history, parent, content_hash(train)),
                 "repeated collection blocked",
             )
-        visits = run_batch(root, meta, rname(i), LABEL, train, parents)
+        visits = run_batch(root, meta, rname(i), LABEL, train, collectors)
         current, counts = {}, {}
         for arm in parents:
             check_stop(root)
-            progress(root, "fit_start", arm=arm, generation=n, collector=selected[arm])
+            progress(
+                root,
+                "fit_start",
+                arm=arm,
+                generation=n,
+                collector=(i or None) if mixed else selected[arm],
+            )
             started = time.monotonic()
-            agg[arm].add(root / arm, i, visits[arm], train, parents[arm])
+            agg[arm].add(root / arm, i, visits[arm], train, collectors[arm])
             try:
                 current[arm], counts[arm] = agg[arm].fit(root / arm, n)
             except NoNovelLabels:
@@ -195,7 +213,7 @@ def run(root, meta, design):
                     raise  # There is no trained parent to retain on an empty R0.
                 d = root / arm
                 selections[arm] = exhausted_selection(
-                    d, meta, n, selections[arm], parents[arm], agg[arm].weighting
+                    d, meta, n, selections[arm], collectors[arm], agg[arm].weighting
                 )
                 save(d / "no_novel_labels.json", selections[arm])
                 progress(root, "NO_NOVEL_LABELS", round=i, arm=arm)
@@ -230,7 +248,15 @@ def run(root, meta, design):
             d = root / arm
             note = decisions[arm]
             rec = metrics(
-                d, agg[arm], i, parents[arm], previous[arm], model, counts[arm], visits[arm], dev[arm]
+                d,
+                agg[arm],
+                i,
+                collectors[arm],
+                previous[arm],
+                model,
+                counts[arm],
+                visits[arm],
+                dev[arm],
             )
             rec["gate_worker_seconds"] = (
                 sum(
@@ -247,6 +273,16 @@ def run(root, meta, design):
             )
             from .stratify import scores
 
+            nfit = meta["design"]["plan"].get("fitted_cases", 600)
+            if mixed:
+                scores = balanced.scores
+                rec.update(
+                    collector_generation=i or None,
+                    admission_parent=note["parent_sha256"],
+                    latest_candidate=model["sha256"],
+                    admitted_policy=note["next_sha256"],
+                )
+
             save(
                 d / f"abc_v{n:02d}.json",
                 dict(
@@ -255,9 +291,9 @@ def run(root, meta, design):
                     arm=arm,
                     model=model["sha256"],
                     development=scores(dev[arm], design["dev"]),
-                    collection_fit=scores(visits[arm][:600], train[:600]),
-                    collection_holdout=scores(visits[arm][600:], train[600:])
-                    if len(train) > 600
+                    collection_fit=scores(visits[arm][:nfit], train[:nfit]),
+                    collection_holdout=scores(visits[arm][nfit:], train[nfit:])
+                    if len(train) > nfit
                     else None,
                 ),
             )
@@ -269,7 +305,7 @@ def run(root, meta, design):
             # Do not count repeated evaluations of a retained parent as stable candidates.
             selected[arm] = note["next_generation"]
             selected_model = model if selected[arm] == n else parents[arm]
-            stop = stopping(hist, selected_model, agg[arm].history, design)
+            stop = stopping(hist, model if mixed else selected_model, agg[arm].history, design)
             save(d / f"convergence_{n:02d}.json", stop)
             check(selected_model["sha256"] == note["next_sha256"], "lineage mismatch")
             best = choose(hist)["generation"]
@@ -280,6 +316,9 @@ def run(root, meta, design):
                 stop=stop["status"],
                 test_used=False,
             )
+            if mixed:
+                selections[arm]["latest"] = model_pointer(d, hist, n)
+                selections[arm]["profile"] = meta["design"]["plan"]["profile"]
             save(d / f"selection_{n:02d}.json", selections[arm])
             previous[arm] = model
             progress(
@@ -305,11 +344,18 @@ def execute(root, meta, design):
     from .cohorts import check_disjoint
     from .report import finalize
 
+    if meta["variant"] == balanced.VARIANT:
+        from .balanced_report import finalize
+
     root = Path(root).resolve()
     check(meta["source"]["source_clean"], "tracked source changes")
     check(
         identity(
-            meta["seed"], meta["variant"], meta["workers"], design["manifest"], meta["correction_mode"]
+            meta["seed"],
+            meta["variant"],
+            meta["workers"],
+            design["manifest"],
+            meta["correction_mode"],
         )
         == meta,
         "stale or foreign run identity",

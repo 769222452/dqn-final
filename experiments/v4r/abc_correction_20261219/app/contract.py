@@ -56,6 +56,9 @@ EXTRA = read(HERE / "extensions.json")
 check(BASE_RULES["variants"].keys().isdisjoint(EXTRA["variants"]), "cannot override a baseline")
 RULES = dict(BASE_RULES, **EXTRA)
 RULES["variants"] = {**BASE_RULES["variants"], **EXTRA["variants"]}
+RULES["variants"]["balanced"] = dict(
+    guard=True, refresh=False, unique_first=True, collect_latest=True
+)
 P = read(LEGACY / "protocol.json")
 REV = read(LEGACY / "review_v2.json")
 P["convergence"].update(REV["convergence"])
@@ -88,9 +91,12 @@ def runtime():
 def check_sampling(seed, variant, manifest):
     from .cohorts import NAME, input_identity
 
+    if variant == "balanced":
+        from .balanced import NAME
+
     check(
         seed == 17
-        and variant in ("anchored", "fresh", "guarded")
+        and variant in ("anchored", "fresh", "guarded", "balanced")
         and manifest["variant"] == variant
         and manifest["fit_seed"] == seed,
         "wrong seed or scheduling choice",
@@ -109,7 +115,12 @@ def identity(seed, variant, workers, manifest, correction_mode="uniform"):
     validate(CFG)
     check(
         manifest["fit_seed"] == seed
-        and manifest["rounds"] == P["maximum_generations"]
+        and manifest["rounds"]
+        == (
+            3
+            if variant == "balanced" and manifest["plan"]["profile"] == "smoke"
+            else P["maximum_generations"]
+        )
         and manifest["test_access"] is False,
         "unbound seed, budget or split",
     )
@@ -162,7 +173,7 @@ def identity(seed, variant, workers, manifest, correction_mode="uniform"):
     rt = runtime_versions()
     rt["execution_environment"]["CF_RUNTIME"] = CFG["chain"]["runtime"]
     obj = dict(
-        schema="v4r-abc-correction/2",
+        schema="v4r-balanced-dagger/1" if variant == "balanced" else "v4r-abc-correction/2",
         correction_mode=correction_mode,
         correction_rule=RULE if correction_mode == "dual" else None,
         source=source,
