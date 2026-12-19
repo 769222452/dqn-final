@@ -1,0 +1,65 @@
+{
+  "name": "V4R-L2-B1-ABC-guarded-v1",
+  "seed": 17,
+  "solver_source": "dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd",
+  "variant": "guarded",
+  "phase": "exploratory",
+  "test_access": false,
+  "plan_salt": 2026121705,
+  "window": [
+    [
+      1500,
+      2700
+    ],
+    [
+      1050,
+      1850
+    ]
+  ],
+  "half_width": [
+    5,
+    25
+  ],
+  "evidence_file": "B1_inventory.csv",
+  "level": "L2",
+  "rules": "Within original window, count distinct reference scenes with one or more in-window compliant B1 endpoints within BOTH original tolerances across either permission. A >= 2, B = 1, C = 0. This is empirical support, not certification of target feasibility.",
+  "generator": "Independent per-panel SHA256 counter draws on original rectangle with rejection by band. Each panel has two slots per fresh L2 scene. Assign quotas independently shuffled for each slot, always ordered 0 then 1. Slots carry no support class. Both arms use identical lists. Failure cases retained. No success-conditioned redraws.",
+  "counts_ABC": {
+    "fit": [
+      300,
+      180,
+      120
+    ],
+    "holdout": [
+      100,
+      60,
+      40
+    ],
+    "development": [
+      400,
+      240,
+      160
+    ],
+    "per_gate": [
+      400,
+      240,
+      160
+    ]
+  },
+  "starts": {
+    "fit": 37170000,
+    "holdout": 37170300,
+    "development": 37180000,
+    "gate02": 37190000
+  },
+  "gates": 29,
+  "gate_stride": 400,
+  "training": "Both arms trained independently from R0. Batch = 600 fit + 200 internal validation. Only fit cases feed fitting and normalization. Fixed 800 development tasks for all generations. 800 new tasks for each parent vs candidate admission. Prior guarded admission rules and neutral slot veto retained. No formal test.",
+  "reporting": "Use 50/30/20 stratified score for monitoring as observed on complete panels. Also report area-reweighted uniform-window estimate using merged B1 rectangles once per point. Descriptive only. No historical time series concatenation.",
+  "area_km_mps": {
+    "A": 81213.76424654694,
+    "B": 44021.73879725352,
+    "C": 834764.4969562001
+  },
+  "limits": "48 CPUs, 44 single-thread workers shared across arms. 8 generations minimum for empirical stability, 30 maximum. Single 120h allocation, no requeue. Original scientific runs unmodified."
+}

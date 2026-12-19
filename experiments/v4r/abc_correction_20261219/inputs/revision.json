@@ -1,0 +1,20 @@
+{
+  "version": "ABC-revision-20261218.1",
+  "seed": 17,
+  "source": "dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd",
+  "arms": [
+    "fixed",
+    "morph"
+  ],
+  "variants": {
+    "anchored": "Fixed fit and holdout. Reuse initial head with own scaler when verified first-label signature is unchanged. Never collect same behavior on same panel twice. Repeated next input ends this arm as NO_NEW_COLLECTION.",
+    "fresh": "Keep R0 constant. R1..R29 use new 300-scene/600-case fit panels, once each. The same 100-scene/200-case R0 validation labels are held out. Refit both heads on new data. No held-out flights enter subsequent collection.",
+    "guarded": "Historical model comparisons only, training disallowed."
+  },
+  "weighting": "Per arm, keep the raw evidence; one training weight per case, cycle, identical observation, raw suggestion, executable target and status. Reject conflicting initial labels. Both scaling and fitting use the effective data.",
+  "validation": "Frozen ABC development and 29 paired admission panels. Original score and physical checks, no cross-model reuse of flights. Head crossover is a separate diagnostic.",
+  "fresh_salt": 2026121801,
+  "fresh_first_seed": 38170000,
+  "allow_test": false,
+  "online_reuse": false
+}
