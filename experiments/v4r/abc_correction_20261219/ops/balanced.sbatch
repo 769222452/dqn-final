@@ -13,14 +13,16 @@
 set -euo pipefail
 umask 077
 D=$SLURM_SUBMIT_DIR
+OUT="${D}_results"
 R=$HOME/v4r_cloud_20261203/deployment/rootless_exec_v2.sh
 cd "$D"
 cmp -s "$0" ops/balanced.sbatch
 sha256sum --quiet -c launch.sha256
 test "$(sha256sum "$R" | cut -c1-64)" = 17a5bcdfeef67df2ce9d98f961c49e5496964717fa4b01093a0ec24cda6281ae
 test ! -e STOP
-test ! -e results/STOP
-test ! -e results/done.json
+test ! -e "$OUT/STOP"
+test ! -e "$OUT/done.json"
+test -s "${D}_preflight/prepared.json"
 mkdir "started-$SLURM_JOB_ID"
 date -Is >"started-$SLURM_JOB_ID/time"
 finish(){
@@ -32,5 +34,5 @@ finish(){
 }
 trap finish EXIT
 srun --ntasks=1 --kill-on-bad-exit=1 --cpus-per-task=48 --cpu-bind=cores bash "$R" bash "$D/ops/inside_balanced.sh" train
-test -s results/done.json
+test -s "$OUT/done.json"
 echo VERIFIED_BALANCED
