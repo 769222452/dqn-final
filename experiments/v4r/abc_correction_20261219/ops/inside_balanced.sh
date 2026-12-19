@@ -2,7 +2,8 @@
 set -euo pipefail
 umask 077
 D=$(cd "$(dirname "$0")/.." && pwd)
-H=$HOME/v4r_cloud_20261203
+# The container sets HOME to the repo. Resolve the deployment root from this script.
+H=$(cd "$D/../.." && pwd)
 P=$H/deployment/l2_region_20261216/source
 PY=$H/repo/.venv/bin/python
 export LABEL_SRC="$P" PYTHONPATH="$D:$P/src:$P" TARGET_RL_CONFIG=configs/v4r_decision_restart_s23.yaml
