@@ -81,13 +81,17 @@ def task(job):
              role=role, reached=[w["t"] for w in result["windows"]])
     if role=="fork":
         obs=next(w["obs"] for w in result["windows"] if w["t"]==t)
-        out.update(identity=_id,t=t,action=slot,level_index=obs["levels"][slot],
+        diag=obs["diagnostics"][slot]
+        out.update(projected=diag["desired"],first_preference=diag["first_cl"],
+                   guarded=diag["protected"],transition_locked=diag["locked"],identity=_id,t=t,action=slot,level_index=obs["levels"][slot],
                    features=obs["features"][slot],request=obs["actions"][slot],
                    parent_sha256=sig,effects=effects(parent,result,t),
                    **{k:r[k] for k in ("G","hit","failure_category","min_margin","t_end",
                                         "dD_km","dV_mps","n_switches")})
     else:
-        out.update(row=r,choices=[[w["t"],w["selected"]] for w in result["windows"]])
+        first={k:next((m["t"] for m in result["margins"] if m[k]<0),None)
+               for k in ("range_upper_slack_km","range_lower_slack_km","speed_upper_slack_mps")}
+        out.update(row=r,first_negative=first,choices=[[w["t"],w["selected"]] for w in result["windows"]])
     return out,cached
 
 
@@ -97,8 +101,8 @@ def check_inventory(spec, parents, rows):
     require(len(actual)==len(parents) and set(actual)==set(wanted), "missing parents")
     actions, missing = {}, []
     for key,p in actual.items():
-        expected = [t for t in spec["times"] if t < p["row"]["t_end"]
-                    or t == p["row"]["t_end"] and p["row"]["attempted_steps"]>t//3]
+        attempts=p["row"]["evidence_stats"]["attempted_steps"]
+        expected = [t for t in spec["times"] if attempts>t//3]
         require(p["reached"]==expected and p["scenario_id"]==wanted[key]["scenario_id"],
                 "bad checkpoint inventory")
         for t in spec["times"]:
@@ -120,7 +124,7 @@ def check_inventory(spec, parents, rows):
 
 def run(folder, identity, workers, *, bundle=None, split=None, verify_only=False):
     require(type(workers) is int and 1 <= workers <= 48, "bad worker count")
-    spec=open_study(folder,identity)
+    spec=open_study(folder,identity,live=True)
     require((bundle is None and split is None) or
             (bundle is not None and split in ("dev","gate")), "invalid evaluation role")
     queue=deque((c,role,None,None,None) for s in (SPLITS if not split else [split])
@@ -151,6 +155,7 @@ def run(folder, identity, workers, *, bundle=None, split=None, verify_only=False
                 if len(results)%10==0 or not (queue or active):
                     print(split or "labels",len(results),"verified; outstanding",len(queue)+len(active),
                           flush=True)
+    open_study(folder,identity,live=True)
     results.sort(key=lambda r:(r["case_id"],r["role"],r.get("t",-1),r.get("action",-1)))
     if split:
         return results
@@ -169,7 +174,7 @@ def arguments():
     parser=argparse.ArgumentParser()
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--policies",type=Path,required=True)
-    parser.add_argument("--profile",choices=["probe","smoke","full"],required=True)
+    parser.add_argument("--profile",choices=["probe","cross","smoke","full"],required=True)
     parser.add_argument("--workers",type=int,default=2)
     return parser
 

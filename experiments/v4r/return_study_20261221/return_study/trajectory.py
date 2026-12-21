@@ -18,7 +18,7 @@ from target_rl.plan_evidence import (
     flight_result, json_value, restore_flight, snapshot_flight, truth_identity,
 )
 
-from .observables import observe
+from .observables import observe, _headroom
 from .records import digest, require
 
 
@@ -111,11 +111,14 @@ def simulate(case, policy, times, *, parent=None, t=None, slot=None, selector=No
         windows = deepcopy([w for w in parent["windows"] if w["t"] < t])
         sink = Decisions(parent["transactions"][:t//3])
     env._evidence = sink
+    margins = [] if cold else deepcopy(parent['margins'][:t // 12])
     snapshots = {}
     inference_s = 0.
     while not env.done:
         now = int(env.t)
         require(env.t == now and now % 12 == 0, "decision clock drift")
+        margins.append(dict(t=now, **_headroom(env, env.target.range_km-env.range_km(),
+                                                env.target.speed_mps)))
         resuming = not cold and now == t
         if resuming:
             action = parent["snapshots"][str(t)]["base"]
@@ -147,7 +150,7 @@ def simulate(case, policy, times, *, parent=None, t=None, slot=None, selector=No
     r.update(method=NET, case_id=case["case_id"], stratum=case["case_id"][-1],
              scenario_id=case["scenario_id"], controller=ctrl)
     result = json_value(dict(row=r, steps=env.log, execution=env.execution_log,
-                             transactions=sink.events, requests=actor.decision_log,
+                             margins=margins, transactions=sink.events, requests=actor.decision_log,
                              start_index=int(sim.start), certified_cl_values=list(sim.cl_actions),
                              plans=plans, labels=[], windows=windows, snapshots=snapshots))
     return result
@@ -155,7 +158,7 @@ def simulate(case, policy, times, *, parent=None, t=None, slot=None, selector=No
 
 def same_baseline(parent, result):
     # Wall-clock metrics, compiler state, evidence-pool IDs are not physics.
-    for key in ("requests", "steps", "plans", "execution", "transactions", "windows"):
+    for key in ("requests", "steps", "plans", "execution", "transactions", "windows", "margins"):
         require(digest(result[key]) == digest(parent[key]), "baseline replay differs: "+key)
     for key in ("G", "hit", "failure_category", "dD_km", "dV_mps", "t_end",
                 "min_margin", "n_switches", "reason", "violated_constraints"):
@@ -174,6 +177,8 @@ def validate(result, case, policy, times, *, parent=None, t=None, slot=None, sel
     for a, e in zip(trans, ex, strict=True):
         require(a["t"] == e["t"] and a["CL_raw"] == e["certified_cl"]
                 and a["channel"] == e["channel"], "invalid execution")
+    require([m["t"] for m in result["margins"]] == list(range(0,12*len(requests),12)),
+            "incomplete energy diagnostics")
     ticks = [k for k in times if k // 12 < len(requests)]
     require(ticks == [w["t"] for w in result["windows"]], "incomplete decision evidence")
     require(set(result["snapshots"]) == ({str(k) for k in ticks} if collect else set()),

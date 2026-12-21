@@ -20,7 +20,7 @@ STATE_NAMES = [
     "prediction_age_s", "prediction_complete", "cl_previous_target", "previous_w",
     "requested_w", "transition_locked", "transition_remaining_s", "guard", "floor_raise",
     "base_delta_cl", "base_desired", "base_first_cl",
-    "range_upper_slack_km", "range_lower_slack_km", "speed_upper_slack_mps",
+    "range_prediction_margin_km", "speed_prediction_margin_mps", "required_mean_range_rate_mps",
     "retained_q_0", "retained_q_1", "retained_q_2", "retained_w_0", "retained_w_1", "retained_w_2",
 ]
 FEATURE_NAMES = STATE_NAMES + [
@@ -148,7 +148,8 @@ def observe(env, base_action, *, retained):
         distance, v - target.speed_mps, env.pred[0] - target.range_km, env.pred[1] - target.speed_mps,
         env.t - env.last_pred_t, env.pred_valid, env.cl_t, env.w_cur,
         morph[iw], locked, remaining, guard, lower - guard, levels[i0], base["desired"], base["first_cl"],
-        slack["range_upper_slack_km"], slack["range_lower_slack_km"], slack["speed_upper_slack_mps"],
+        w["hit"]["range_km"]-abs(env.pred[0]-target.range_km),
+        w["hit"]["speed_mps"]-abs(env.pred[1]-target.speed_mps), distance*1000./(w["T"]-env.t),
         *plan,
     ]
     features = []

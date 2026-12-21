@@ -22,7 +22,7 @@ BASE = "bfe68b8858a528372fde606660c259b28c8bc891"
 SOLVER = "dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd"
 ACTORS = {"v12": "ecc0b09cabec170fe375df4f7146ea3e8063e6f7ea2b9bb490ef75473a0a1dce",
           "v1": "eb89a23698f605dd9bc16614364d30e76697a9bb89ac77c345d53f3ded6da7e0"}
-TIMES = {"probe": [768], "smoke": [384, 768], "full": [48, 192, 384, 576, 768, 960]}
+TIMES = {"probe": [768], "cross": [576], "smoke": [384, 768], "full": [48, 192, 384, 576, 768, 960]}
 EXPERIMENT = "896b5cdf1a8385907ad6594cf21847c381ae7ede54ad4590d842ce7d03654c0b"
 
 
@@ -44,9 +44,25 @@ def policies(folder):
 
 
 def design(profile):
-    p = "smoke" if profile == "probe" else profile
+    p = "smoke" if profile in ("probe","cross") else profile
     panels = cohorts.make(p)
     cohorts.validate(panels, p)
+    if profile == "cross":
+        # Each training fold reuses four targets across its own two L2 fields.
+        # Both targets and environments are disjoint across folds. This is a
+        # diagnostic stress test, not an estimate with the 50/30/20 weights.
+        for role in ("fit","holdout"):
+            src=panels[role]
+            pts=[src[8], max((c for c in src if c["area"]=="F"),
+                             key=lambda c:c["target"]["range_km"])]
+            for band in ("B","C"):
+                pts.append(next(c for c in src if c["area"]=="X" and c["b1_band"]==band))
+            panels[role]=[dict(c,case_id=f"cross_{role}_{e['scenario']['seed']}_{j}",
+                               scenario=e["scenario"],scenario_id=e["scenario_id"],slot=j)
+                          for e in src[16::2] for j,c in enumerate(pts)]
+        for role in ("dev","gate"):
+            panels[role]=panels[role][-2:]
+        return panels
     if profile == "probe":
         # Development diagnostics only. No result-dependent sampling.
         return {key: cases[:4 if key in ("fit", "holdout") else 2]
@@ -54,12 +70,13 @@ def design(profile):
     return panels
 
 
-def seal(folder, profile, source):
+def seal(folder, profile, source, *, check_only=None):
     if not __debug__:
         raise RuntimeError("disabled validation")
     folder = folder.resolve()
     work = Path(git("rev-parse", "--show-toplevel")).resolve()
-    require(not any(folder.is_relative_to(p) for p in [work, ROOT.resolve(), source.resolve()]),
+    require(not any(folder.is_relative_to(p) for p in [work, ROOT.resolve()]) and
+            (check_only or not folder.is_relative_to(source.resolve())),
             "choose a separate evidence directory")
     require(Path(contract.__file__).resolve().parent.parent ==
             HERE.parents[1] / "abc_correction_20261219", "unexpected driver import")
@@ -96,6 +113,9 @@ def seal(folder, profile, source):
                 config=CFG, cases=panels, runtime=runtime_versions(),
                 policy_bytes={k:digest(v) for k,v in actors.items()})
     signature = digest(spec)
+    if check_only is not None:
+        require(signature==check_only, "live solver, config, collection or runtime drift")
+        return spec,signature
     marker = folder / "study.json"
     if not marker.exists():
         require(not folder.exists() or not any(folder.iterdir()), "nonempty unbound directory")
@@ -105,9 +125,16 @@ def seal(folder, profile, source):
     return spec,signature
 
 
-def open_study(folder, identity):
+def open_study(folder, identity, *, live=False):
     doc = unpack((folder/"study.json").read_bytes())
     require(identity == doc["identity"] == digest(doc["spec"]), "study changed")
     for name, signature in doc["spec"]["source"].items():
         require(file_sha256(HERE/name) == signature, "worker collection source differs")
-    return doc["spec"]
+    spec=doc["spec"]
+    require(encode(runtime_versions())==encode(spec["runtime"]) and
+            os.environ.get("CERTIFIED_FLIGHT_REQUIRE_COMPILED")=="1" and
+            content_hash(config.load())==content_hash(spec["config"]) and
+            Path(os.environ["LABEL_SRC"]).resolve()==ROOT.resolve(), "live environment differs")
+    if live:
+        seal(folder,spec["profile"],folder,check_only=identity)
+    return spec
