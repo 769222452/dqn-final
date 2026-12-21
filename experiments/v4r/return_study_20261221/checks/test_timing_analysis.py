@@ -89,3 +89,13 @@ def test_shift_pairs_use_the_same_direction_and_length():
     assert len({(r["earlier"],r["later"],r["length"],r["direction"]) for r in result})==8
     assert all(r["later"]==576 and r["n"]==2 for r in result)
     assert all(r["net_hits"]==int(r["earlier"]==192 and r["length"]==12) for r in result)
+
+
+def test_extension_skips_only_nonexistent_contrasts():
+    from timing_study.analysis import panel_contrasts
+    panel={c:dict(split="low") for c in "abcd"}
+    assert panel_contrasts({"schema":"edge/1"},panel,{})==([],[])
+    for schema,refs,forks in (("edge/1",panel,{"extra":1}),("timing/1",panel,{}),
+                              ("edge/1",{"a":panel["a"]},{}),("other",panel,{})):
+        with pytest.raises(ValueError):
+            panel_contrasts({"schema":schema},refs,forks)

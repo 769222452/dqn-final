@@ -127,6 +127,18 @@ def raw_timing(folder):
     return spec,ident,data,sig
 
 
+def panel_contrasts(spec,refs,forks):
+    """The edge extension contains only whole flights and no interventions."""
+    schema=spec["schema"]
+    expected={"timing/1":{"fit":8,"low":16},"edge/1":{"low":4}}
+    require(schema in expected and Counter(x["split"] for x in refs.values())==expected[schema],
+            "unexpected experiment panel")
+    if schema=="edge/1":
+        require(not forks,"unexpected edge intervention")
+        return [],[]
+    return contrasts(refs,forks)
+
+
 def analyze(folder):
     spec,ident,data,sig=raw_timing(folder)
     refs,forks=index(spec,data["rows"],data["missing"])
@@ -148,12 +160,14 @@ def analyze(folder):
                                   truth_minus_nominal=tx["mach"]["truth"]-tx["mach"]["nominal"],
                                   channel=tx["channel"],committed_cl=tx["CL_raw"]))
     low=[x for x in refs.values() if x["split"]=="low"]
-    arms,cases=contrasts(refs,forks)
+    arms,cases=panel_contrasts(spec,refs,forks)
     info=dict(identity=ident,ledger=sig,low=low_report(low,steps,spec["nominal_band_mach"]),
               contrasts=arms,cases=cases,unreached=data["missing"],records=len(data["rows"]),
               source_sha=sha(Path(__file__).read_bytes()))
     for name,items in (("arms",arms),("cases",cases),("low",low),("low_intervals",steps),
                        ("flights",data["rows"])):
+        if spec["schema"]=="edge/1" and name in ("arms","cases"):
+            continue
         require(items,"nothing to report for "+name)
         flat=[{k:encode(v).decode() if isinstance(v,(list,dict)) else v for k,v in x.items()}
               for x in items]
