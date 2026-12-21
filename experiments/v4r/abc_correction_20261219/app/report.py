@@ -64,6 +64,10 @@ def trace(root, meta, design, arm, selection):
     nfit = meta["design"]["plan"].get("fitted_cases", 600)
     if mixed:
         from .balanced import scores
+        if 'bands' in design:
+            from functools import partial
+            from .l2_report import stratified
+            scores = partial(stratified, bands=design["bands"])
 
     rows = {}
     collections = []

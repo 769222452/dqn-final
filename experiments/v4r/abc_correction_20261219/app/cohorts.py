@@ -154,6 +154,9 @@ def check_disjoint(designs):
     variant = d["manifest"]["variant"]
     if variant == "balanced":
         from .balanced import validate
+        from . import l2_panels
+        if d['manifest']['name']==l2_panels.NAME:
+            validate=l2_panels.validate
 
         validate(d)
         return

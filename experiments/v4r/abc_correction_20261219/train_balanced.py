@@ -4,11 +4,11 @@ import argparse
 import os
 from pathlib import Path
 import launch
-from app import balanced, contract as c, runner, batches
+from app import balanced, contract as c, runner, batches, l2_panels
 
 
 def validate(smoke, workers):
-    design = balanced.validate(balanced.assemble(smoke))
+    design = l2_panels.assemble(smoke)
     meta = c.identity(17, balanced.VARIANT, workers, design["manifest"], "uniform")
     c.check(
         meta["source"]["source_clean"] and meta["source"]["commit"] == balanced.SOURCE,
@@ -77,7 +77,7 @@ def main():
         batches.save(out / "cohorts.json", design)
         return
     if args.action == "verify":
-        from app.balanced_report import verify
+        from app.l2_report import verify
 
         return verify(out, meta, design)
     cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1

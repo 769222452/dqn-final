@@ -1,0 +1,72 @@
+{
+  "schema": "L2-witness-design-20261221-v1",
+  "purpose": "retrospective reference audit and prospective development design only",
+  "source": "dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd",
+  "archive": "c347a3859108388f00884ef517522f784a65b3341aaf5e6e5a2591eeb7f0272e",
+  "experiment": "ff7970907e3cfe5f8f99eb48355873b19dc7a73cbe1aa16a22501ec72540d551",
+  "physical": "89781e2350194faf76cbb74b285810670ea02bc086ae3c0eec331590761e18a9",
+  "config": "11002db389fe4dcf5264422d9b05ea0d5a6ade82ff22c6dafe88760b80d8d4f7",
+  "scenes": [
+    18260400,
+    18260459
+  ],
+  "role_salt": "L2-direct-20261221-v1",
+  "design_count": 40,
+  "source_design": "first 40 fields in salted SHA256 order, A and B1 only. Pair both permissions, count any witness once per field. Exclude all B2 and remaining 20 fields until selection is frozen.",
+  "checks": "Other 20 A+B1 same-budget, 40 B2 plan shift, other 20 B2 joint shift. Full 60*36 descriptive only. No threshold adjustment on checks.",
+  "reference": "no learned-policy outcomes. Keep failures. Accept only verified 1200s, 400 steps, END, no physical violation, all original minimum margins >= -1e-7.",
+  "window": [
+    [
+      1500,
+      2700
+    ],
+    [
+      1050,
+      1850
+    ]
+  ],
+  "cell": [
+    1,
+    1
+  ],
+  "half_width": [
+    5,
+    25
+  ],
+  "grid_rule": "1 km x 1 m/s cell centers, all clipped complete endpoint tolerance rectangles including intersecting endpoints outside window. Compare 0.5 and 2 for sensitivity. No interpolation of success.",
+  "analytic": "require target center and its full tolerance interval compatible with Mach, altitude, speed and gamma at some altitude (20 km common sufficient witness for these four scalar constraints); all other proof via historical flights only",
+  "bands": [
+    "core",
+    "edge",
+    "explore"
+  ],
+  "definition": "core >=2 different fields AND evidence in both A and B1 across either permission; edge other supported; explore unsupported but within 2x half-width of a reference endpoint, no relaxation in evaluation. Natural frequencies retained separately.",
+  "quotas": [
+    6,
+    3,
+    1
+  ],
+  "splits": {
+    "fit": [
+      44600000,
+      150
+    ],
+    "holdout": [
+      44601000,
+      50
+    ],
+    "development": [
+      44602000,
+      200
+    ]
+  },
+  "allocation": "blocks 10 km x 50 m/s assigned whole by SHA256 mod 8 slots 0..2 fit,3 holdout,4..7 development. Within each band shuffle available blocks then round robin one random unused cell at a time; no current policy scores. Distinct coordinates, forbid previous registered goals. Adjacent block tolerance boxes may overlap. All candidate counts saved.",
+  "draw_salt": 2026122106,
+  "scenario_assignment": "Uniformly permute unique targets per role, then independent groups of 5. Complete graph round robin, each unordered pair gets one fresh L2 field. Each target appears 4 times (2 per slot). Same files for both permissions. Block bootstrap groups of 5 targets/10 fields.",
+  "bootstrap": 4096,
+  "bootstrap_seed": 2026122107,
+  "evaluation": "Retain all denominators and strata. Training/normalization fit only. Holdout internal only. Development evaluation, no acceptance or test opened. Uncertainty by paired group for future outcomes. No statistical claims about unreachable states. Historical recheck is a retrospective diagnostic.",
+  "acceptance": "Do not promote if integrity fails or if any split lacks exact quotas. Describe violations of monotone historical field replication core>=edge>=explore or core replication below 50% as warnings and withhold formal deployment. No automatic redraw or retraining.",
+  "training": false,
+  "test": false
+}

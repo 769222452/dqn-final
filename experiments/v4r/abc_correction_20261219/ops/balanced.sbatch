@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=balanced17
+#SBATCH --job-name=l2paired17
 #SBATCH --partition=v6_384
 #SBATCH --account=bscc-t6
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=48
 #SBATCH --mem=128G
-#SBATCH --time=120:00:00
+#SBATCH --time=192:00:00
 #SBATCH --no-requeue
 #SBATCH --output=slurm-%j.out
 #SBATCH --error=slurm-%j.err

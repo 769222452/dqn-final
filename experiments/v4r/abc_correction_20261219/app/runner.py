@@ -276,6 +276,10 @@ def run(root, meta, design):
             nfit = meta["design"]["plan"].get("fitted_cases", 600)
             if mixed:
                 scores = balanced.scores
+                if 'bands' in design:
+                    from functools import partial
+                    from .l2_report import stratified
+                    scores = partial(stratified, bands=design['bands'])
                 rec.update(
                     collector_generation=i or None,
                     admission_parent=note["parent_sha256"],
@@ -346,6 +350,8 @@ def execute(root, meta, design):
 
     if meta["variant"] == balanced.VARIANT:
         from .balanced_report import finalize
+        if 'bands' in design:
+            from .l2_report import finalize
 
     root = Path(root).resolve()
     check(meta["source"]["source_clean"], "tracked source changes")

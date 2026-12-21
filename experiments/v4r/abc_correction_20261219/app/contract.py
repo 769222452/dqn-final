@@ -93,6 +93,12 @@ def check_sampling(seed, variant, manifest):
 
     if variant == "balanced":
         from .balanced import NAME
+        from . import l2_panels
+        if manifest["name"]==l2_panels.NAME:
+            NAME=l2_panels.NAME
+            check(manifest["plan"]["roles"]==["fixed","morph"] and
+                  manifest["plan"]["seal"]==l2_panels.SEAL and manifest["plan"]["gates"]==l2_panels.GATES,
+                  "unbound L2 sources")
 
     check(
         seed == 17
