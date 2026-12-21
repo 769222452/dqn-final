@@ -205,7 +205,7 @@ def verify(p, out, identity, expected_ledger):
     timing = audit_logs(p, ledger)
     prefixes = {r["case_id"]: r for r in ledger["parents"]}
     index = {(r["case_id"], r["t"], r["arm"]): r for r in ledger["rows"]}
-    replays, controls, predictions, tracks = [], [], [], []
+    replays, controls, predictions, tracks, baselines = [], [], [], [], []
     for c in spec["cases"]:
         cid = c["case_id"]
         folder = p/"flights"/cid
@@ -225,6 +225,8 @@ def verify(p, out, identity, expected_ledger):
                 require(encode(r) == encode(index[cid, t, a]), "ledger mismatch")
                 if a == "base":
                     bases.append(x)
+                    if t == 600:
+                        baselines.append((r, x))
                 else:
                     controls.append(compare(r, x, bases[-1]))
                     if a == "up12":
@@ -234,6 +236,8 @@ def verify(p, out, identity, expected_ledger):
     stats = summarize(ledger["rows"], out)
     from fork_endpoints import examples
     examples(ledger["rows"], out)
+    from fork_margin_plot import draw
+    draw(baselines, out)
     for name, data in (("replay", replays), ("controls", controls), ("single_forecasts", predictions),
                        ("raw_scores", ledger["rows"]), ("prefixes", ledger["parents"]), ("timing_and_margins", tracks)):
         csvfile(out/(name+".csv"), data, list(data[0]))
