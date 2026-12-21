@@ -99,3 +99,17 @@ def test_extension_skips_only_nonexistent_contrasts():
                               ("edge/1",{"a":panel["a"]},{}),("other",panel,{})):
         with pytest.raises(ValueError):
             panel_contrasts({"schema":schema},refs,forks)
+
+
+def test_terminal_gaps_do_not_mix_axes_or_drop_refusals():
+    from timing_diagnosis import summary
+    r=ref("a",False)
+    forks={}
+    for i,(kd,ms,cat) in enumerate(((4,30,"COMPLETED_MISS"),(6,20,"COMPLETED_MISS"),
+                                    (1,1,"CERTIFICATION_REJECTED"))):
+        forks[("a",STARTS[i],1,12)]=dict(r,dD_km=kd,dV_mps=ms,failure_category=cat,
+            first_difference_s=0,first_commit_changed=True,unsaturated=1)
+    row,=summary({"a":r},forks)
+    assert row["n"]==3 and row["incomplete"]==1 and row["joint"]==0
+    assert row["range_only"]==row["speed_only"]==1
+    assert row["min_abs_range_error_km"]==4 and row["min_abs_speed_error_mps"]==20
