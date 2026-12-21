@@ -43,7 +43,18 @@ def choose(levels, now, start, direction, length):
     return levels.index(idx)
 
 
+def validate_arm(parent, t, direction, length):
+    require(type(direction) is int and type(length) is int and (direction,length) in ARMS,
+            "invalid direction or duration")
+    if parent is None:
+        require(t is None and (direction,length)==(0,0), "unexpected cold start")
+    else:
+        require(type(t) is int and t in STARTS and str(t) in parent["snapshots"],
+                "missing decision point")
+
+
 def simulate(case, policy, *, parent=None, t=None, direction=0, length=0):
+    validate_arm(parent,t,direction,length)
     times = WINDOW
     method = "timing"
     collect = parent is None and case["split"]=="fit"
@@ -110,6 +121,7 @@ def simulate(case, policy, *, parent=None, t=None, direction=0, length=0):
 
 
 def validate(result, case, policy, *, parent=None, t=None, direction=0, length=0):
+    validate_arm(parent,t,direction,length)
     times=WINDOW
     method="timing"
     collect=parent is None and case["split"]=="fit"
@@ -133,6 +145,9 @@ def validate(result, case, policy, *, parent=None, t=None, direction=0, length=0
         require(t in ticks and result["steps"][:t//3] == parent["steps"][:t//3]
                 and result["execution"][:t//3] == parent["execution"][:t//3],
                 "prefix drift")
+        original=next(w["obs"] for w in parent["windows"] if w["t"]==t)
+        restored=next(w["obs"] for w in result["windows"] if w["t"]==t)
+        require(digest(restored)==digest(original),"different decision state")
         if direction==0:
             same_baseline(parent, result)
     for w in result["windows"]:
@@ -144,6 +159,7 @@ def validate(result, case, policy, *, parent=None, t=None, direction=0, length=0
         a=obs["actions"]
         require(len(a)==5 and sorted(a)==[6*i+a[0]%6 for i in range(5)]
                 and obs["levels"]==[i//6 for i in a] and a[1:]==sorted(a[1:])
+                and req["base_delta_cl"]==CFG["actions"]["cl_levels"][a[0]//6]
                 and a[0]==req["base_action"] and a[expected]==req["action"], "action mismatch")
         j=now//3
         diag=obs["diagnostics"][expected]
