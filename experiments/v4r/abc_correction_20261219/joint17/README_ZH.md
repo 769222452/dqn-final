@@ -42,3 +42,52 @@ python -B -m joint17.verification
 ```
 
 可在首批候选完成后并行运行单元测试及 seal，完整拟合必须等待全部训练任务与审核结束。重启用相同命令，已完整且身份相同的任务可直接复用。中断时保留各分支记录，重新生成未完成场景的父轨迹并核对已有配对。不得把后缀跑分当作新的全任务闭环成绩。未改变物理代码和历史证据。
+
+## 后续诊断的运行顺序
+
+以下代码只产生独立的诊断证据。主方案和直接优势对照均使用同一个 candidate.json 携带的冻结权重，决策由各自的训练折外规则决定。直接优势对照去掉辅助损失、风险门槛并使用其自身选定的阈值，不宜归因为单一因素。
+
+```text
+python -B -m joint17.control_evaluation seal
+python -B -m joint17.history
+python -B -m joint17.diagnostics
+python -B -m joint17.control_evaluation
+python -B -m joint17.verify_trials
+python -B -m joint17.duration seal
+python -B -m joint17.consensus seal
+python -B -m joint17.checks_extra
+python -B -m joint17.duration probe
+python -B -m joint17.duration run
+python -B -m joint17.duration verify
+python -B -m joint17.consensus run
+python -B -m joint17.consensus verify
+python -B -m joint17.panels
+python -B -m joint17.charts
+```
+
+* history 在原始归档核验完整场景与控制器，提取训练集中教师、v1 至 v14 的历史终点，与本机重放 v15 逐任务对照。authority 的每个最优终点来自同一条实际分支，不能分别取航程和末速再拼接。
+* duration 属于训练内探索，按任务编号顺序对 25 个未命中任务各选取一个未用过的成功任务。距离按航程和速度的目标区间宽度归一化，不匹配真实未来扰动。所有 50 个任务分别测试 r−、r+、w−、w+，从 96 s 开始连续 4 个 48 s 窗口。每个窗口根据更新后的状态重新计算相对修正，不可用则保持该周期原动作。首个周期必须匹配已验证的单周期对照。probe 的 8 个结果包含在 200 例内。该诊断不能估计总体命中率，不进入拟合。
+* consensus 只保留 v15 的初始计划，后续各周期使用最近五代修正头（v11 至 v15）在相同观测、相同上次计划下各自归一化计算，再取六个有界输出的逐分量中位数。使用同一个训练种子的五代历史检查点。此对照不使用新增优势网络。
+* 两个补充程序在实际试飞前各做了一次工程修正。duration 的附加计划时刻单独构造候选，避免误用主方案的时钟。consensus 的跨平台初始计划浮点比较容差为 1e−12，原离散指令和认证结果严格相等。保留未使用的早期设计摘要，以 duration_design_v2.json、consensus_design_v2.json 对应运行结果。取档、限幅、成功与安全判据没有变化。
+* control_evaluation 与 duration 的原始干预和控制器信息保存在记录外层。主方案、直接优势对照、历代中位数均以 v15 为父网络。嵌套 flight.policy 标识父策略，不能当成整个增强策略的版本号。各运行还需核对驱动 SHA、权重和相应设计身份。
+* 主方案入口 JointStudent(env) 会核对采纳记录。evaluate.fly(k, diagnostic=True) 和其他显式诊断入口只用于复核试验。原实验与正式策略均未覆盖。verify_trials 检查保存的可观测量、各候选和每次执行，不能仅凭观测记录重建估计器的全部内部状态。
+* 最终归档采用 python -B -m joint17.package，要求将 tests、verification、checks_extra 和 verify_trials 的完整输出分别保存为 unit.txt、verification.txt、extra_checks.txt、joint_checks.txt，另需实验报告。panels 使用同级 diagnosis_39763533 中的两个历史分组 CSV。生成大包前先确保本子目录已提交。ZIP 随附驱动、冻结效果对照、相关历史记录和本轮数据。原物理仓库、编译环境及全部历史压缩包需沿用原项目。
+
+## 新抽样的复核面板
+
+原中心区开发结果可见后，针对直接优势对照新增一次复核。只取已冻结的直接优势策略和 v15，两组均从原初态执行完整飞行。以 PCG64([2026122201,3,0]) 产生目标，以 45315000 至 45315119 作为 L2 场景种子。采样范围和分布沿用 center17，目标与场景种子均不与前 280 个配对重复。事前保存 replication_design.json，主要报告成功率配对变化，辅助报告平均回报和失败。没有重新选择门槛，不与开发结果合并，不取代原采纳条件。该面板不再作为后续独立测试使用。
+
+```text
+python -B -m joint17.replication seal
+python -B -m joint17.replication run
+python -B -m joint17.replication verify
+```
+
+原开发集上两种方法同为 102/120 后，单独封存一个补充对照。只用相同的新抽样场景，运行已经冻结的历代修正中位数方法，没有依据新面板更改任何权重或门槛。其口径为二次诊断。请在 report 之前完成下列命令。
+
+```text
+python -B -m joint17.replica_median seal
+python -B -m joint17.replica_median run
+python -B -m joint17.replica_median verify
+python -B -m joint17.report
+```
