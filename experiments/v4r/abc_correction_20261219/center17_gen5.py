@@ -92,7 +92,7 @@ class Visits:
         return view, val
 
     def fit(self, root, meta, version, verify):
-        check(version==len(self.sources) and 2<=version<=FINAL, 'incomplete history')
+        check(version==len(self.sources) and 2<=version<=meta['design']['final_version'], 'incomplete history')
         view,val = self.project()
         check(view.ledger['new_fit_labels']>0,'no novel training labels')
         rec=dict(experiment=meta['id'],fit_seed=SEED,variant='center17_dagger',repeated_scenarios=True,
@@ -106,7 +106,7 @@ class Visits:
         path=root/self.arm/f'policy_v{version:02}.json'
         return c.fit_projected(path,folder,view,rec,val,list(self.skipped),verify)
 
-def stages(old, root, meta, orig, models, report, parts, verify):
+def stages(old, root, meta, orig, models, report, parts, verify, *, resume=None):
     visits=parts['fit']+parts['hold']
     history={a:Visits(visits,a) for a in ARMS}
     if not verify:
@@ -116,8 +116,23 @@ def stages(old, root, meta, orig, models, report, parts, verify):
     previous=c.build_stage(old,orig,'development_v01',parts['dev'],models,True)
     check(c.compare(previous)==report['dev'],'v1 dev drift')
     records=[dict(version=1,policies=report['policies'],dev=report['dev'])]
+    if resume is not None:
+        # Replay the frozen collection records without flying or refitting the first five versions.
+        prior, prior_meta, prior_summary = resume
+        for version in range(2, FINAL+1):
+            item=prior_summary['generations'][version-1]
+            check(item['version']==version and item['collector']=={a:p['sha256'] for a,p in models.items()},
+                  'collector chain broken')
+            for a in ARMS:
+                history[a].collect(prior,prior_meta,version-1,models[a])
+                models[a]=history[a].fit(prior,prior_meta,version,True)
+                check(models[a]['sha256']==item['policies'][a],'checkpoint chain broken')
+            records.append(item)
+        previous=c.build_stage(prior,prior_meta,'development_v05',parts['dev'],models,True)
+        check(c.compare(previous)==records[-1]['dev'],'v5 development evidence changed')
+        check(records==prior_summary['generations'],'version history drift')
     tracked=[]
-    for v in range(2,FINAL+1):
+    for v in range(len(records)+1,meta['design']['final_version']+1):
         check(not (root/'STOP').exists(),'stopped')
         phase=f'round_{v-1:02}'
         stage=f'development_v{v:02}'
