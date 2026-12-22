@@ -170,7 +170,28 @@ def receipt(d):
     }
 
 
+def is_area_pilot(meta):
+    return meta.get("variant") == "balanced" and bool(meta.get("area_pilot"))
+
+
+def pilot_entry(meta, name, method):
+    """Resolve the same sealed count and digest at dispatch and at fit time."""
+    check(is_area_pilot(meta), "not an area pilot")
+    design = meta["design"]
+    if method == LABEL:
+        check(re.fullmatch(r"round_[0-9]{2}", name), "invalid collection")
+        i = int(name[-2:])
+        check(i < design["rounds"] == len(design["train"]), "invalid collection")
+        return design["train"][i]
+    check(method == NET and name in ("probe_v01", "probe_v02"), "invalid probe")
+    i = int(name[-2:]) - 1
+    check(i < len(design.get("probe", [])), "unregistered probe")
+    return design["probe"][i]
+
+
 def expected_digest(meta, name, method):
+    if name.startswith("probe_v") or (is_area_pilot(meta) and method == LABEL):
+        return pilot_entry(meta, name, method)["cases_sha256"]
     if "diagnostic" in meta:
         check(method == NET and name in meta["diagnostic"]["batches"], "invalid diagnostic batch")
         return meta["diagnostic"]["batches"][name]
@@ -203,7 +224,9 @@ def prepare(root, meta, name, method, cohort, policy):
     if "head_panel" not in meta and policy is not None:
         check("head_pair" not in policy, "diagnostic model in a regular batch")
     expected_n = 800
-    if meta.get("variant") == "balanced":
+    if name.startswith("probe_v") or (is_area_pilot(meta) and method == LABEL):
+        expected_n = pilot_entry(meta, name, method)["n"]
+    elif meta.get("variant") == "balanced":
         design = meta["design"]
         if method == LABEL:
             expected_n = design["train"][0]["n"]

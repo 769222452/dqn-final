@@ -94,6 +94,11 @@ def check_sampling(seed, variant, manifest):
     if variant == "balanced":
         from .balanced import NAME
         from . import l2_panels
+        if manifest["name"] == "L2-DAgger-area-v1":
+            NAME = manifest["name"]
+            check(manifest["plan"]["roles"] == ["grow", "wide"] and manifest["plan"]["profile"] == "curriculum_pilot"
+                  and manifest["plan"]["held_scenes"] == 20 and manifest["rounds"] == 3,
+                  "invalid pilot design")
         if manifest["name"]==l2_panels.NAME:
             NAME=l2_panels.NAME
             check(manifest["plan"]["roles"]==["fixed","morph"] and
@@ -124,14 +129,14 @@ def identity(seed, variant, workers, manifest, correction_mode="uniform"):
         and manifest["rounds"]
         == (
             3
-            if variant == "balanced" and manifest["plan"]["profile"] == "smoke"
+            if variant == "balanced" and (manifest["plan"]["profile"] == "smoke" or manifest["name"] == "L2-DAgger-area-v1")
             else P["maximum_generations"]
         )
         and manifest["test_access"] is False,
         "unbound seed, budget or split",
     )
     check(
-        seed in SEEDS and variant in RULES["variants"] and 1 <= workers <= 44,
+        seed in SEEDS and variant in RULES["variants"] and 1 <= workers <= (96 if manifest['name'] == 'L2-DAgger-area-v1' else 44),
         "unregistered experiment options",
     )
     check(content_hash(config.load()) == content_hash(CFG) == RULES["config"], "config mismatch")

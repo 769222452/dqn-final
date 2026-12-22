@@ -11,7 +11,7 @@ from target_rl.plan_identity import content_hash, file_sha256
 from target_rl.v4r import policy_control as pc
 
 from experiments.v4r.full_dagger_convergence_20261210.convergence import assess
-from .batches import atom, expected_digest, payload, save
+from .batches import atom, expected_digest, is_area_pilot, payload, pilot_entry, save
 from .contract import CFG, LABEL, LOCK, REV, RULES, P, Q, check, read, teacher_model
 from .diagnostics import summarize_labels
 from .weighting import Projection, behavior_id
@@ -101,11 +101,15 @@ class Aggregate:
         self.probe = None
 
     def add(self, root, i, seq, cohort, collector):
+        pilot = is_area_pilot(self.meta)
+        panel = (
+            pilot_entry(self.meta, rname(i), LABEL)
+            if pilot
+            else self.meta["design"]["train"][i if self.meta["variant"] == "fresh" else 0]
+        )
         check(
             i == len(self.indices)
-            and len(seq)
-            == len(cohort)
-            == self.meta["design"]["train"][i if self.meta["variant"] == "fresh" else 0]["n"]
+            and len(seq) == len(cohort) == panel["n"]
             and content_hash(cohort) == expected_digest(self.meta, rname(i), LABEL),
             "wrong collection or round",
         )
@@ -185,7 +189,7 @@ class Aggregate:
             self.groups.append(key.rsplit("_", 1)[0])
             self.st.append(statuses)
             self.targets.append(np.asarray([e[2] for e in labels], float))
-            if i == 0 and j < 128:
+            if i == 0 and j < 128 and (not pilot or self.groups[-1] not in self.held):
                 first.append(obs[:1])
                 later.append(obs[1:])
                 ids.append(key)
