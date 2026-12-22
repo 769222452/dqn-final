@@ -90,11 +90,11 @@ def identity(parts,workers,smoke):
 
 def binding(exp,arm,phase,cases,model):
     d=dict(experiment=exp,arm=arm,phase=phase,cases=digest(cases),controller=model['sha256'] if model else teacher_model()['sha256'],
-           morph=arm=='morph',fallback=False,mode=NET if model else LABEL)
+           morph=arm=='morph',fallback=False,mode=LABEL if phase.startswith('round_') or not model else NET)
     return dict(d,sha=digest(d))
 def verify_record(d,c,b):
     check(d['binding']==b['sha'] and d['case']==c,'case/binding')
-    r=ca.validate_record(d,c,b['mode'],b['controller'] if b['mode']==NET else None,b['morph'])
+    r=ca.validate_record(d,c,b['mode'],None if b['phase']=='round_00' else b['controller'],b['morph'])
     validate_outcome(r,cfg=CFG)
     stats=r['evidence_stats']
     check(not any(stats['oracle_solver_calls'].values()) and stats['oracle_accepted']==0 and not r['channels'].get('TRUE_DUAL_OCP_ON_DEMAND',0),
@@ -194,7 +194,9 @@ def fit(root,arm,meta,cases,verify=False):
              teacher=meta['teacher'],holdout_sha256=digest(sorted(held)),initial_data_sha256=view.signature,
              weighting=view.ledger,short_visits=skipped,arm=arm)
     if arm=='fixed':rec['geometry_lock']=LOCK
-    path=root/arm/'policy_v01.json'
+    return fit_projected(root/arm/'policy_v01.json',folder,view,rec,in_hold,skipped,verify)
+
+def fit_projected(path,folder,view,rec,in_hold,skipped,verify):
     if not verify and not path.exists():
         m=pc.fit_policy(samples=view.samples,drag_model=teacher_model(),certifier_q_margin=Q,hidden=pc.HIDDEN,
                 seed=SEED,fit_identity=rec,scenario_groups=view.groups,holdout_groups=sorted(in_hold),
@@ -203,7 +205,7 @@ def fit(root,arm,meta,cases,verify=False):
     policy=pc.verify_policy(read(path),cfg=CFG)
     check(policy['fit_identity']==rec and policy['seed']==SEED and policy['holdout_scenarios']==sorted(in_hold)
           and policy['drag_model']==teacher_model() and policy['training']==pc.TRAIN and policy['hidden']==pc.HIDDEN
-          and policy['certifier_q_margin']==Q and policy['fit_cases']==sorted(x[0] for x in samples),'training identity')
+          and policy['certifier_q_margin']==Q and policy['fit_cases']==sorted(x[0] for x in view.samples),'training identity')
     emit(folder/'weights.json',dict(ledger=view.ledger,counts=view.verify(policy),skipped=skipped),verify)
     return policy
 def summary(q):
