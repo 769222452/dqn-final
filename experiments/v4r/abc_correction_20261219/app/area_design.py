@@ -76,12 +76,12 @@ def crossed(rows,tag):
     return [(v[j+i],v[j+(i+k)%5]) for j in range(0,len(v),5)
             for i in range(5) for k in (1,2)]
 
-def make_panel(rows,tag):
+def make_panel(rows,tag,*,first_seed=None):
     gate=tag.startswith('gate')
     pairs=list(zip(rows[::2],rows[1::2],strict=True)) if gate else crossed(rows,tag)
     out=[]
     for j,pair in enumerate(pairs):
-        seed=S[tag]+j
+        seed=(S[tag] if first_seed is None else first_seed)+j
         sc=asdict(scenario('L2',seed,CFG))
         for slot,x in enumerate(pair):
             key=f"area17_{tag}_{seed}_{slot}"

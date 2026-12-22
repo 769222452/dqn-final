@@ -227,7 +227,7 @@ class Aggregate:
                 np.savez_compressed(stream, **self.probe)
                 atom(path, stream.getvalue())
 
-    def fit(self, root, n):
+    def fit(self, root, n, *, warm_parent=None):
         check(
             len(self.indices) == n and self.held < set(self.groups),
             "invalid collection history or missing fold",
@@ -291,10 +291,20 @@ class Aggregate:
                 base_path.is_file() and (not use_dual or aux_path.is_file()),
                 "missing source checkpoint for existing model",
             )
+        fit = pc.fit_policy
+        if warm_parent is not None:
+            from functools import partial
+            from .core_warm import fit_warm
+            check(self.meta["design"]["name"] == "L2-core-readiness-v1" and self.morph
+                  and n == 2 and not use_dual and anchor is None
+                  and warm_parent["sha256"] == self.history[-1]["actor"] == self.meta["design"]["plan"]["v1"],
+                  "unknown warm parent")
+            params["warm_parent_sha256"] = warm_parent["sha256"]
+            fit = partial(fit_warm, warm_parent)
         if not base_path.exists():
-            model = pc.fit_policy(
-                view.samples,
-                teacher_model(),
+            model = fit(
+                samples=view.samples,
+                drag_model=teacher_model(),
                 certifier_q_margin=Q,
                 hidden=pc.HIDDEN,
                 seed=seed,

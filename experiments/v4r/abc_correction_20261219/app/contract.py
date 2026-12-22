@@ -94,6 +94,11 @@ def check_sampling(seed, variant, manifest):
     if variant == "balanced":
         from .balanced import NAME
         from . import l2_panels
+        if manifest["name"] == "L2-core-readiness-v1":
+            NAME = manifest["name"]
+            check(manifest["plan"]["roles"] == ["grow"] and manifest["plan"]["profile"] == "core_readiness"
+                  and manifest["plan"]["held_scenes"] == 20 and manifest["rounds"] == 2,
+                  "invalid core design")
         if manifest["name"] == "L2-DAgger-area-v1":
             NAME = manifest["name"]
             check(manifest["plan"]["roles"] == ["grow", "wide"] and manifest["plan"]["profile"] == "curriculum_pilot"
@@ -128,7 +133,7 @@ def identity(seed, variant, workers, manifest, correction_mode="uniform"):
         manifest["fit_seed"] == seed
         and manifest["rounds"]
         == (
-            3
+            2 if variant == "balanced" and manifest["name"]=="L2-core-readiness-v1" else 3
             if variant == "balanced" and (manifest["plan"]["profile"] == "smoke" or manifest["name"] == "L2-DAgger-area-v1")
             else P["maximum_generations"]
         )
@@ -136,7 +141,7 @@ def identity(seed, variant, workers, manifest, correction_mode="uniform"):
         "unbound seed, budget or split",
     )
     check(
-        seed in SEEDS and variant in RULES["variants"] and 1 <= workers <= (96 if manifest['name'] == 'L2-DAgger-area-v1' else 44),
+        seed in SEEDS and variant in RULES["variants"] and 1 <= workers <= (96 if manifest['name'] in ('L2-DAgger-area-v1','L2-core-readiness-v1') else 44),
         "unregistered experiment options",
     )
     check(content_hash(config.load()) == content_hash(CFG) == RULES["config"], "config mismatch")

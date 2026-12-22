@@ -190,6 +190,11 @@ def pilot_entry(meta, name, method):
 
 
 def expected_digest(meta, name, method):
+    if "core_batch" in meta:
+        e=meta["core_batch"]
+        check(e["name"]==name and e["mode"]==method and meta["design"]["name"]=="L2-core-readiness-v1",
+              "invalid core batch")
+        return e["cases_sha256"]
     if name.startswith("probe_v") or (is_area_pilot(meta) and method == LABEL):
         return pilot_entry(meta, name, method)["cases_sha256"]
     if "diagnostic" in meta:
@@ -224,7 +229,9 @@ def prepare(root, meta, name, method, cohort, policy):
     if "head_panel" not in meta and policy is not None:
         check("head_pair" not in policy, "diagnostic model in a regular batch")
     expected_n = 800
-    if name.startswith("probe_v") or (is_area_pilot(meta) and method == LABEL):
+    if "core_batch" in meta:
+        expected_n = meta["core_batch"]["n"]
+    elif name.startswith("probe_v") or (is_area_pilot(meta) and method == LABEL):
         expected_n = pilot_entry(meta, name, method)["n"]
     elif meta.get("variant") == "balanced":
         design = meta["design"]
@@ -249,7 +256,11 @@ def prepare(root, meta, name, method, cohort, policy):
         check(seeds.isdisjoint(int(k.rsplit("_", 2)[1]) for k in actor["fit_cases"]), "fit overlap")
 
     disjoint(teacher_model())
-    if "head_panel" in meta:
+    if "core_batch" in meta:
+        from .core_pilot import validate_actor
+        check(morph, "wrong core permission")
+        validate_actor(meta, name, cohort, policy)
+    elif "head_panel" in meta:
         from .head_panel import verify_pair
 
         check(method == NET and morph and policy is not None, "head panel is evaluation-only")
@@ -346,7 +357,7 @@ def read_rows(root, name, method, cohort, meta, policy):
     )
     for r, arg in zip(seq, checks, strict=True):
         path = folder / "records" / (r["case_id"] + ".json.gz")
-        if method == NET:
+        if method == NET or "core_batch" in meta:
             data, digest = payload(path, arg[3], method, arg[4], arg[5], root.name == "morph")
             check(dict(data["row"], record_sha256=digest) == r, "evaluation row differs from trace")
         else:
