@@ -21,6 +21,16 @@ class Tests(unittest.TestCase):
         import json
         self.assertEqual(SPEC,json.loads(json.dumps(SPEC,allow_nan=False)))
         self.assertEqual(len(SPEC['diagnostics']),39)
+    def test_clock(self):
+        from unittest.mock import patch
+        proposal=np.array([.45,.6,.45,.1,.2,.3]);obs=np.zeros(30);obs[18]=1
+        tests={str(t):[[[-34.,0.],[.50],[option(.25,288)]]] for t in TIMES}
+        with patch('relay17.policy.forecast',return_value=(-34.,0.)):
+            for t in TIMES:
+                for clock in (t,float(t),np.float64(t)):
+                    ans=decide({'mode':'policy','heads':tests},clock,obs,proposal,None)
+                    self.assertEqual(ans[2],option(.25,288))
+                with self.assertRaises(KeyError):decide({'mode':'policy','heads':{}},float(t),obs,proposal,None)
     def test_inputs(self):
         m=warning()
         self.assertEqual(m['fit_seeds'],ids('fit'))

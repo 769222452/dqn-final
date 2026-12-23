@@ -47,7 +47,7 @@ def decide(rule,t,obs,proposal,active):
     x=list(forecast(warning(),t,obs,proposal))
     if not gate(t,*x):return None
     how=rule['mode']
-    a=(ZERO if how=='base' else rule['action'] if how=='probe' else pick(rule['heads'].get(str(t),[]),x))
+    a=(ZERO if how=='base' else rule['action'] if how=='probe' else pick(rule['heads'][str(int(t))],x))
     return [t,x,a]
 def modify(t,proposal,previous,lo,hi,delta,active):
     if active is None or t<active[0] or t<960:return proposal
