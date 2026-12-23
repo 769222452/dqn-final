@@ -22,6 +22,12 @@ def put(filename,content):
     if dest.exists():require(data==dest.read_bytes(),'report differs')
     else:dest.write_bytes(data)
 def timeline():
+    if (ROOT/'platform.json').exists():
+        tm=ROOT/'training'
+        stamps=[(tm/f).stat().st_mtime for f in ('protocol.json','fit_baseline.json','frozen.json')]
+        dt=read(ROOT/'done.json')['elapsed']
+        return dict(events=[datetime.fromtimestamp(t).isoformat(timespec='seconds') for t in stamps],
+                    durations=[stamps[1]-stamps[0],stamps[2]-stamps[1],dt],wall_s=stamps[2]-stamps[0]+dt)
     files=['protocol.json','fit_baseline.json','frozen.json','release.json']
     times=[(ROOT/f).stat().st_mtime for f in files]
     require(times==sorted(times),'invalid timeline')
@@ -118,6 +124,14 @@ def describe(q,rows,ok,dg,t):
             if int(r['delta_hit'])==0:continue
             errs=' | '.join(f"{float(r[k+'_'+v]):+.3f}"for v in ('dD_km','dV_mps')for k in ('v15','final'))
             lines.append(f"| {names[s]} | {r['seed']} | {'救回' if int(r['delta_hit'])>0 else '损失'} | {errs} | {r['first_execution_change_s'] or '无'} |")
+    if dg.get('cloud'):
+        d=dg['cloud'];cross=d['cross']
+        lines=[s for s in lines if not s.startswith(('- 本机 6 个','- 从协议落盘'))]
+        lines+=['','## 云端执行和跨平台复核','',
+                f"- 本机 6 进程完成原策略 120 条、零改动复飞 6 条和直接搜索 432 条。云端作业 {d['job']} 申请 96 核，共 {d['workers']} 个进程返回任务，完成原版与微调版各 280 条及重载复飞 3 条。两端合计 {dg['actual_launches']} 次，累计工作进程用时 {dg['worker_hours']:.2f} 小时。",
+                f"- 本机基线 {wall(t['durations'][0])}，搜索 {wall(t['durations'][1])}，云端派发至复飞结束 {wall(t['durations'][2])}。合计计算阶段约 {wall(t['wall_s'])}，不含数据传输、排队、环境准备及原模型预训练。",
+                f"- 在 120 个拟合任务上复核同一 v15。本机命中 {cross['local_hits']} 例，云端命中 {cross['cloud_hits']} 例，结局分类变化 {cross['classification_changes']} 例，离散请求全序列相同 {cross['same_actions']} 例，逐步记录完全相同 {cross['same_steps']} 例。最大航程差 {cross['max_abs_range_km']:.6g} km，最大末速差 {cross['max_abs_speed_mps']:.6g} m/s。",
+                '- 两版最终指标均来自同一云端作业。单独保留 [平台对照](platform_delta.csv)。本次按用户要求在搜索中途变更评价平台，原定分组、模型选择、命中判据和筛选门槛未改变。']
     lines+=['','逐例完整记录包含全部未命中案例，见 [开发集](dev_pairs.csv)、[内部验证集](hold_pairs.csv)、[拟合集](fit_pairs.csv)。',
             '首次执行分歧按认证升力、构型来源或目标、提交状态首次不同的时间记录。误差方向为实际值减目标值。','']
     return '\n'.join(lines)
@@ -177,6 +191,8 @@ const el=id=>document.getElementById(id);
 function render(){let n=0;const f=el('filter').value;for(const row of document.querySelectorAll('tr[data-kind]')){const x=row.dataset;const show=x.panel===el('panel').value&&(f==='all'||x.kind===f||(f==='change'&&['gain','lost'].includes(x.kind)));row.hidden=!show;if(show)n++}el('total').textContent=n+' 例';}
 for(const e of document.querySelectorAll('select'))e.addEventListener('change',render);render()
 </script></html>"""
+    if dg.get('cloud'):
+        html=html.replace('设备为本机 6 进程。','本机搜索，云端 96 核配对复飞。')
     return html
 
 def build():

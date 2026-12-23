@@ -180,13 +180,13 @@ def outcome(data, target):
     return hit, reward, not complete, truth
 
 
-def flight(root, role, case, policy, cfg):
+def flight(root, role, case, policy, cfg, protocol=SEAL):
     seed = case["scenario"]["seed"]
     z = read(root / "flights" / role / f"{seed}.json.gz")
     data = z["data"]
     row = data["row"]
     ctrl = row["controller"]
-    require(z["role"] == role and z["protocol"] == SEAL and z["case"] == case and z["digest"] == digest(data)
+    require(z["role"] == role and z["protocol"] == protocol and z["case"] == case and z["digest"] == digest(data)
             and row["seed"] == seed and row["scenario_id"] == case["scenario_id"]
             and row["case_id"] == case["case_id"], "case or record identity")
     require(z["model"] == ctrl["policy_sha256"] == policy["sha256"] and ctrl["kind"] == row["method"] == "student"
@@ -204,12 +204,12 @@ def check_pair(a, b):
         require(a[key][:count] == b[key][:count], f"initial {key} differ")
 
 
-def audit(root, split, cases, models, cfg):
+def audit(root, split, cases, models, cfg, protocol=SEAL):
     pairs = []
     for case in cases:
         try:
-            a, old = flight(root, "v15", case, models[0], cfg)
-            b, new = flight(root, "final", case, models[1], cfg)
+            a, old = flight(root, "v15", case, models[0], cfg, protocol)
+            b, new = flight(root, "final", case, models[1], cfg, protocol)
             check_pair(a, b)
             pairs.append((old, new))
         except Exception as exc:
