@@ -6,6 +6,7 @@ WINDOWS = {0:(96,288,672,912,1200),48:(288,672,912),96:(288,672,912),
 TIMES=list(WINDOWS)
 ACTIONS={f'a{i:02}':[t,n] for i,(t,n) in enumerate((t,n) for t in TIMES for n in WINDOWS[t])}
 NAMES=['base',*ACTIONS]
+FIT_FIELDS={'early17':range(45312000,45312120),'adaptive17':range(49200000,49200120)}
 COLS=[0,1,2,4,5,6,7,8,9,11,12,13,14,15,16,23,25]
 RIDGE=10.
 # A positive mean return gain is always required. When choosing to wait, re-evaluate on the next untreated observation.
@@ -47,6 +48,7 @@ def infer(rule,t,obs,proposal):
     return head['names'][i],f.tolist()
 
 def predict(rule,trace):
+    if rule.get('mode')=='base':return 'base'
     for t in TIMES:
         if t//48>=len(trace):break
         clock,o,u=trace[t//48]
@@ -56,11 +58,12 @@ def predict(rule,trace):
         if name!='base':return name
     return 'base'
 
-def fit_model(data,traces,keys,setting):
+def fit_model(data,traces,keys,setting,*,panel='early17'):
     # Fit backward in time. Compare stopping now to the realized return of continuing with the
     # later rule. Each continuation estimate excludes the current row from the local return table.
     keys=sorted(keys)
-    require(len(keys)==len(set(keys)) and len(keys)>=2 and all(45312000<=k<45312120 for k in keys),'fit scope')
+    require(panel in FIT_FIELDS and len(keys)==len(set(keys)) and len(keys)>=2 and
+            all(type(k) is int and k in FIT_FIELDS[panel] for k in keys),'fit scope')
     require(set(data)==set(NAMES) and all(set(keys)<=set(a) for a in data.values()),'missing rollout')
     returns=np.asarray([[data[m][k]['G']for m in NAMES]for k in keys],float)
     require(np.isfinite(returns).all(),'invalid reward')

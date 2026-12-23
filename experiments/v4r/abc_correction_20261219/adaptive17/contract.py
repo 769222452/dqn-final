@@ -159,8 +159,12 @@ def admission_summary(points, state):
                 insufficient_cells=short,coverage_status='INSUFFICIENT_EVIDENCE' if short else 'FULL_QUOTA')
 
 def gate(points, parents, candidates, state):
-    check(len(points)==len(parents)==len(candidates)>0,'gate denominator')
     admission=admission_summary(points,state)
+    return _paired_gate(points,parents,candidates,admission)
+
+def _paired_gate(points,parents,candidates,admission):
+    """The caller first reconstructs its own immutable admission manifest."""
+    check(len(points)==len(parents)==len(candidates)>0,'gate denominator')
     stable=set(admission['protected_counts'])
     for rec,a,b in zip(points, parents, candidates, strict=True):
         case=rec['case']

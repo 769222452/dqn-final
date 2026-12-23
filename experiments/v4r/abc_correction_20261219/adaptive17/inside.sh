@@ -6,8 +6,13 @@ P=$H/deployment/l2_region_20261216/source
 PY=$H/repo/.venv/bin/python
 export LABEL_SRC="$P" PYTHONPATH="$D:$P/src:$P" TARGET_RL_CONFIG="$D/inputs/center17.yaml"
 export ADAPTIVE17_ROOT="${D}_results"
-export ADAPTIVE17_PROFILE="${2:-wide}"
-case "$ADAPTIVE17_PROFILE" in center|wide) ;; *) exit 2;; esac
+profile=${2:-wide}
+case "$profile" in
+ wide) export ADAPTIVE17_PROFILE=wide ;;
+ center|full|refine) export ADAPTIVE17_PROFILE=center ;;
+ *) exit 2 ;;
+esac
+case "$1" in check|run|verify) ;; *) exit 2;; esac
 export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CERTIFIED_FLIGHT_REQUIRE_COMPILED=1 MPLBACKEND=Agg
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 unset CF_RUNTIME TARGET_RL_LIBRARY AOA_OBJECTIVE AOA_SURROGATE AOA_SAFETY_VARIANT V4R_LOCAL_SIM
@@ -24,9 +29,30 @@ if [ "$1" = check ]; then
  ADAPTIVE17_PROFILE=wide "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_*.py' -v
  if [ "$ADAPTIVE17_PROFILE" = center ]; then
    "$PY" -B -m unittest adaptive17.test_center adaptive17.test_runner.Checks.test_full_schedule_synthetic -v
+   "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_refine*.py' -v
  fi
 fi
-"$PY" -B -m adaptive17.run "$1"
-if [ "$1" = run ]; then
- "$PY" -B -m adaptive17.run verify
+if [ "$profile" != refine ]; then
+ if [ "$profile" = full ] && [ "$1" = run ] && [ -s "$ADAPTIVE17_ROOT/complete.json" ]; then
+   "$PY" -B -m adaptive17.run verify
+ else
+   "$PY" -B -m adaptive17.run "$1"
+   if [ "$1" = run ]; then "$PY" -B -m adaptive17.run verify; fi
+ fi
+fi
+if [ "$profile" = full ] || [ "$profile" = refine ]; then
+ parent="$ADAPTIVE17_ROOT"
+ if [ "$profile" = refine ]; then
+   parent=${3:?missing center result directory}
+   expected=${4:?missing center experiment ID}
+ else
+   if [ "$1" = check ]; then exit 0; fi
+   expected=$("$PY" -B -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$parent/identity.json")
+ fi
+ export ADAPTIVE17_ROOT="${D}_refined"
+ if [ "$profile" = full ] && [ "$1" = run ]; then
+   "$PY" -B -m adaptive17.refine check "$parent" "$expected"
+ fi
+ "$PY" -B -m adaptive17.refine "$1" "$parent" "$expected"
+ if [ "$1" = run ]; then "$PY" -B -m adaptive17.refine verify "$parent" "$expected"; fi
 fi
