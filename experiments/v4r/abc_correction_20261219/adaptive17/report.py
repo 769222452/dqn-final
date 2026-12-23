@@ -17,7 +17,6 @@ METHODS = dict(teacher="强教师", v15="历史 v15", prior_ars="历史 ARS",
 STATUS = dict(MASTERED=("Mastered", "#00665f"), LEARNABLE=("Learnable", "#89c9bc"),
               PROVISIONAL=("Provisional", "#ffd281"), UNKNOWN=("Unknown", "#e5e9ee"),
               PROVEN_INFEASIBLE=("Proven infeasible", "#755287"))
-PER_CELL = 4
 
 
 def _check(condition, message):
@@ -116,7 +115,8 @@ def _panel(cells, final, panel, frozen):
     indices = {k: [] for k in cells}
     for p in panel:
         indices[p["cell"]].append(p["case"]["scenario"]["seed"])
-    _check(all(len(a) == PER_CELL for a in indices.values()), "unbalanced independent grid")
+    _check(len(indices) == space.SHAPE[0] * space.SHAPE[1] and
+           all(len(a) == space.PER_CELL for a in indices.values()), "unbalanced independent grid")
     by_method = {m: {} for m in METHODS if m == "teacher" or m in frozen["models"]}
     for item in final:
         by_method[item["method"]][item["case"]["scenario"]["seed"]] = item["row"]
@@ -127,25 +127,30 @@ def check_history(root, experiment, history, frozen):
     """A decision is immutable after admission. Refresh is a separate observation."""
     from .contract import c, digest, HIST, SPEC
     root = Path(root)
+    gates = history if space.CENTER_ONLY else history[:-1]
+    limit = SPEC["round_limit"]
+    _check(2 <= len(gates) <= limit + 1 and gates[0]["stage"] == "BC" and
+           [h["generation"] for h in gates] == list(range(len(gates))), "invalid stage order")
     first, last = history[0], history[-1]
+    if space.CENTER_ONLY:
+        _check(len(gates) == limit + 1 and last["stop_reason"] == "ROUND_LIMIT" and
+               all(h["stop_reason"] is None for h in gates[:-1]), "invalid center stopping rule")
+    else:
+        _check(last["stage"] == "ARS" and last["generation"] == limit + 1, "invalid stage order")
     anchor = c.read(root/"dagger_frozen.json")
-    _check(3 <= len(history) <= SPEC["round_limit"]+2 and first["stage"] == "BC" and last["stage"] == "ARS" and
-           last["generation"] == SPEC["round_limit"] + 1 and
-           [h["generation"] for h in history[:-1]] == list(range(len(history)-1)),
-           "invalid stage order")
     _check(frozen["key"] == anchor["key"] == experiment and
            c.read(root/"history.json") == history and digest(history) == frozen["decisions"] and
-           anchor["gate_history"] == digest(history[:-1]) and anchor["reason"] == last["stop_reason"] and
-           anchor["model"] == history[-2]["model"] == frozen["models"]["dagger"] and
+           anchor["gate_history"] == digest(gates) and anchor["reason"] == last["stop_reason"] and
+           anchor["model"] == gates[-1]["model"] == frozen["models"]["dagger"] and
            frozen["teacher_sha"] == c.teacher_model()["sha256"], "inconsistent frozen history")
     models = dict(HIST, bc=first["model"], dagger=anchor["model"])
-    if last["accepted"]:
+    if not space.CENTER_ONLY and last["accepted"]:
         models["ars"] = last["model"]
     _check(frozen["models"] == models and frozen["applied"] == last["model"], "frozen role mismatch")
     previous = None
     for i, h in enumerate(history):
         g = h["generation"]
-        stage = "BC" if i == 0 else "ARS" if i == len(history)-1 else "DAgger"
+        stage = "BC" if i == 0 else "ARS" if i == len(gates) else "DAgger"
         _check(h["stage"] == stage and h["experiment"] == experiment and
                h["parent"] == previous and type(h["accepted"]) is bool and
                h["model"] == (h["candidate"] if h["accepted"] else previous) and
@@ -160,7 +165,19 @@ def check_history(root, experiment, history, frozen):
             obs = h["observations"]
             _check(h["collector"] == h["map_policy"] == obs["policy_hash"] == previous and
                    obs["selected"] == h["model"] and h["map_generation"] == obs["generation"] == g
-                   and obs["stop"] == (i == len(history)-2), "collector/selected mismatch")
+                   and obs["stop"] == (i == len(gates)-1), "collector/selected mismatch")
+            if space.CENTER_ONLY:
+                budget = SPEC["budgets"]
+                admit = h["admission"]
+                counts = admit["protected_counts"]
+                _check(len(counts) == budget["cells"] and
+                       all(n * len(counts) == budget["admit"] for n in counts.values()) and
+                       admit["group_counts"]["core"] == budget["admit"] and
+                       not admit["insufficient_cells"] and admit["coverage_status"] == "FULL_QUOTA",
+                       "unbalanced center admission")
+                _check(obs["n"] == budget["fit"] and
+                       h["flights"] == (1 if i == 0 else 2) * (budget["fit"] + budget["hold"] + budget["admit"]),
+                       "center collection budget mismatch")
         previous = h["model"]
 
 
@@ -250,7 +267,8 @@ def _map(state, generation=None, fixed=None, method=None):
     s0, _, v0, _ = space.BOUNDS
     ds, dv = space.STEP
     nx, ny = space.SHAPE
-    dx, dy = 45, 37
+    # Keep room for both legends and axis titles even for the 2 × 2 center grid.
+    dx, dy = max(45, 540 // nx), max(37, 300 // ny)
     w, h, top = dx * nx, dy * ny, 109
     origins = (73, 73 + w + 95)
     width, height = origins[-1] + w + 42, top + h + 135
@@ -294,13 +312,14 @@ def _map(state, generation=None, fixed=None, method=None):
         status = c["status"]
         box(x, y, STATUS[status][1], dx-1, dy-1)
         color = "#ffffff" if status in ("MASTERED", "PROVEN_INFEASIBLE") else "#193447"
-        text(x+dx/2, y+dy/2+4, c["witnesses"] if c["teacher_n"] else "–", 13, color)
+        text(x+dx/2, y+dy/2+4, c["witnesses"] if c["teacher_n"] else "–",
+             22 if space.CENTER_ONLY else 13, color)
         hits, n = fixed[k] if fixed is not None else (c["student_hits"], c["student_n"])
         _check(0 <= hits <= n, "bad student counts")
         level = round(4*hits/n) if n else -1
         x = origins[1] + i*dx
         box(x, y, colors[level] if n else "#e5e9ee", dx-1, dy-1)
-        text(x+dx/2, y+dy/2+4, f"{hits}/{n}" if n else "–", 11,
+        text(x+dx/2, y+dy/2+4, f"{hits}/{n}" if n else "–", 22 if space.CENTER_ONLY else 11,
              "#ffffff" if level >= 3 else "#193447")
     x = origins[0]
     y = top+h+64
@@ -355,6 +374,9 @@ def _text(value):
 def _paper(metrics, paired, deployed):
     names = dict(teacher="Teacher", v15="Historical DAgger v15", prior_ars="Historical ARS",
                  bc="Initial BC", dagger="Adaptive DAgger", ars="Adaptive DAgger + ARS")
+    if space.CENTER_ONLY:
+        names["dagger"] = "Center DAgger"
+    per_cell = "four" if space.PER_CELL == 4 else str(space.PER_CELL)
     lines = ["# Goal-conditioned morphing control", "",
              "**Table 1. Joint success and terminal errors on the independent grid.**", "",
              "| Controller | Hits / trials | Success [95% CI] | Mean return | Cells hit / total | Completed | Range MAE (km) | Speed MAE (m/s) |",
@@ -368,7 +390,11 @@ def _paper(metrics, paired, deployed):
         if a["subset"] == "grid" and a["alias_of"]:
             lines += ["", f'{names[a["method"]]} and {names[a["alias_of"]]} use the same frozen weights. '
                       "Both sets of flights are retained. They do not constitute independent policies."]
-    lines += ["", "Each cell contributes four new targets with independent L2 disturbances. A hit requires "
+    if space.CENTER_ONLY:
+        d0, d1, v0, v1 = space.BOUNDS
+        lines += ["", f"All estimates apply to the {space.SHAPE[0]} × {space.SHAPE[1]} center grid "
+                  f"({d0:g}–{d1:g} km, {v0:g}–{v1:g} m/s)."]
+    lines += ["", f"Each cell contributes {per_cell} new targets with independent L2 disturbances. A hit requires "
               "safe completion at 1,200 s and simultaneous absolute errors within 5 km and 25 m/s. "
               "Success and mean return include all trials. Errors use completed trials only. "
               "A cell counts as hit after one or more successful trials.", "",
@@ -396,6 +422,7 @@ def _paper(metrics, paired, deployed):
 
 
 def _report(experiment, history, state, total, groups, progress, metrics, paired, deployed, cases):
+    from .contract import SPEC
     last = history[-1]
     training = sum(p["flights"] for p in progress)
     refresh = sum(c["student_n"] for c in state["cells"].values())
@@ -413,8 +440,39 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
     main = grid[deployed]
     d0, d1, v0, v1 = space.BOUNDS
     ds, dv = space.STEP
+    if space.CENTER_ONLY:
+        budget = SPEC["budgets"]
+        title = "# 中心区域单种子 DAgger 实验"
+        schedule = (f'初始 BC 后固定训练 {len(history)-1} 轮 DAgger，不因覆盖率停滞而提前结束。'
+                    f'每代在这 {count} 格内均衡抽取 {budget["fit"]} 个拟合任务、'
+                    f'{budget["hold"]} 个内验任务和 {budget["admit"]} 个采纳任务。')
+        sampling = (f'中心区域共抽取 {draws["center"]} 个拟合任务，每格 {draws["center"]//count} 个。'
+                    '各格只统计本次训练新获得的成功见证。')
+        prior_note = ""
+        n_admit = budget["admit"] // count
+        strata = (f'全部 {count} 格均受保护，每代每格有 {n_admit} 个采纳任务。'
+                  f'每格少命中 1 例就会下降 {100/n_admit:.2f} 个百分点，超过 2 个百分点的上限。'
+                  '因此每格命中数都须守住父模型的水平。')
+        collection = "初始 BC 尚无学生采集记录。"
+        panel_note = f"独立面板每格抽取 {space.PER_CELL} 个目标及其独立扰动。"
+        scope = ("## 结果适用范围\n\n"
+                 "本次成功率只描述上述中心区域内均匀抽取目标与 L2 扰动的表现。"
+                 "历史成功率未计入本次结果。历史模型均在本次独立面板上重新评价。")
+    else:
+        title = "# 自适应任务空间探索与单种子 DAgger 实验"
+        schedule = "末轮以完整任务回报优化修正网络六个输出偏置。"
+        sampling = (f'拟合阶段保留区 {draws["retain"]} 例、待学区 {draws["learn"]} 例、相邻方向探索 {draws["frontier"]} 例、'
+                    f'全局探索 {draws["global"]} 例。全局抽样访问了 {coverage}/{count} 格。')
+        prior_note = f'历史成功点落在 {n_prior} 格，其中有 {len(state["overlaps"])} 对目标的容差框重叠。'
+        strata = ("非保护区整体、其中的本轮新发现格和既有见证格分别要求命中数与平均回报不降。"
+                  "保护区整体和每个保护格允许至多 2 个百分点的降幅。"
+                  "样本至少 10 例且父模型达 80% 的保护分组须守住 80%。"
+                  "不足 10 例仍核对降幅，不能据此确认守住 80%。")
+        collection = "初始 BC 尚无学生采集记录，ARS 不改变探索记录。"
+        panel_note = "独立面板每格只抽取四个目标及其扰动。"
+        scope = Path(__file__).with_name("history_zh.md").read_text(encoding="utf8").replace("# 历史", "## 历史", 1).strip()
     lines = [
-        "# 自适应任务空间探索与单种子 DAgger 实验", "",
+        title, "",
         f'最终采用 **{METHODS[deployed]}**。在 {count} 格的独立评价中命中 '
         f'**{main["hits"]}/{main["n"]}（{_pct(main["hit_rate"])}）**，平均回报为 {_num(main["mean_G"])}。'
         f'独立面板上至少命中一次的格子有 {main["cells_with_hit"]} 个。'
@@ -427,12 +485,12 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
         "本轮由随机初始化的统一学生进行行为克隆，后续 DAgger 从最近采纳的模型继续训练。"
         "历史 v15 和历史 ARS 权重只作对照。两张网络沿用初始 BC 的归一化参数并更新全部可训练权重。"
         "教师同场景命中后，只有通过有效性和可执行性检查的标签进入监督。"
-        "按新旧样本、任务格、扰动场及访问记录平衡训练权重。末轮以完整任务回报优化修正网络六个输出偏置。", "",
+        f"按新旧样本、任务格、扰动场及访问记录平衡训练权重。{schedule}", "",
         "任务为 1,200 s 无动力滑翔，L2 扰动，2,091 个构型，变构过渡 8 s。"
         "计划、请求、认证执行周期依次为 48、12、3 s。保留双阶段代理与后置校正，关闭真实 OCP 备用接管和 30 s 前视。"
         "所有策略均在零档请求时将初始构型参考阻力按 25% 权重纳入排序。"
         "命中要求正常完成、无实际越限，航程误差在 ±5 km 内，末速误差在 ±25 m/s 内。", "",
-        f'每格预先独立抽取 {PER_CELL} 个新目标，各配一个新 L2 场。所有方法使用相同目标和场景。'
+        f'每格预先独立抽取 {space.PER_CELL} 个新目标，各配一个新 L2 场。所有方法使用相同目标和场景。'
         "这批目标在冻结后统一评价，没有参与课程、拟合、复核掌握状态或选模。每格等权，分母包括所有中断及未命中。", "",
         "![课程状态和独立评价命中地图](independent.svg)", "",
         "## 全网格独立对照", "",
@@ -460,11 +518,10 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
     categories = Counter(c["failure_category"] for c in cases if c["method"] == deployed and not c["hit"])
     lines += ["", "最终策略未命中分类为 " + ("，".join(f"{k} {v} 例" for k,v in sorted(categories.items())) or "无") + "。", "",
               "## 发现与掌握", "",
-              f'拟合阶段保留区 {draws["retain"]} 例、待学区 {draws["learn"]} 例、相邻方向探索 {draws["frontier"]} 例、'
-              f'全局探索 {draws["global"]} 例。全局抽样访问了 {coverage}/{count} 格。'
+              sampling +
               f'在 {len(paired_fit)} 个师生同场景拟合任务中，仅教师命中 {only_teacher} 例，仅学生命中 {only_student} 例。'
               "不同代的学生可能不同，这些计数仅描述采样结果。", "",
-              f'历史成功点落在 {n_prior} 格，其中有 {len(state["overlaps"])} 对目标的容差框重叠。'
+              prior_note +
               f'以本轮拟合任务上教师或学生至少命中一个目标为发现，'
               f'覆盖 {witnessed}/{count} 格（{witnessed/count:.2%}）。每格只计一次，重叠容差框不叠加面积。'
               f'冻结后以 {refresh} 次新飞行复核。按同一学生至少 10 次、观测命中率至少 90%、'
@@ -481,11 +538,7 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
     lines += ["", "各范围可重叠。状态未知包括未充分评价或没有成功见证的区域，不能当成已证不可达。"
               "地图左侧为拟合阶段的见证目标数和评估前状态，右侧为独立评价。灰底横线表示没有相应观测。", "",
               "## 代际采纳与计算成本", "",
-              "候选模型与父模型同场景对照，要求命中数不降且平均回报严格增加。"
-              "非保护区整体、其中的本轮新发现格和既有见证格分别要求命中数与平均回报不降。"
-              "保护区整体和每个保护格允许至多 2 个百分点的降幅。"
-              "样本至少 10 例且父模型达 80% 的保护分组须守住 80%。"
-              "不足 10 例仍核对降幅，不能据此确认守住 80%。"
+              f"候选模型与父模型同场景对照，要求命中数不降且平均回报严格增加。{strata}"
               "新增物理越限、未完成数或任一拒绝类别增加触发回退。", "",
               "|采集地图|阶段|采纳|候选命中及 G|父模型命中及 G|累计发现格|新增格|采集策略掌握格|飞行次数|耗时 (s)|采纳或回退依据|",
               "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|"]
@@ -509,7 +562,7 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
     stop = {"ROUND_LIMIT": "达到预设 DAgger 代数上限",
             "NO_NEW_COVERAGE_AFTER_GLOBAL_PASS": "全局已遍历全部格，当前采集策略连续至少三代没有新增发现、可靠见证格或掌握进展，且本轮没有换用新学生"}
     lines += ["", f'探索停止依据为 {_text(stop.get(last["stop_reason"], last["stop_reason"]))}。'
-              "代际地图按当时负责采集的学生统计。初始 BC 尚无学生采集记录，ARS 不改变探索记录。"
+              f"代际地图按当时负责采集的学生统计。{collection}"
               "只有重新取得足量观测且低于掌握标准时才计为退化。未复测与样本不足单列。"
               "采纳用的验证案例不计入最终独立面板。", "",
               f'各代合计 {training} 次实际飞行，分代耗时之和为 {fsum(a["seconds"] for a in history):.1f} s。'
@@ -517,7 +570,7 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
               f'每千次分代飞行新增 {_num(1000*witnessed/training if training else None)} 个有见证格。'
               f'包含复核和对照的全部预算每千次对应 {1000*mastered/total:.3f} 个最终掌握格。', "",
               "## 统计解释与复核", "",
-              "独立面板每格只抽取四个目标及其扰动。逐格命中率报告 Wilson 95% 区间，估计格内目标与扰动联合抽样的平均结果。"
+              f"{panel_note}逐格命中率报告 Wilson 95% 区间，估计格内目标与扰动联合抽样的平均结果。"
               "同一精确目标的扰动成功概率需要多次独立扰动才能估计。无观测时留空。格点之间不插值，也不据此推断完整可达域。", "",
               "整体及子集对格子等权。假设新任务在各格内独立抽样，对命中率及同场景配对差使用保守的 95% Hoeffding 区间。"
               "半宽为取值跨度乘以 √[ln(40)/(2n)]，再将区间限制在变量范围内。"
@@ -526,7 +579,7 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
               "[英文论文表](paper_tables.md) · [分组汇总](results.csv) · [配对差值](paired.csv) · [逐格结果](cells.csv) · "
               "[采纳分组](admission.csv) · [逐格复核](coverage.csv) · "
               "[逐任务明细](cases.csv) · [各代数据](generations.csv) · [校验清单](manifest.json)", "",
-              Path(__file__).with_name("history_zh.md").read_text(encoding="utf8").replace("# 历史", "## 历史", 1).strip(), ""]
+              scope, ""]
     return "\n".join(lines).encode("utf8")
 
 
@@ -543,6 +596,19 @@ def _admission_table(history):
                               candidate_hits=q.get("hits"), parent_mean_G=p.get("mean_G"),
                               candidate_mean_G=q.get("mean_G")))
     return table
+
+
+def _check_center_fit(cells, history, budget):
+    count = budget["cells"]
+    _check(len(cells) == count and all(set(h["admission"]["protected_counts"]) == set(cells)
+                                      for h in history), "center protection mismatch")
+    expected = {h["generation"]: budget["fit"] // count for h in history}
+    for k, cell in cells.items():
+        draws = cell["evidence"]
+        _check(cell["core"] and not cell["prior"] and
+               Counter(r["generation"] for r in draws) == expected and
+               all(r["source"] == "center" and space.locate(r["range_km"], r["speed_mps"]) == k
+                   for r in draws), "invalid center fit evidence")
 
 
 def write(root, experiment, history, state, final, total, *, verify_only=False):
@@ -565,6 +631,8 @@ def write(root, experiment, history, state, final, total, *, verify_only=False):
     _check(total == sum(h["flights"] for h in history) + refresh_n + len(final), "flight total")
     frozen = c.read(root/"frozen.json")
     check_history(root, experiment, history, frozen)
+    if space.CENTER_ONLY:
+        _check_center_fit(cells, history, SPEC["budgets"])
     _check(c.read(root/"refresh.json") == state and set(groups["witnessed"]) == set(last["witnessed"])
            and all(cell["student_n"] == (SPEC["budgets"]["refresh_per_cell"] if cell["witnesses"] else 0)
                    for cell in cells.values()), "stale coverage summary")

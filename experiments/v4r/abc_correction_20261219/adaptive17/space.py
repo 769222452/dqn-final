@@ -6,6 +6,7 @@ from hashlib import sha256
 import itertools
 import json
 import math
+import os
 from pathlib import Path
 import random
 import tarfile
@@ -18,6 +19,15 @@ BOUNDS = (1950, 2550, 1100, 1800)
 STEP = (50, 50)
 SHAPE = (12, 14)
 SEED = 202612240017
+PROFILE = os.environ.get("ADAPTIVE17_PROFILE", "wide")
+if PROFILE not in ("wide", "center"):
+    raise ValueError("unknown Adaptive17 profile")
+CENTER_ONLY = PROFILE == "center"
+PER_CELL = 168 if CENTER_ONLY else 4
+if CENTER_ONLY:
+    # Exactly the original Center17 box. Split into four equal-area strata.
+    BOUNDS, STEP, SHAPE = (2225, 2275, 1400, 1500), (25, 50), (2, 2)
+    SEED = 20261224011700
 MIN_N = 10
 LIMIT = 12
 NO_GROWTH = 3
@@ -56,6 +66,8 @@ def _key(i, j):
 
 def locate(s, v):
     lo, hi, low, high = BOUNDS
+    if CENTER_ONLY:
+        _require(s < hi and v < high, "outside center domain")
     _require(lo <= s <= hi and low <= v <= high, "outside candidate grid")
     return _key(min(SHAPE[0] - 1, int((s - lo) / STEP[0])),
                 min(SHAPE[1] - 1, int((v - low) / STEP[1])))
@@ -147,6 +159,20 @@ def _grid():
 
 
 def initialize():
+    if CENTER_ONLY:
+        cells = _grid()
+        for c in cells.values():
+            c["core"] = True
+            c["history"].append(dict(stage="prior", generation=-1, status="UNKNOWN",
+                                     reason="protected stratum, no inherited observations"))
+        return dict(schema="adaptive17/space/center/1", cells=cells, generation=-1,
+                    policy_hash=None, history=[], stagnant=0, stop=False, refreshed=False,
+                    overlaps=[], prior_sources={},
+                    settings=dict(bounds=list(BOUNDS), step=list(STEP), shape=list(SHAPE),
+                                  seed=SEED, min_n=MIN_N, min_rate=.9, generation_limit=LIMIT,
+                                  no_growth=None, global_cells=len(cells), shares_pct={"center": 100},
+                                  independent_per_cell=PER_CELL, eligible_witnesses=2,
+                                  interpretation="Fixed Center17 rectangle. Equal counts in four strata."))
     cells, priors = _grid(), _priors()
     overlaps = []
     for a, b in itertools.combinations(priors, 2):
@@ -171,7 +197,7 @@ def initialize():
                               min_n=MIN_N, min_rate=.9, generation_limit=LIMIT, no_growth=NO_GROWTH,
                               global_cells=len(cells),
                               shares_pct={"retain": 35, "learn": 35, "frontier": 15, "global": 15},
-                              independent_per_cell=4, eligible_witnesses=2,
+                              independent_per_cell=PER_CELL, eligible_witnesses=2,
                               interpretation="Historical witnesses guide proposals only. No impossibility proofs."))
 
 
@@ -203,7 +229,7 @@ def _draw(rng, cells, cell, source, origin=None, direction=None):
 def independent():
     """An isolated uniform panel. No history, policy or adaptive state is consulted."""
     rng, cells = _rng(0, "independent"), _grid()
-    return [_draw(rng, cells, k, "independent") for k in sorted(cells) for _ in range(4)]
+    return [_draw(rng, cells, k, "independent") for k in sorted(cells) for _ in range(PER_CELL)]
 
 
 def confirmation(state, n_per_cell=MIN_N):
@@ -302,6 +328,23 @@ def propose(state, generation, n, split, focus=None):
     _require(type(n) is int and n > 0 and generation >= 0 and split in ("fit", "hold", "admit"), "proposal")
     _require(not state["refreshed"], "frozen state")
     cells, rng = state["cells"], _rng(generation, split)
+    if CENTER_ONLY:
+        _require(generation <= LIMIT and state["schema"] == "adaptive17/space/center/1"
+                 and n % 4 == 0 and len(cells) == 4 and all(c["core"] for c in cells.values()),
+                 "invalid center cohort")
+        admit = split == "admit"
+        _require((admit and focus and set(focus) == set(cells)) or (not admit and focus is None),
+                 "incomplete center coverage")
+        draws = []
+        for k in sorted(cells):
+            for _ in range(n // 4):
+                p = _draw(rng, cells, k, "admit" if admit else "center")
+                if admit:
+                    p.update(admission_group="core", protected_quota=n // 4)
+                draws.append(p)
+        rng.shuffle(draws)
+        _require(len(set(map(_xy, draws))) == n, "duplicate center target")
+        return draws
     keys = [k for k in sorted(cells) if cells[k]["status"] != "PROVEN_INFEASIBLE"]
     mastered = [k for k in keys if cells[k]["status"] == "MASTERED"]
     fallback = [k for k in keys if cells[k]["core"] or cells[k]["ever_mastered"]]
@@ -389,7 +432,8 @@ def _retain(state, generation, records, policy_hash, stage):
         witness = bool(teacher["hit"] or (student and student["hit"]))
         meta = r if "source" in r else expected.get(xy, {})
         source = meta.get("source", "fit")
-        _require(source in ("retain", "learn", "frontier", "global", "fit"), "non-fit sampling source")
+        allowed = ("center",) if CENTER_ONLY else ("retain", "learn", "frontier", "global", "fit")
+        _require(source in allowed, "non-fit sampling source")
         origin, direction = meta.get("origin"), meta.get("direction")
         if source == "frontier":
             i, j = cells[origin]["index"]
@@ -495,7 +539,8 @@ def _update(state, generation, records, policy_hash, stage):
         # Only the hard budget is final at collection time. Admission can change
         # which student would be exploring next, invalidating a soft stop.
         new["stop"] = generation >= LIMIT
-        counts["coverage_stalled"] = new["stagnant"] >= NO_GROWTH and counts["global_visited"] == len(cells)
+        counts["coverage_stalled"] = (not CENTER_ONLY and new["stagnant"] >= NO_GROWTH
+                                      and counts["global_visited"] == len(cells))
     new.update(generation=generation, policy_hash=policy_hash, refreshed=stage == "refresh")
     new["history"].append(dict(stage=stage, generation=generation, policy_hash=policy_hash, n=len(records),
                                stagnant=new["stagnant"], stop=new["stop"], **counts))

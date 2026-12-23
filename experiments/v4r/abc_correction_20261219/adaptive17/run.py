@@ -17,7 +17,8 @@ def hashes(root):
             if f.is_file() and f.name not in ('lock','STOP','complete.json') and not f.name.startswith('.publish-')}
 
 def seal():
-    check(SPEC['no_growth']==space.NO_GROWTH and SPEC['round_limit']==space.LIMIT, 'stop rule drift')
+    check(SPEC['no_growth']==(None if space.CENTER_ONLY else space.NO_GROWTH)
+          and SPEC['round_limit']==space.LIMIT, 'stop rule drift')
     fixed=cases(space.independent(),0,'final')
     check(len(fixed)==B['cells']*B['independent_per_cell'],'independent sample count')
     claim(fixed,set())
@@ -131,7 +132,8 @@ class Study:
                parent=parent,collector=parent if stage!='ARS' else None,observations=observations,
                map_generation=self.state['generation'],map_policy=self.state['policy_hash'],
                map_sha256=plot,mastered=good,witnessed=known,grid=digest(self.state),
-               stop_reason=self.stop if stage=='ARS' else None,admission_set=digest(checks))
+               stop_reason=('ROUND_LIMIT' if space.CENTER_ONLY and g==SPEC['round_limit']
+                            else self.stop if stage=='ARS' else None),admission_set=digest(checks))
         save(file,h)
         self.history.append(h)
         print('DECISION',g,stage,h['accepted'],h['reasons'],h['candidate_metrics']['hits'],
@@ -154,6 +156,7 @@ class Study:
         self.trajectory.clear()
 
     def rewards(self):
+        check(not space.CENTER_ONLY, 'ARS disabled in center')
         start,n=time.monotonic(),self.total
         parent=self.incumbent
         rng=np.random.default_rng(SPEC['search_seed'])
@@ -179,6 +182,13 @@ class Study:
         candidate=shifted(parent,theta,self.key)
         self.decide(13,candidate,[p['cell'] for p in points],'ARS',start,n)
         if self.history[-1]['accepted']:self.models['ars']=self.incumbent
+        self.freeze()
+
+    def freeze(self):
+        if space.CENTER_ONLY:
+            check(self.stop=='ROUND_LIMIT' and self.history[-1]['stage']=='DAgger'
+                  and self.history[-1]['generation']==SPEC['round_limit']
+                  and set(self.models)=={'bc','dagger'},'incomplete center training')
         self.models.update(templates())
         frozen=dict(key=self.key,applied=self.incumbent['sha256'],models={m:p['sha256']for m,p in self.models.items()},
                     teacher_sha=c.teacher_model()['sha256'],original_independent_sha=self.seal,
@@ -233,7 +243,10 @@ def main(mode):
     with ProcessPoolExecutor(max_workers=WORKERS,mp_context=get_context('spawn'),initializer=flights.init)as pool:
         study=Study(meta,pool)
         study.generations()
-        study.rewards()
+        if space.CENTER_ONLY:
+            study.freeze()
+        else:
+            study.rewards()
         study.evaluate()
     save(ROOT/'complete.json',dict(experiment=meta['id'],flights=study.total,job=job,files=hashes(ROOT)))
     print('COMPLETE',study.total,meta['id'],flush=True)

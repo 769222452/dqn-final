@@ -100,16 +100,28 @@ class Checks(TestCase):
                 study=run.Study(fake,object())
                 study.generations()
                 self.assertEqual(study.incumbent,policy(0))
-                study.rewards()
+                if space.CENTER_ONLY:
+                    with self.assertRaises(ValueError):
+                        study.rewards()
+                    study.freeze()
+                else:
+                    study.rewards()
                 study.evaluate()
                 self.assertEqual(study.models['dagger'],policy(0))
                 self.assertTrue((root/'report/manifest.json').exists())
-                self.assertLessEqual(study.total,18240)
+                self.assertLessEqual(study.total,t.SPEC['budgets']['total'])
                 self.assertFalse(any(h['accepted'] for h in study.history[1:]))
                 self.assertEqual(study.history,t.c.read(root/'history.json'))
                 self.assertEqual(t.digest(study.history),t.c.read(root/'frozen.json')['decisions'])
-                self.assertIsNone(study.history[-1]['observations'])
-                self.assertEqual(study.history[-1]['map_generation'],study.history[-2]['generation'])
+                if space.CENTER_ONLY:
+                    self.assertEqual(study.total,13040)
+                    self.assertEqual(study.history[-1]['stage'],'DAgger')
+                    self.assertEqual(study.history[-1]['map_generation'],12)
+                    self.assertTrue(study.history[-1]['observations']['stop'])
+                    self.assertFalse((root/'targets/13_search.json').exists())
+                else:
+                    self.assertIsNone(study.history[-1]['observations'])
+                    self.assertEqual(study.history[-1]['map_generation'],study.history[-2]['generation'])
                 self.assertFalse((root/'report/maps/g13.svg').exists())
                 self.assertEqual(t.c.read(root/'report/manifest.json')['aliases'],{'dagger':'bc'})
                 t.save(root/'identity.json',fake)

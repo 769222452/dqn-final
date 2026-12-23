@@ -6,6 +6,8 @@ P=$H/deployment/l2_region_20261216/source
 PY=$H/repo/.venv/bin/python
 export LABEL_SRC="$P" PYTHONPATH="$D:$P/src:$P" TARGET_RL_CONFIG="$D/inputs/center17.yaml"
 export ADAPTIVE17_ROOT="${D}_results"
+export ADAPTIVE17_PROFILE="${2:-wide}"
+case "$ADAPTIVE17_PROFILE" in center|wide) ;; *) exit 2;; esac
 export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CERTIFIED_FLIGHT_REQUIRE_COMPILED=1 MPLBACKEND=Agg
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 unset CF_RUNTIME TARGET_RL_LIBRARY AOA_OBJECTIVE AOA_SURROGATE AOA_SAFETY_VARIANT V4R_LOCAL_SIM
@@ -19,7 +21,10 @@ sha256sum --quiet -c "$D/adaptive17/baselines/source.sha256"
 sha256sum --quiet -c "$D/adaptive17/baselines/teacher_source.sha256"
 cd "$D"
 if [ "$1" = check ]; then
- "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_*.py' -v
+ ADAPTIVE17_PROFILE=wide "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_*.py' -v
+ if [ "$ADAPTIVE17_PROFILE" = center ]; then
+   "$PY" -B -m unittest adaptive17.test_center adaptive17.test_runner.Checks.test_full_schedule_synthetic -v
+ fi
 fi
 "$PY" -B -m adaptive17.run "$1"
 if [ "$1" = run ]; then

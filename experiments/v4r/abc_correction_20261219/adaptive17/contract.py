@@ -4,6 +4,7 @@ import os
 import math
 from collections import Counter
 from copy import deepcopy
+from . import space
 import center17 as c
 from center17 import ca, pc, check, digest, file_sha256, np
 
@@ -37,6 +38,16 @@ SPEC = dict(schema='adaptive17/2', training_seed=17, round_limit=12, no_growth=3
             search_seed=173141, ars={k:search.SPEC[k] for k in
                           ('rounds','directions','elite','scale','sigma','alpha','sd_floor','radius','trial_radius')})
 
+if space.CENTER_ONLY:
+    START = dict(fit=48100000, hold=48200000, admit=48300000, refresh=48600000, final=48700000)
+    SPEC.update(schema='adaptive17/center/1', fields=START, no_growth=None, ars=None,
+                search_seed=None, final_methods=['teacher','v15','prior_ars','bc','dagger'],
+                sampling=dict(bounds=list(space.BOUNDS), step=list(space.STEP), seed=space.SEED,
+                              law='equal counts per quadrant, independent uniform within, upper edges excluded'),
+                budgets=dict(fit=160, hold=32, admit=192, refresh_per_cell=20,
+                             independent_per_cell=space.PER_CELL, cells=4, total=13040))
+    SPEC['gate']['quota']='all four core strata, 48 fresh paired tasks per stratum'
+
 def save(path, obj):
     c.atom(path, c.encode(ca.json_value(obj)))
 
@@ -63,6 +74,9 @@ def identity(final_sha):
           cfg['aero']['active']=='F8D2000B' and cfg['actions']['morph_levels']==[0.,.2,.4,.6,.8,1.],
           'physics or controller mismatch')
     check(len(space.initialize()['cells'])==SPEC['budgets']['cells'],'grid changed')
+    if space.CENTER_ONLY:
+        check([list(space.BOUNDS[:2]),list(space.BOUNDS[2:])]==c.DESIGN['intervals_km_mps']
+              and SPEC['ars'] is None and len(START)==5, 'center domain or stage drift')
     models=templates()
     rev=(BASE/'revision.txt').read_text().strip()
     check(len(rev)==40 and old['driver']==rev and old['source']['commit']==c.PIN, 'unbound revision')
@@ -78,12 +92,17 @@ def identity(final_sha):
 
 def cases(draws, generation, split):
     check(split in START and 0<=generation<=13 and len(draws)<5000,'stage identity')
+    if space.CENTER_ONLY:
+        check((generation==0 if split=='final' else generation==13 if split=='refresh' else generation<=12),
+              'wrong center generation')
     records=[]
     for j,x in enumerate(draws):
         seed=START[split]+(0 if split=='final' else generation*5000)+j
         key=f'ad17_{split}_{seed}_0'
         target=dict(name=key,range_km=float(x['range_km']),speed_mps=float(x['speed_mps']))
         check(math.isfinite(target['range_km']) and math.isfinite(target['speed_mps']),'bad target')
+        if space.CENTER_ONLY:
+            check(space.locate(target['range_km'],target['speed_mps'])==x['cell'],'wrong center stratum')
         case=dict(case_id=key,target_id=key,scenario_id=f'L2_{seed}',
                   scenario=c.asdict(c.scenario('L2',seed,c.CFG)),slot=0,split=split,stream=17,target=target)
         records.append(dict(x, generation=generation,split=split,case=case))
@@ -117,6 +136,7 @@ def admission_summary(points, state):
           'admission specification drift')
     g=points[0]['generation']
     if g==SPEC['round_limit']+1:
+        check(not space.CENTER_ONLY,'no center search')
         # ARS has no new fit pass. Its search set contributes focus cells, never witnesses.
         search_n=SPEC['ars']['rounds']*SPEC['budgets']['search_batch']
         focus={x['cell'] for x in space.propose(state,g,search_n,'fit')}
@@ -184,6 +204,7 @@ def gate(points, parents, candidates, state):
                 lost=sum(a['hit'] and not b['hit'] for a,b in zip(parents,candidates)))
 
 def shifted(parent, theta, run_id):
+    check(not space.CENTER_ONLY, 'ARS disabled in center')
     u=np.asarray(theta,dtype=float)
     check(u.shape==(6,) and np.isfinite(u).all() and np.max(abs(u))<=SPEC['ars']['trial_radius'],'invalid ARS shift')
     if not u.any():return parent

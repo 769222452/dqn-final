@@ -13,7 +13,8 @@ from target_rl.v4r.validation import InvalidScientificOutcome
 def _policies(frozen):
     models = frozen["models"]
     required = {"bc", "dagger", *HIST}
-    check(isinstance(models, dict) and set(models) in (required, required | {"ars"}),
+    allowed = (required,) if space.CENTER_ONLY else (required, required | {"ars"})
+    check(isinstance(models, dict) and set(models) in allowed,
           "missing or unexpected frozen method")
     check(all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in models.values()),
           "invalid frozen model SHA-256")
