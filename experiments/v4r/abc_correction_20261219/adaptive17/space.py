@@ -20,6 +20,7 @@ SHAPE = (12, 14)
 SEED = 202612240017
 MIN_N = 10
 LIMIT = 12
+NO_GROWTH = 3
 STATES = ("UNKNOWN", "PROVISIONAL", "LEARNABLE", "MASTERED", "PROVEN_INFEASIBLE")
 DIRECTIONS = {"short": (-1, 0), "long": (1, 0), "slow": (0, -1), "fast": (0, 1),
               "short_slow": (-1, -1), "short_fast": (-1, 1),
@@ -162,12 +163,13 @@ def initialize():
     for c in cells.values():
         c["history"].append(dict(stage="prior", generation=-1, status=c["status"],
                                  reason="historical proposal only" if c["prior"] else "no evidence"))
-    return dict(schema="adaptive17/space/1", cells=cells, generation=-1, policy_hash=None, history=[],
+    return dict(schema="adaptive17/space/2", cells=cells, generation=-1, policy_hash=None, history=[],
                 stagnant=0, stop=False, refreshed=False, overlaps=overlaps,
                 prior_sources=dict(core_history_sha256=HISTORY_SHA, course17=deepcopy(COURSE),
                                    upper_bound_only=deepcopy(UPPER_BOUND_SOURCE)),
                 settings=dict(bounds=list(BOUNDS), step=list(STEP), shape=list(SHAPE), seed=SEED,
-                              min_n=MIN_N, min_rate=.9, generation_limit=LIMIT, global_cells=len(cells),
+                              min_n=MIN_N, min_rate=.9, generation_limit=LIMIT, no_growth=NO_GROWTH,
+                              global_cells=len(cells),
                               shares_pct={"retain": 35, "learn": 35, "frontier": 15, "global": 15},
                               independent_per_cell=4, eligible_witnesses=2,
                               interpretation="Historical witnesses guide proposals only. No impossibility proofs."))
@@ -246,6 +248,55 @@ def _global(rng, cells, keys, n):
         yield _draw(rng, cells, k, "global")
 
 
+PROTECTED_GROUPS = ("core", "historical_mastered")
+ADMISSION_GROUPS = PROTECTED_GROUPS + ("existing", "new", "unwitnessed")
+
+
+def admission_groups(state, generation):
+    """Freeze disjoint strata from fit evidence only. ARS cannot discover cells."""
+    fresh = set()
+    if state["history"] and generation == state["generation"]:
+        last = state["history"][-1]
+        _require(last["stage"] == "fit" and last["generation"] == generation, "admission fit snapshot")
+        fresh.update(last["new_discovered"])
+        first_hits = {k for k, c in state["cells"].items()
+                      if min((r["generation"] for r in c["evidence"] if r["witness"]), default=-1) == generation}
+        _require(fresh == first_hits, "inconsistent discovery history")
+    groups = {}
+    for k, c in sorted(state["cells"].items()):
+        if c["core"]:
+            groups[k] = "core"
+        elif c["ever_mastered"] or c["status"] == "MASTERED":
+            groups[k] = "historical_mastered"
+        elif k in fresh:
+            groups[k] = "new"
+        else:
+            groups[k] = "existing" if c["witnesses"] else "unwitnessed"
+    return groups
+
+
+def _admit(state, generation, n, focus, rng):
+    cells = state["cells"]
+    groups = admission_groups(state, generation)
+    protected = sorted(k for k in groups if groups[k] in PROTECTED_GROUPS)
+    work = sorted(set(focus) - set(protected))
+    # Always examine every relevant cell. Rotate whole extra quotas when 10 per
+    # protected cell plus one per focus cell would exceed the fixed budget.
+    pool = protected + work
+    _require(len(pool) <= n, "admission budget cannot cover all relevant cells")
+    if protected:
+        slots = min(len(protected), (n - len(pool)) // (MIN_N - 1))
+        first = (generation * max(1, slots)) % len(protected)
+        for key in protected[first:] + protected[:first]:
+            pool.extend([key] * min(MIN_N - 1, n - len(pool)))
+    while len(pool) < n:
+        pool.append(rng.choice(work or protected))
+    rng.shuffle(pool)
+    counts = Counter(pool)
+    return [dict(_draw(rng, cells, k, "admit"), admission_group=groups[k],
+                 protected_quota=counts[k] if groups[k] in PROTECTED_GROUPS else None) for k in pool]
+
+
 def propose(state, generation, n, split, focus=None):
     """All split streams are independent. The caller assigns disjoint L2 seeds."""
     _require(type(n) is int and n > 0 and generation >= 0 and split in ("fit", "hold", "admit"), "proposal")
@@ -256,14 +307,7 @@ def propose(state, generation, n, split, focus=None):
     fallback = [k for k in keys if cells[k]["core"] or cells[k]["ever_mastered"]]
     if split == "admit":
         _require(focus and set(focus) <= set(keys), "missing or invalid admission focus")
-        pool = sorted(set(focus) | set(mastered) | set(fallback))
-        # One case per relevant cell first. Allocate surplus across retention and new work.
-        rng.shuffle(pool)
-        keep = sorted(set(mastered) | set(fallback))
-        work = sorted(set(focus) - set(keep)) or sorted(set(focus))
-        while len(pool) < n:
-            pool.append(rng.choice(keep if keep and rng.random() < .35 else work))
-        return [_draw(rng, cells, k, "admit") for k in pool[:n]]
+        return _admit(state, generation, n, focus, rng)
     _require(focus is None, "unexpected fit or hold focus")
     retain = mastered or fallback or keys
     learn = [k for k in keys if cells[k]["status"] in ("LEARNABLE", "PROVISIONAL")] or retain
@@ -385,12 +429,36 @@ def _classify(c, generation, policy_hash, stage):
         status, reason = "PROVISIONAL", "single fit witness or historical prior only"
     else:
         status, reason = "UNKNOWN", "no hit evidence, no proof of infeasibility"
+
+    # The map uses all fit evidence for this exact policy, or only the frozen
+    # refresh panel. Changes in that map need not be observed changes in skill.
+    # Compare only sufficiently sampled assessments which include fresh data.
+    observed_n = sum(r["generation"] == generation for r in current)
+    last = c.get("last_assessment")
+    event = "NONE"
+    if not observed_n:
+        observation = "NOT_RETESTED" if any(r["student"] for r in rows) else "NEVER_OBSERVED"
+    elif n < MIN_N:
+        observation = "INSUFFICIENT"
+    else:
+        mastered = status == "MASTERED"
+        observation = "MASTERED" if mastered else "BELOW_THRESHOLD"
+        if mastered and not c["ever_mastered"]:
+            event = "FIRST_MASTERY"
+        elif last is not None and mastered != last["mastered"]:
+            event = "REACQUIRED" if mastered else "LOSS"
+        last = dict(stage=stage, generation=generation, policy_hash=policy_hash,
+                    mastered=mastered, n=n, hits=hits, failed=failed)
+    assessment = dict(observation=observation, observed_n=observed_n, mastery_event=event,
+                      last_assessed_mastered=None if last is None else last["mastered"],
+                      last_assessment=last)
     c.update(status=status, student_n=n, student_hits=hits, student_failed=failed,
-             student_ci95=wilson(hits, n), ever_mastered=c["ever_mastered"] or status == "MASTERED")
+             student_ci95=wilson(hits, n), ever_mastered=c["ever_mastered"] or status == "MASTERED",
+             **assessment)
     c["history"].append(dict(stage=stage, generation=generation, policy_hash=policy_hash, previous=previous,
                              status=status, reason=reason, witnesses=c["witnesses"],
                              teacher_n=c["teacher_n"], teacher_hits=c["teacher_hits"],
-                             student_n=n, student_hits=hits, student_failed=failed))
+                             student_n=n, student_hits=hits, student_failed=failed, **assessment))
 
 
 def _update(state, generation, records, policy_hash, stage):
@@ -406,18 +474,28 @@ def _update(state, generation, records, policy_hash, stage):
         return {k for k, c in table.items() if predicate(c)}
     counts = {}
     for name, test in (("discovered", lambda c: c["witnesses"] > 0),
-                       ("reliable", lambda c: c["witnesses"] >= 2),
-                       ("mastered", lambda c: c["status"] == "MASTERED")):
+                       ("reliable", lambda c: c["witnesses"] >= 2)):
         now, before = coverage(cells, test), coverage(state["cells"], test)
         counts[name] = len(now)
         counts["new_" + name] = sorted(now - before)
+    for name, event in (("first_mastered", "FIRST_MASTERY"), ("lost_mastered", "LOSS"),
+                        ("reacquired_mastered", "REACQUIRED")):
+        counts[name] = sorted(k for k, c in cells.items() if c["mastery_event"] == event)
+    counts["mastered"] = sum(c["status"] == "MASTERED" for c in cells.values())
+    # A return to the observed map after a gap is not by itself new progress.
+    counts["new_mastered"] = sorted(counts["first_mastered"] + counts["reacquired_mastered"])
+    for observation in ("NOT_RETESTED", "INSUFFICIENT", "NEVER_OBSERVED"):
+        counts[observation.lower()] = sorted(k for k, c in cells.items() if c["observation"] == observation)
     counts["visited"] = sum(bool(c["teacher_n"]) for c in cells.values())
     counts["global_visited"] = sum(bool(c["global_n"]) for c in cells.values())
     counts["status_counts"] = {s: sum(c["status"] == s for c in cells.values()) for s in STATES}
     if stage == "fit":
         progress = counts["new_discovered"] or counts["new_reliable"] or counts["new_mastered"]
         new["stagnant"] = 0 if progress or generation == 0 else state["stagnant"] + 1
-        new["stop"] = generation >= LIMIT or (new["stagnant"] >= 3 and counts["global_visited"] == len(cells))
+        # Only the hard budget is final at collection time. Admission can change
+        # which student would be exploring next, invalidating a soft stop.
+        new["stop"] = generation >= LIMIT
+        counts["coverage_stalled"] = new["stagnant"] >= NO_GROWTH and counts["global_visited"] == len(cells)
     new.update(generation=generation, policy_hash=policy_hash, refreshed=stage == "refresh")
     new["history"].append(dict(stage=stage, generation=generation, policy_hash=policy_hash, n=len(records),
                                stagnant=new["stagnant"], stop=new["stop"], **counts))
@@ -428,9 +506,25 @@ def advance(state, generation, records, policy_hash):
     """Use the collector's identity, never attribute the evidence to its successor."""
     _require(generation == state["generation"] + 1 and not state["refreshed"] and not state["stop"]
              and (policy_hash is None if generation == 0 else bool(policy_hash)), "invalid generation or actor")
+    if state["history"] and "selected" in state["history"][-1]:
+        _require(policy_hash == state["history"][-1]["selected"], "collector differs from adopted policy")
     records = list(records)
     _require(bool(records), "empty fit panel")
     return _update(state, generation, records, policy_hash, "fit")
+
+
+def after_admission(state, selected):
+    """Resolve a soft stop once, without crediting fit observations to the new student."""
+    last = state["history"][-1]
+    _require(last["stage"] == "fit" and "selected" not in last and selected
+             and last["generation"] == state["generation"] and last["policy_hash"] == state["policy_hash"],
+             "invalid or repeated admission")
+    changed = selected != state["policy_hash"]
+    stagnant = 0 if changed else state["stagnant"]
+    stop = state["generation"] >= LIMIT or (not changed and last["coverage_stalled"])
+    entry = dict(last, selected=selected, stagnant_before_admission=state["stagnant"],
+                 stagnant=stagnant, stop=stop)
+    return dict(state, stagnant=stagnant, stop=stop, history=state["history"][:-1] + [entry])
 
 
 def refresh(state, records, policy_hash):

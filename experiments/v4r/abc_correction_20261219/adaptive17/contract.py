@@ -20,7 +20,7 @@ HIST = {'v15': 'f1c24494561f89f02b7e07a1021c3c64147506c5950ebfd86c8dd311b89bcb4a
 WORKERS = 96
 START = dict(fit=47100000, hold=47200000, admit=47300000, search=47400000,
              refresh=47600000, final=47700000)
-SPEC = dict(schema='adaptive17/1', training_seed=17, round_limit=12, no_growth=3, workers=WORKERS,
+SPEC = dict(schema='adaptive17/2', training_seed=17, round_limit=12, no_growth=3, workers=WORKERS,
             budgets=dict(fit=160, hold=32, admit=192, search_batch=24, refresh_per_cell=20,
                          independent_per_cell=4, cells=168, total=18240),
             final_methods=['teacher','v15','prior_ars','bc','dagger','ars_if_accepted'],
@@ -29,7 +29,10 @@ SPEC = dict(schema='adaptive17/1', training_seed=17, round_limit=12, no_growth=3
             selector='Center17 ref: 0.25 reference drag weight at zero only, all actors',
             gate=dict(core_loss_max_pp=2., stable_min_pct=80., individual_min_n=10,
                       mean_return='strictly higher', global_hits='nondecreasing',
-                      frontier='nondecreasing hits and mean G if present',
+                      frontier='nondecreasing hits and mean G for all unprotected, new and existing separately',
+                      strata=['core','historical_mastered','existing','new','unwitnessed'],
+                      quota='one per protected and focus cell, then rotate protected minimum quotas',
+                      shortfall='report insufficient evidence and still veto observed hit loss per cell',
                       safety='no new physical event, no increase in failed or any refusal class'),
             search_seed=173141, ars={k:search.SPEC[k] for k in
                           ('rounds','directions','elite','scale','sigma','alpha','sd_floor','radius','trial_radius')})
@@ -105,11 +108,44 @@ def metrics(rows):
                 categories=dict(counts), min_margin=min(r['min_margin'] for r in rows),
                 mean_switches=sum(r['n_switches'] for r in rows)/len(rows))
 
-def gate(points, parents, candidates, stable):
+def admission_summary(points, state):
+    """Recreate the entire sampling plan before consulting either policy's results."""
+    from . import space
+    rules=SPEC['gate']
+    check(len(points)==SPEC['budgets']['admit'] and not state['refreshed'], 'incomplete admission plan')
+    check(rules['individual_min_n']==space.MIN_N and tuple(rules['strata'])==space.ADMISSION_GROUPS,
+          'admission specification drift')
+    g=points[0]['generation']
+    if g==SPEC['round_limit']+1:
+        # ARS has no new fit pass. Its search set contributes focus cells, never witnesses.
+        search_n=SPEC['ars']['rounds']*SPEC['budgets']['search_batch']
+        focus={x['cell'] for x in space.propose(state,g,search_n,'fit')}
+    else:
+        check(g==state['generation'] and 0<=g<=SPEC['round_limit'],'stale fit snapshot')
+        focus={k for k,c in state['cells'].items() if any(e['generation']==g for e in c['evidence'])}
+    expected=cases(space.propose(state,g,len(points),'admit',focus=focus),g,'admit')
+    plan_digest=digest(expected)
+    check(digest(points)==plan_digest,'admission plan changed')
+    counts=Counter(x['cell'] for x in expected)
+    strata=Counter(x['admission_group'] for x in expected)
+    groups={x['cell']:x['admission_group'] for x in expected}
+    protected={k:counts[k] for k in sorted(groups) if groups[k] in space.PROTECTED_GROUPS}
+    minimum=rules['individual_min_n']
+    short=[k for k,n in protected.items() if n<minimum]
+    return dict(generation=g,fit_generation=state['generation'],plan_digest=plan_digest,
+                cell_groups=groups,group_counts={k:strata[k] for k in rules['strata']},
+                protected_counts=protected,minimum_n=minimum,
+                sufficient_cells=[k for k,n in protected.items() if n>=minimum],
+                insufficient_cells=short,coverage_status='INSUFFICIENT_EVIDENCE' if short else 'FULL_QUOTA')
+
+def gate(points, parents, candidates, state):
     check(len(points)==len(parents)==len(candidates)>0,'gate denominator')
+    admission=admission_summary(points,state)
+    stable=set(admission['protected_counts'])
     for rec,a,b in zip(points, parents, candidates, strict=True):
         case=rec['case']
         check(case['split']=='admit' and all(r['case_id']==case['case_id'] and
+            r['scenario_id']==case['scenario_id'] and r['level']=='L2' and
             r['seed']==case['scenario']['seed'] and r['target_range_km']==case['target']['range_km']
             and r['target_speed_mps']==case['target']['speed_mps'] for r in [a,b]),'unpaired comparison')
     p=metrics(parents)
@@ -128,9 +164,9 @@ def gate(points, parents, candidates, stable):
         if not ind:return
         a,b=[metrics([arr[i] for i in ind]) for arr in [parents,candidates]]
         groups[name]=dict(parent=a, candidate=b)
-        if name=='frontier':
-            if b['hits']<a['hits'] or b['mean_G']<a['mean_G']:why.append('FRONTIER_REGRESSION')
-        else:
+        if name in ('frontier','new','existing'):
+            if b['hits']<a['hits'] or b['mean_G']<a['mean_G']:why.append(name.upper()+'_REGRESSION')
+        elif name=='retain' or name.startswith('cell_'):
             rules=SPEC['gate']
             if 100*(a['hits']-b['hits'])>rules['core_loss_max_pp']*len(ind):
                 why.append('RETENTION_LOSS:'+name)
@@ -138,10 +174,12 @@ def gate(points, parents, candidates, stable):
                     and 100*b['hits']<rules['stable_min_pct']*len(ind)):why.append('MINIMUM:'+name)
     group('retain',lambda z:z in stable)
     group('frontier',lambda z:z not in stable)
+    for name in SPEC['gate']['strata']:
+        group(name,lambda z:admission['cell_groups'][z]==name)
     for z in sorted(stable):
-        if sum(x['cell']==z for x in points)>=SPEC['gate']['individual_min_n']:
-            group('cell_'+z,lambda u:u==z)
-    return dict(accepted=not why,reasons=why,parent_metrics=p,candidate_metrics=q,groups=groups,
+        # An undersampled cell cannot certify the 80% floor, but its losses still count.
+        group('cell_'+z,lambda u:u==z)
+    return dict(accepted=not why,reasons=why,parent_metrics=p,candidate_metrics=q,groups=groups,admission=admission,
                 rescued=sum(b['hit'] and not a['hit'] for a,b in zip(parents,candidates)),
                 lost=sum(a['hit'] and not b['hit'] for a,b in zip(parents,candidates)))
 

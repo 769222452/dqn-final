@@ -85,18 +85,50 @@ def work(key,name,case,h,mode,collect):
         exc.add_note(f'failed {key} / {name}')
         raise
 
-def unpack(buf,key,jobs,result,collect):
+def unpack(buf,key,jobs,result,collect,*,attested=False):
     with zipfile.ZipFile(io.BytesIO(buf)) as z:
         for name in z.namelist():
             check(name in jobs and name not in result,'duplicate/foreign record')
             case,h,mode=jobs[name]
             raw=z.read(name)
-            rec=json.loads(gzip.decompress(raw))
+            rec=json.loads(gzip.decompress(raw),object_pairs_hook=_unique_keys)
             d=rec.pop('data')
             check(rec==dict(key=key,name=name,case=case,actor=h,mode=mode,body_hash=digest(d)),
                   'archived job mismatched')
-            check_flight(d,case,h,mode)
+            # Workers and resumptions always do the full trajectory check. A
+            # sealed report replay only needs the already attested raw rows.
+            if not attested:
+                check_flight(d,case,h,mode)
             result[name]=compact(d,collect)
+
+def _unique_keys(pairs):
+    result=dict(pairs)
+    check(len(result)==len(pairs),'duplicate archived JSON key')
+    return result
+
+def archived_panel(root,frozen):
+    """Read-only reconstruction for verify. Never dispatch work or populate a cache."""
+    folder=root/'packets'/'independent'
+    panel=c.read(root/'sealed.json')
+    book=dict(teacher=None,**frozen['models'])
+    spec=dict(schema='adaptive17/jobs1',experiment=frozen['key'],tag='independent',models=book,
+              collect=False,teacher=frozen['teacher_sha'],points=panel)
+    key=digest(spec)
+    check(c.read(folder/'jobs.json')==dict(key=key,**spec),'independent job identities')
+    jobs={f'{m}.{i}.json.gz':(p['case'],h,c.NET if h else c.LABEL)
+          for m,h in book.items() for i,p in enumerate(panel)}
+    receipt=c.read(folder/'receipt.json')
+    blocks=manifest(folder)
+    check(receipt['key']==key and receipt['blocks']==blocks and receipt['n']==len(jobs),
+          'independent receipt')
+    result={}
+    for name in blocks:
+        unpack((folder/name).read_bytes(),key,jobs,result,False,attested=True)
+    check(set(jobs)==set(result),'incomplete independent archive')
+    rows={m:[result[f'{m}.{i}.json.gz']['row'] for i in range(len(panel))] for m in book}
+    check(digest(rows)==receipt['rows'],'independent row digest')
+    return [dict(method=m,cell=p['cell'],case=p['case'],row=row)
+            for m,arr in rows.items() for p,row in zip(panel,arr,strict=True)]
 
 def pack(folder,part,packets):
     buf=io.BytesIO()

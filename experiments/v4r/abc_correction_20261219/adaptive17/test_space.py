@@ -111,6 +111,8 @@ class TaskSpaceTests(unittest.TestCase):
             draws = space.propose(state, g, 160, "fit")
             records = [record(p, g * 1000 + j, actor) for j, p in enumerate(draws)]
             state = space.advance(state, g, records, actor)
+            self.assertFalse(state["stop"])
+            state = space.after_admission(state, A)
             self.assertEqual(state["stop"], g == 6)
         self.assertEqual(state["stagnant"], 6)
         self.assertTrue(all(c["global_n"] == 1 and c["status"] in ("UNKNOWN", "PROVISIONAL")

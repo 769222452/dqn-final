@@ -3,12 +3,14 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
-from types import SimpleNamespace
+from concurrent.futures import Future
 import json
 import gzip
 from contextlib import redirect_stdout
 import io
 from . import run, space, contract as t, flights
+from .test_space import record as fit_record
+from .test_evidence import fixture_row
 
 def record(x,hit=True,actor=None):
     a=x['case']
@@ -31,16 +33,19 @@ class Checks(TestCase):
                 seen.update(seeds)
 
     def test_gate_and_denominator(self):
-        items=t.cases(space.independent()[:50],3,'admit')
+        initial=space.initialize()
+        draws=space.propose(initial,0,160,'fit')
+        state=space.advance(initial,0,[fit_record(p,i,teacher=True) for i,p in enumerate(draws)],None)
+        items=t.cases(space.propose(state,0,192,'admit',focus=[p['cell'] for p in draws]),0,'admit')
         a=[record(x,i!=0)for i,x in enumerate(items)]
         b=[record(x)for x in items]
-        self.assertTrue(t.gate(items,a,b,set())['accepted'])
-        self.assertFalse(t.gate(items,b,a,set())['accepted'])
-        self.assertFalse(t.gate(items,a,a,set())['accepted'])
-        with self.assertRaises(ValueError):t.gate(items,a,b[:-1],set())
-        with self.assertRaises(ValueError):t.gate(items,a,b[::-1],set())
+        self.assertTrue(t.gate(items,a,b,state)['accepted'])
+        self.assertFalse(t.gate(items,b,a,state)['accepted'])
+        self.assertFalse(t.gate(items,a,a,state)['accepted'])
+        with self.assertRaises(ValueError):t.gate(items,a,b[:-1],state)
+        with self.assertRaises(ValueError):t.gate(items,a,b[::-1],state)
         b[1]=dict(b[1],physical_violation=True)
-        self.assertIn('NEW_PHYSICAL_EVENT',t.gate(items,a,b,set())['reasons'])
+        self.assertIn('NEW_PHYSICAL_EVENT',t.gate(items,a,b,state)['reasons'])
 
     def test_block_integrity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,12 +75,27 @@ class Checks(TestCase):
             t.save(root/'sealed.json',t.cases(space.independent(),0,'final'))
             fake=dict(id='x'*64,independent_manifest=t.file_sha256(root/'sealed.json'))
             def policy(g):return dict(sha256=f'{g+1:064x}')
+            archived_phase=flights.phase
+            class SyntheticPool:
+                def submit(self,fn,key,name,case,h,mode,collect):
+                    frozen=t.c.read(root/'frozen.json')
+                    row=fixture_row(dict(case=case),name.split('.')[0],frozen)
+                    data=dict(row=row)
+                    payload=dict(key=key,name=name,case=case,actor=h,mode=mode,
+                                 body_hash=t.digest(data),data=data)
+                    task=Future()
+                    task.set_result((gzip.compress(t.c.encode(payload),mtime=0),data,0))
+                    return task
             def phase(pool,key,tag,points,actors,collect=False):
+                if tag=='independent':
+                    with patch.object(flights,'ROOT',root),patch.object(flights,'model'),\
+                         patch.object(flights,'publish_model',lambda p:p and p['sha256']):
+                        return archived_phase(SyntheticPool(),key,tag,points,actors,collect)
                 t.save(root/'packets'/tag/'receipt.json',dict(n=len(actors)*len(points)))
                 return {name:[dict(row=record(x,True,p['sha256']if p else None))for x in points]
                         for name,p in actors.items()}
             with patch.object(flights,'phase',phase),patch.object(run.Study,'fit',lambda self,g:policy(g)),\
-                 patch.object(run,'templates',lambda:dict(v15=policy(50),prior_ars=policy(51))),\
+                 patch.object(run,'templates',lambda:{m:dict(sha256=h) for m,h in t.HIST.items()}),\
                  patch.object(run,'shifted',lambda p,q,k:p):
                 study=run.Study(fake,object())
                 study.generations()
@@ -86,3 +106,51 @@ class Checks(TestCase):
                 self.assertTrue((root/'report/manifest.json').exists())
                 self.assertLessEqual(study.total,18240)
                 self.assertFalse(any(h['accepted'] for h in study.history[1:]))
+                self.assertEqual(study.history,t.c.read(root/'history.json'))
+                self.assertEqual(t.digest(study.history),t.c.read(root/'frozen.json')['decisions'])
+                self.assertIsNone(study.history[-1]['observations'])
+                self.assertEqual(study.history[-1]['map_generation'],study.history[-2]['generation'])
+                self.assertFalse((root/'report/maps/g13.svg').exists())
+                self.assertEqual(t.c.read(root/'report/manifest.json')['aliases'],{'dagger':'bc'})
+                t.save(root/'identity.json',fake)
+                inventory=run.hashes(root)
+                t.save(root/'complete.json',dict(experiment=fake['id'],flights=study.total,files=inventory))
+                run.main('verify')
+                self.assertEqual(inventory,run.hashes(root))
+                frozen=t.c.read(root/'frozen.json')
+                frozen['models']['dagger']='e'*64
+                with self.assertRaisesRegex(ValueError,'independent job identities'):
+                    flights.archived_panel(root,frozen)
+
+    def test_adopted_student_gets_a_collection_before_soft_stop(self):
+        # Reproduce a stalled collector and a 0/192 -> 192/192 candidate at g6.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run,'ROOT',Path(tmp)), redirect_stdout(io.StringIO()):
+            def policy(g):return dict(sha256=f'{g:064x}')
+            def phase(pool,key,tag,points,actors,collect=False):
+                g=int(tag[1:3])
+                def row(x,name,m):
+                    hit=x['cell']=='r03v04' if name=='teacher' else g==6 and name=='candidate'
+                    return dict(row=record(x,hit,m['sha256'] if m else None))
+                return {name:[row(x,name,m) for x in points] for name,m in actors.items()}
+            with patch.object(flights,'phase',phase),patch.object(run.Study,'fit',lambda self,g:policy(g)):
+                study=run.Study(dict(id='a'*64,independent_manifest='b'*64),None)
+                study.generations()
+                accepted=study.history[6]
+                self.assertTrue(accepted['observations']['coverage_stalled'])
+                self.assertTrue(accepted['accepted'])
+                self.assertFalse(accepted['observations']['stop'])
+                self.assertEqual(accepted['observations']['stagnant'],0)
+                self.assertEqual(accepted['candidate_metrics']['hits'],192)
+                self.assertEqual(accepted['parent_metrics']['hits'],0)
+                self.assertEqual(study.history[7]['collector'],accepted['model'])
+                self.assertEqual(study.history[-1]['generation'],9)
+                self.assertEqual(study.stop,'NO_NEW_COVERAGE_AFTER_GLOBAL_PASS')
+
+    def test_hard_limit_still_applies_after_acceptance(self):
+        actor='a'*64
+        state=dict(generation=space.LIMIT,policy_hash=actor,stagnant=5,
+                   history=[dict(stage='fit',generation=space.LIMIT,policy_hash=actor,coverage_stalled=True)])
+        updated=space.after_admission(state,'b'*64)
+        self.assertTrue(updated['stop'])
+        self.assertEqual(updated['policy_hash'],actor)
+        with self.assertRaises(ValueError):space.after_admission(updated,'c'*64)

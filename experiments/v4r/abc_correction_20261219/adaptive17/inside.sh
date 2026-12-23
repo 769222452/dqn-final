@@ -19,7 +19,7 @@ sha256sum --quiet -c "$D/adaptive17/baselines/source.sha256"
 sha256sum --quiet -c "$D/adaptive17/baselines/teacher_source.sha256"
 cd "$D"
 if [ "$1" = check ]; then
- "$PY" -B -m unittest -v adaptive17.test_learn adaptive17.test_space adaptive17.test_report adaptive17.test_runner
+ "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_*.py' -v
 fi
 "$PY" -B -m adaptive17.run "$1"
 if [ "$1" = run ]; then

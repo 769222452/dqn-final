@@ -17,7 +17,6 @@ METHODS = dict(teacher="强教师", v15="历史 v15", prior_ars="历史 ARS",
 STATUS = dict(MASTERED=("Mastered", "#00665f"), LEARNABLE=("Learnable", "#89c9bc"),
               PROVISIONAL=("Provisional", "#ffd281"), UNKNOWN=("Unknown", "#e5e9ee"),
               PROVEN_INFEASIBLE=("Proven infeasible", "#755287"))
-BASE_SEED = 47700000
 PER_CELL = 4
 
 
@@ -86,6 +85,8 @@ def _metrics(rows, cell=False):
                 failed=n-len(complete), early_end=sum(r["t_end"] < 1200 for r in rows),
                 physical=sum(r["physical_violation"] for r in rows),
                 certification_rejected=sum(r["failure_category"] == "CERTIFICATION_REJECTED" for r in rows),
+                execution_rejected=sum(r["failure_category"] == "EXECUTION_REJECTED" for r in rows),
+                domain_exit=sum(r["failure_category"] == "AERODYNAMIC_MODEL_DOMAIN_EXIT" for r in rows),
                 nominal_audit_rejections=sum(r["evidence_stats"]["nominal_audit_rejections"] for r in rows),
                 completed=len(complete),
                 mae_range_km=_mean([abs(r["dD_km"]) for r in complete]),
@@ -108,37 +109,59 @@ def _paired(left, right):
                 new_physical=sum(x["physical_violation"] and not y["physical_violation"] for x, y in pairs))
 
 
-def _panel(cells, final, methods):
-    targets = space.independent()
+def _panel(cells, final, panel, frozen):
+    """Bind records to the actual frozen controllers before computing any statistics."""
+    from .evidence import validate_final
+    aliases = validate_final(final, panel, frozen)
     indices = {k: [] for k in cells}
-    for j, t in enumerate(targets):
-        indices[t["cell"]].append(BASE_SEED + j)
+    for p in panel:
+        indices[p["cell"]].append(p["case"]["scenario"]["seed"])
     _check(all(len(a) == PER_CELL for a in indices.values()), "unbalanced independent grid")
-    _check(len({(t["range_km"], t["speed_mps"]) for t in targets}) == len(targets), "repeated target")
-    paired = {}
-    by_method = {m: {} for m in methods}
+    by_method = {m: {} for m in METHODS if m == "teacher" or m in frozen["models"]}
     for item in final:
-        m, case, row = item["method"], item["case"], item["row"]
-        seed = case["scenario"]["seed"]
-        _check(m in by_method and seed not in by_method[m] and BASE_SEED <= seed < BASE_SEED + len(targets),
-               "unexpected or repeated final case")
-        target = targets[seed - BASE_SEED]
-        cid = f"ad17_final_{seed}_0"
-        _check(paired.setdefault(seed, case) == case and item["cell"] == target["cell"]
-               and case["case_id"] == case["target_id"] == row["case_id"] == cid
-               and case["scenario_id"] == row["scenario_id"] == f"L2_{seed}"
-               and case["scenario"]["level"] == row["level"] == "L2"
-               and row["seed"] == seed and case["split"] == "final"
-               and all(case["target"][key] == target[key] == row["target_" + key]
-                       for key in ("range_km", "speed_mps")), "independent panel drift")
-        _check(type(row["hit"]) is bool and type(row["failed"]) is bool
-               and row["hit"] == (not row["failed"] and not row["physical_violation"]
-                                  and row["t_end"] == 1200 and abs(row["dD_km"]) <= 5
-                                  and abs(row["dV_mps"]) <= 25)
-               and -4 <= row["G"] <= 1, "inconsistent final outcome")
-        by_method[m][seed] = row
-    _check(all(len(a) == len(targets) for a in by_method.values()), "missing independent comparison")
-    return indices, by_method
+        by_method[item["method"]][item["case"]["scenario"]["seed"]] = item["row"]
+    return indices, by_method, aliases
+
+
+def check_history(root, experiment, history, frozen):
+    """A decision is immutable after admission. Refresh is a separate observation."""
+    from .contract import c, digest, HIST, SPEC
+    root = Path(root)
+    first, last = history[0], history[-1]
+    anchor = c.read(root/"dagger_frozen.json")
+    _check(3 <= len(history) <= SPEC["round_limit"]+2 and first["stage"] == "BC" and last["stage"] == "ARS" and
+           last["generation"] == SPEC["round_limit"] + 1 and
+           [h["generation"] for h in history[:-1]] == list(range(len(history)-1)),
+           "invalid stage order")
+    _check(frozen["key"] == anchor["key"] == experiment and
+           c.read(root/"history.json") == history and digest(history) == frozen["decisions"] and
+           anchor["gate_history"] == digest(history[:-1]) and anchor["reason"] == last["stop_reason"] and
+           anchor["model"] == history[-2]["model"] == frozen["models"]["dagger"] and
+           frozen["teacher_sha"] == c.teacher_model()["sha256"], "inconsistent frozen history")
+    models = dict(HIST, bc=first["model"], dagger=anchor["model"])
+    if last["accepted"]:
+        models["ars"] = last["model"]
+    _check(frozen["models"] == models and frozen["applied"] == last["model"], "frozen role mismatch")
+    previous = None
+    for i, h in enumerate(history):
+        g = h["generation"]
+        stage = "BC" if i == 0 else "ARS" if i == len(history)-1 else "DAgger"
+        _check(h["stage"] == stage and h["experiment"] == experiment and
+               h["parent"] == previous and type(h["accepted"]) is bool and
+               h["model"] == (h["candidate"] if h["accepted"] else previous) and
+               h["model"] and c.read(root/"decisions"/f"g{g:02d}.json") == h,
+               "decision chain mismatch")
+        if stage == "ARS":
+            _check(h["collector"] is None and h["observations"] is None and
+                   all(h[k] == history[i-1][k] for k in ("map_generation", "map_policy", "grid",
+                                                         "map_sha256", "mastered", "witnessed")),
+                   "ARS has no new collection")
+        else:
+            obs = h["observations"]
+            _check(h["collector"] == h["map_policy"] == obs["policy_hash"] == previous and
+                   obs["selected"] == h["model"] and h["map_generation"] == obs["generation"] == g
+                   and obs["stop"] == (i == len(history)-2), "collector/selected mismatch")
+        previous = h["model"]
 
 
 def _sets(cells):
@@ -149,62 +172,76 @@ def _sets(cells):
     return {name: [k for k in sorted(cells) if rule(cells[k])] for name, rule in rules.items()}
 
 
-def _tables(cells, indices, by_method, groups):
-    metrics, paired, by_cell, cases = [], [], [], []
+def _tables(cells, indices, by_method, groups, aliases):
+    metrics, paired, by_cell, cases, coverage = [], [], [], [], []
     deployed = list(by_method)[-1]
     for subset, keys in groups.items():
         seeds = [s for k in keys for s in indices[k]]
         values = {m: [a[s] for s in seeds] for m, a in by_method.items()}
         for m, rows in values.items():
-            metrics.append(dict(subset=subset, method=m, cells=len(keys),
+            metrics.append(dict(subset=subset, method=m, alias_of=aliases.get(m), cells=len(keys),
                                 cells_with_hit=sum(any(by_method[m][s]["hit"] for s in indices[k]) for k in keys),
                                 **_metrics(rows)))
         comparisons = [(deployed, m) for m in values if m != deployed]
         if deployed != "dagger":
             comparisons.append(("dagger", "bc"))
+        compared = set()
         for a, b in comparisons:
+            pair = (aliases.get(a, a), aliases.get(b, b))
+            if pair[0] == pair[1] or pair in compared:
+                continue
+            compared.add(pair)
             paired.append(dict(subset=subset, method=a, reference=b, **_paired(values[a], values[b])))
     for k in sorted(cells):
         c = cells[k]
+        s0, s1, v0, v1 = c["bounds"]
+        lo, hi = space.wilson(c["student_hits"], c["student_n"])
+        coverage.append(dict(cell=k, range_min_km=s0, range_max_km=s1, speed_min_mps=v0,
+                             speed_max_mps=v1, fit_witnesses=c["witnesses"], prior_targets=len(c["prior"]),
+                             status=c["status"], fit_teacher_hits=c["teacher_hits"], fit_teacher_n=c["teacher_n"],
+                             observation=c["observation"], mastery_event=c["mastery_event"],
+                             refresh_hits=c["student_hits"], refresh_n=c["student_n"],
+                             refresh_low95=lo, refresh_high95=hi))
         for m, records in by_method.items():
             rows = [records[s] for s in indices[k]]
-            s0, s1, v0, v1 = c["bounds"]
-            lo, hi = space.wilson(c["student_hits"], c["student_n"])
-            by_cell.append(dict(cell=k, range_min_km=s0, range_max_km=s1, speed_min_mps=v0,
-                                speed_max_mps=v1, fit_witnesses=c["witnesses"], prior_targets=len(c["prior"]),
-                                status=c["status"], fit_teacher_hits=c["teacher_hits"], fit_teacher_n=c["teacher_n"],
-                                refresh_hits=c["student_hits"], refresh_n=c["student_n"],
-                                refresh_low95=lo, refresh_high95=hi,
-                                method=m, **_metrics(rows, cell=True)))
+            by_cell.append(dict(cell=k, method=m, **_metrics(rows, cell=True)))
             for r in rows:
                 cases.append(dict(cell=k, method=m, **{key: r[key] for key in (
                     "case_id", "seed", "target_range_km", "target_speed_mps", "hit", "G", "failed",
                     "physical_violation", "failure_category", "t_end", "dD_km", "dV_mps")},
                     nominal_audit_rejections=r["evidence_stats"]["nominal_audit_rejections"]))
-    return metrics, paired, by_cell, cases
+    return metrics, paired, by_cell, cases, coverage
 
 
 def _progress(history, cells):
     result = []
-    seen, mastered = set(), set()
+    seen = set()
     for h in history:
         fired, current, n = set(h["witnessed"]), set(h["mastered"]), h["flights"]
         _check(seen <= fired <= set(cells) and current <= set(cells) and n >= 0
                and isfinite(h["seconds"]) and h["seconds"] >= 0, "invalid generation coverage or cost")
         new = len(fired - seen)
-        row = dict(generation=h["generation"], stage=h["stage"], collector=h.get("collector"),
+        obs = h["observations"]
+        admission = h["admission"]
+        row = dict(generation=h["generation"], stage=h["stage"], collector=h["collector"],
+                   parent=h["parent"], map_policy=h["map_policy"], map_generation=h["map_generation"],
                    accepted=h["accepted"], model=h["model"],
                    candidate=h["candidate"], flights=n, seconds=h["seconds"], witnessed=len(fired),
-                   witnessed_fraction=len(fired)/len(cells), new_witnessed=new,
-                   new_per_1000_flights=1000*new/n if n else None,
-                   mastered=len(current), mastered_fraction=len(current)/len(cells),
-                   added_mastered=len(current-mastered), lost_mastered=len(mastered-current),
+                   witnessed_fraction=len(fired)/len(cells), new_witnessed=new if obs else None,
+                   new_per_1000_flights=1000*new/n if n and obs else None,
+                   mastered=len(current) if obs else None, mastered_fraction=len(current)/len(cells) if obs else None,
+                   quota_status=admission["coverage_status"], protected_n=len(admission["protected_counts"]),
+                   low_n_cells=" ".join(admission["insufficient_cells"]),
+                   stagnant=obs["stagnant"] if obs else None,
                    reasons=" | ".join(h["reasons"]))
+        for key in ("first_mastered", "reacquired_mastered", "lost_mastered",
+                    "never_observed", "not_retested", "insufficient"):
+            row[key] = len(obs[key]) if obs else None
         for arm in ("candidate", "parent"):
             a = h[arm + "_metrics"] or {}
             row.update({arm + "_" + x: a.get(x) for x in ("n", "hits", "mean_G", "failed", "physical")})
         result.append(row)
-        seen, mastered = fired, current
+        seen = fired
     return result
 
 
@@ -217,7 +254,9 @@ def _map(state, generation=None, fixed=None, method=None):
     w, h, top = dx * nx, dy * ny, 109
     origins = (73, 73 + w + 95)
     width, height = origins[-1] + w + 42, top + h + 135
-    title = "Independent evaluation" if fixed is not None else f"Exploration after generation {generation:02d}"
+    source = state["policy_hash"]
+    actor = ("student " + source[:12]) if source else "teacher only"
+    title = ("Independent evaluation" if fixed is not None else f"Fit collection {generation:02d}") + "  /  " + actor
     caption = "ARS" if method == "ars" else "DAgger"
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
              f'viewBox="0 0 {width} {height}" role="img"><title>{title}</title>',
@@ -238,7 +277,7 @@ def _map(state, generation=None, fixed=None, method=None):
         label = "A    Curriculum status" if p == 0 else (
             f"B    Fixed panel  /  {caption}" if fixed is not None else "B    Student observations")
         note = ("Distinct fit targets hit by either controller" if p == 0 else
-                ("Hits / new targets in each cell" if fixed is not None else "Hits / trials for the evaluated policy"))
+                ("Hits / new targets in each cell" if fixed is not None else "Cumulative fit hits / trials for this collector"))
         text(x, 61, label, 16, anchor="start", bold=True)
         text(x, 82, note, 13, "#536776", "start")
         for i in range(nx + 1):
@@ -325,6 +364,10 @@ def _paper(metrics, paired, deployed):
             lines.append(f'|{names[a["method"]]}|{a["hits"]}/{a["n"]}|{_ci(a)}|{_num(a["mean_G"])}|'
                          f'{a["cells_with_hit"]}/{a["cells"]}|{a["completed"]}|'
                          f'{_num(a["mae_range_km"])}|{_num(a["mae_speed_mps"])}|')
+    for a in metrics:
+        if a["subset"] == "grid" and a["alias_of"]:
+            lines += ["", f'{names[a["method"]]} and {names[a["alias_of"]]} use the same frozen weights. '
+                      "Both sets of flights are retained. They do not constitute independent policies."]
     lines += ["", "Each cell contributes four new targets with independent L2 disturbances. A hit requires "
               "safe completion at 1,200 s and simultaneous absolute errors within 5 km and 25 m/s. "
               "Success and mean return include all trials. Errors use completed trials only. "
@@ -341,12 +384,13 @@ def _paper(metrics, paired, deployed):
               "Intervals use two-sided Hoeffding bounds for independent tasks within fixed strata. "
               "Each interval concerns one comparison and conditions on one training run (seed 17).", "",
               "**Table 3. Execution outcomes on the independent grid.**", "",
-              "| Controller | Unfinished | Early termination | Physical violation | Certification rejection | Nominal audit rejections |",
-              "|---|---:|---:|---:|---:|---:|"]
+              "| Controller | Unfinished | Early termination | Physical violation | Certification rejection | Execution rejection | Domain exit | Nominal audit rejections |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for a in metrics:
         if a["subset"] == "grid":
             lines.append(f'|{names[a["method"]]}|{a["failed"]}|{a["early_end"]}|{a["physical"]}|'
-                         f'{a["certification_rejected"]}|{a["nominal_audit_rejections"]}|')
+                         f'{a["certification_rejected"]}|{a["execution_rejected"]}|{a["domain_exit"]}|'
+                         f'{a["nominal_audit_rejections"]}|')
     lines += ["", "Columns may overlap. Nominal audit rejections count events. Other columns count flights.", ""]
     return "\n".join(lines).encode("utf8")
 
@@ -354,7 +398,7 @@ def _paper(metrics, paired, deployed):
 def _report(experiment, history, state, total, groups, progress, metrics, paired, deployed, cases):
     last = history[-1]
     training = sum(p["flights"] for p in progress)
-    refresh = last["refresh_flights"]
+    refresh = sum(c["student_n"] for c in state["cells"].values())
     count = len(groups["grid"])
     witnessed = len(groups["witnessed"])
     mastered = len(groups["mastered"])
@@ -398,6 +442,10 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
         lines.append(f'|{METHODS[m]}|{a["hits"]}/{a["n"]}|{_ci(a)}|{_num(a["mean_G"])}|{a["failed"]}|'
                      f'{a["early_end"]}|{a["physical"]}|{a["certification_rejected"]}|{a["completed"]}|'
                      f'{_num(a["mae_range_km"])}|{_num(a["mae_speed_mps"])}|')
+    for m, a in grid.items():
+        if a["alias_of"]:
+            lines += ["", f'**{METHODS[m]} 与 {METHODS[a["alias_of"]]} 共用同一份冻结权重。** '
+                      "两组飞行都保留，不把重复模型当成两种独立策略计算增益。"]
     lines += ["", "终点平均绝对误差（MAE）只用各自正常完成的任务。提前结束按实际时长不足 1,200 s 计。"
               "认证拒绝终止与名义审计拒绝次数分列，后者可在一条轨迹中多次发生。上述列可能重叠。", "",
               "### 同场景差值", "",
@@ -421,7 +469,7 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
               f'覆盖 {witnessed}/{count} 格（{witnessed/count:.2%}）。每格只计一次，重叠容差框不叠加面积。'
               f'冻结后以 {refresh} 次新飞行复核。按同一学生至少 10 次、观测命中率至少 90%、'
               f'无失败或越限的规则，掌握覆盖 {mastered}/{count} 格（{mastered/count:.2%}）。'
-              "掌握是有限样本判据，不能证明真实成功率已超过 90%。逐格表同时列出掌握复核和独立评价的分母与区间。", "",
+              "掌握是有限样本判据，不能证明真实成功率已超过 90%。掌握复核与独立评价分别列出分母与区间。", "",
               "|最终策略评价范围|格数|占候选网格|独立命中 / 总数|成功率及 95% 区间|平均 G|",
               "|---|---:|---:|---:|---:|---:|"]
     names = dict(grid="全部新目标", witnessed="有本轮成功见证", reliable="至少两个成功见证",
@@ -434,22 +482,36 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
               "地图左侧为拟合阶段的见证目标数和评估前状态，右侧为独立评价。灰底横线表示没有相应观测。", "",
               "## 代际采纳与计算成本", "",
               "候选模型与父模型同场景对照，要求命中数不降且平均回报严格增加。"
-              "新增区域的命中数与平均回报均不得下降。保留区命中率下降不得超过 2 个百分点，"
-              "样本至少 10 例且父模型达 80% 的保留分组须守住 80%。"
+              "非保护区整体、其中的本轮新发现格和既有见证格分别要求命中数与平均回报不降。"
+              "保护区整体和每个保护格允许至多 2 个百分点的降幅。"
+              "样本至少 10 例且父模型达 80% 的保护分组须守住 80%。"
+              "不足 10 例仍核对降幅，不能据此确认守住 80%。"
               "新增物理越限、未完成数或任一拒绝类别增加触发回退。", "",
-              "|代次地图|阶段|采纳|候选命中及 G|父模型命中及 G|累计发现格|新增格|掌握格|飞行次数|耗时 (s)|采纳或回退依据|",
+              "|采集地图|阶段|采纳|候选命中及 G|父模型命中及 G|累计发现格|新增格|采集策略掌握格|飞行次数|耗时 (s)|采纳或回退依据|",
               "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|"]
     for a, p in zip(history, progress, strict=True):
-        g = a["generation"]
-        lines.append(f'|[{g}]({_map_name(g)})|{a["stage"]}|{"是" if a["accepted"] else "否"}|'
+        g = a["map_generation"]
+        link = f'[{g}]({_map_name(g)})' if a["observations"] else "—"
+        new, mastered_now = (p["new_witnessed"], p["mastered"]) if a["observations"] else ("—", "—")
+        lines.append(f'|{link}|{a["stage"]}|{"是" if a["accepted"] else "否"}|'
                      f'{_score(a["candidate_metrics"])}|{_score(a["parent_metrics"])}|{p["witnessed"]}|'
-                     f'{p["new_witnessed"]}|{p["mastered"]}|{a["flights"]}|{a["seconds"]:.1f}|'
+                     f'{new}|{mastered_now}|{a["flights"]}|{a["seconds"]:.1f}|'
                      + (_text("，".join(a["reasons"])) or "—") + "|")
+    lines += ["", "### 逐代复测与保护格样本量", "",
+              "观测变化只统计采集学生。退化表示同一格上一次有足够证据时达到掌握标准，本次有新观测且样本量足够，但未再达标。"
+              "保护格样本数来自独立的采纳任务。首轮只评价初始学生，不作父子采纳比较。", "",
+              "|轮次|首次掌握|重新掌握|实测退化|未复测|学生样本不足|保护格中不足 10 例|",
+              "|---|---:|---:|---:|---:|---:|---:|"]
+    for p in progress:
+        counts = [p[f] for f in ("first_mastered","reacquired_mastered","lost_mastered","not_retested","insufficient")]
+        values = "|".join("—" if v is None else str(v) for v in counts)
+        lines.append(f'|{p["generation"]}|{values}|{len(p["low_n_cells"].split())}/{p["protected_n"]}|')
     stop = {"ROUND_LIMIT": "达到预设 DAgger 代数上限",
-            "NO_NEW_COVERAGE_AFTER_GLOBAL_PASS": "全局已覆盖全部格，连续至少三代没有新增发现、可靠见证格或掌握格"}
+            "NO_NEW_COVERAGE_AFTER_GLOBAL_PASS": "全局已遍历全部格，当前采集策略连续至少三代没有新增发现、可靠见证格或掌握进展，且本轮没有换用新学生"}
     lines += ["", f'探索停止依据为 {_text(stop.get(last["stop_reason"], last["stop_reason"]))}。'
               "代际地图按当时负责采集的学生统计。初始 BC 尚无学生采集记录，ARS 不改变探索记录。"
-              "掌握格随复核可增减。采纳用的验证案例不计入最终独立面板。", "",
+              "只有重新取得足量观测且低于掌握标准时才计为退化。未复测与样本不足单列。"
+              "采纳用的验证案例不计入最终独立面板。", "",
               f'各代合计 {training} 次实际飞行，分代耗时之和为 {fsum(a["seconds"] for a in history):.1f} s。'
               f'另有冻结复核 {refresh} 次，固定面板 {len(cases)} 次，总计 **{total} 次**。'
               f'每千次分代飞行新增 {_num(1000*witnessed/training if training else None)} 个有见证格。'
@@ -462,33 +524,60 @@ def _report(experiment, history, state, total, groups, progress, metrics, paired
               "命中率跨度为 1，配对命中差为 2，配对回报差为 10。区间逐项计算，未校正多重比较，"
               "只反映固定策略下的任务抽样，未覆盖重新训练的不确定性。未运行等预算混合采样对照，不能据此判定哪种采样算法更优。", "",
               "[英文论文表](paper_tables.md) · [分组汇总](results.csv) · [配对差值](paired.csv) · [逐格结果](cells.csv) · "
+              "[采纳分组](admission.csv) · [逐格复核](coverage.csv) · "
               "[逐任务明细](cases.csv) · [各代数据](generations.csv) · [校验清单](manifest.json)", "",
               Path(__file__).with_name("history_zh.md").read_text(encoding="utf8").replace("# 历史", "## 历史", 1).strip(), ""]
     return "\n".join(lines).encode("utf8")
 
 
-def write(root, experiment, history, state, final, total):
-    """Write one immutable set. manifest.json is published last and binds every output."""
-    dest = Path(root) / "report"
+def _admission_table(history):
+    table = []
+    for h in history:
+        a = h["admission"]
+        # JSON receipts sort keys, so always emit rows in a fixed order.
+        for group, n in sorted(a["group_counts"].items()):
+            scores = h.get("groups", {}).get(group, {})
+            p, q = scores.get("parent", {}), scores.get("candidate", {})
+            table.append(dict(generation=h["generation"], stage=h["stage"], group=group,
+                              n=n, accepted=h["accepted"], parent_hits=p.get("hits"),
+                              candidate_hits=q.get("hits"), parent_mean_G=p.get("mean_G"),
+                              candidate_mean_G=q.get("mean_G")))
+    return table
+
+
+def write(root, experiment, history, state, final, total, *, verify_only=False):
+    """Publish one immutable report, or verify a report in place without writing."""
+    from .contract import c, SPEC
+    root = Path(root)
+    dest = root / "report"
+    def emit(name, data):
+        if verify_only:
+            path = dest / name
+            _check(not path.is_symlink() and path.read_bytes() == data, f"report changed: {name}")
+            return sha256(data).hexdigest()
+        return _publish(dest/name, data)
+
     last = history[-1]
-    generations = [h["generation"] for h in history]
-    _check(generations == sorted(set(generations)) and history[0]["stage"] == "BC"
-           and last["stage"] == "ARS" and state["refreshed"]
-           and last["model"] == state["policy_hash"], "unfrozen report")
-    _check(total == sum(h["flights"] for h in history) + last["refresh_flights"] + len(final), "flight total")
-    methods = [m for m in METHODS if m != "ars" or last["accepted"]]
-    deployed = methods[-1]
+    _check(state["refreshed"] and last["model"] == state["policy_hash"], "unfrozen report")
     cells = state["cells"]
     groups = _sets(cells)
-    _check(sum(c["student_n"] for c in cells.values()) == last["refresh_flights"]
-           and set(groups["mastered"]) == set(last["refreshed_mastered"])
-           and set(groups["witnessed"]) == set(last["witnessed"]), "stale coverage summary")
-    indices, by_method = _panel(cells, final, methods)
-    metrics, paired, cell_table, cases = _tables(cells, indices, by_method, groups)
+    refresh_n = len(groups["witnessed"]) * SPEC["budgets"]["refresh_per_cell"]
+    _check(total == sum(h["flights"] for h in history) + refresh_n + len(final), "flight total")
+    frozen = c.read(root/"frozen.json")
+    check_history(root, experiment, history, frozen)
+    _check(c.read(root/"refresh.json") == state and set(groups["witnessed"]) == set(last["witnessed"])
+           and all(cell["student_n"] == (SPEC["budgets"]["refresh_per_cell"] if cell["witnesses"] else 0)
+                   for cell in cells.values()), "stale coverage summary")
+    panel = c.read(root/"sealed.json")
+    indices, by_method, aliases = _panel(cells, final, panel, frozen)
+    methods = list(by_method)
+    deployed = methods[-1]
+    metrics, paired, cell_table, cases, coverage = _tables(cells, indices, by_method, groups, aliases)
     progress = _progress(history, cells)
     fixed = {a["cell"]: (a["hits"], a["n"]) for a in cell_table if a["method"] == deployed}
     artifacts = {
         "results.csv": _csv(metrics), "paired.csv": _csv(paired), "cells.csv": _csv(cell_table),
+        "coverage.csv": _csv(coverage), "admission.csv": _csv(_admission_table(history)),
         "cases.csv": _csv(cases), "generations.csv": _csv(progress),
         "independent.svg": _map(state, fixed=fixed, method=deployed),
         "paper_tables.md": _paper(metrics, paired, deployed),
@@ -497,18 +586,18 @@ def write(root, experiment, history, state, final, total):
     }
     hashes = {}
     for h in history:
-        name = _map_name(h["generation"])
+        name = _map_name(h["map_generation"])
         hashes[name] = sha256((dest/name).read_bytes()).hexdigest()
-        _check(h.get("map_sha256", hashes[name]) == hashes[name], "generation map mismatch")
+        _check(h["map_sha256"] == hashes[name], "generation map mismatch")
     for name, data in artifacts.items():
-        hashes[name] = _publish(dest/name, data)
+        hashes[name] = emit(name, data)
     by_key = sorted(final, key=lambda t: (t["method"], t["case"]["scenario"]["seed"]))
-    manifest = dict(schema="adaptive17/report/1", experiment=experiment, policy=last["model"],
-                    method=deployed, flights=total, methods=methods,
+    manifest = dict(schema="adaptive17/report/2", experiment=experiment, policy=last["model"],
+                    method=deployed, flights=total, methods=methods, aliases=aliases,
                     cells={key: len(a) for key, a in groups.items()},
                     grid=[a for a in metrics if a["subset"] == "grid"],
                     inputs={k: sha256(_json(d)).hexdigest() for k, d in
-                            (("state", state), ("history", history), ("final", by_key))},
+                            (("state", state), ("history", history), ("final", by_key), ("frozen", frozen))},
                     files=hashes)
-    _publish(dest/"manifest.json", _json(manifest))
+    emit("manifest.json", _json(manifest))
     return manifest

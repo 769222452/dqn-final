@@ -6,7 +6,8 @@ import traceback
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from .contract import (BASE, ROOT, SPEC, WORKERS, cases, claim, templates, identity, save,
-                       c, pc, check, np, digest, file_sha256, metrics, gate, search, shifted)
+                       c, check, np, digest, file_sha256, metrics, gate, search, shifted,
+                       admission_summary)
 from . import space, learn, report, flights
 
 B=SPEC['budgets']
@@ -16,6 +17,7 @@ def hashes(root):
             if f.is_file() and f.name not in ('lock','STOP','complete.json') and not f.name.startswith('.publish-')}
 
 def seal():
+    check(SPEC['no_growth']==space.NO_GROWTH and SPEC['round_limit']==space.LIMIT, 'stop rule drift')
     fixed=cases(space.independent(),0,'final')
     check(len(fixed)==B['cells']*B['independent_per_cell'],'independent sample count')
     claim(fixed,set())
@@ -95,6 +97,10 @@ class Study:
     def decide(self,g,candidate,focus,stage,started,count):
         p=space.propose(self.state,g,B['admit'],'admit',focus=focus)
         checks=self.sample(p,g,'admit')
+        # Freeze the assignment before observing any admission outcome.
+        admission=admission_summary(checks,self.state)
+        save(ROOT/'targets'/f'{g:02d}_strata.json',admission)
+        parent=self.incumbent['sha256'] if self.incumbent is not None else None
         actors={'candidate':candidate}
         if self.incumbent is not None:actors['parent']=self.incumbent
         raw=self.fly(f'g{g:02d}_admit',checks,actors)
@@ -102,18 +108,30 @@ class Study:
         known,good,stable=cells(self.state)
         if self.incumbent is None:
             decision=dict(accepted=True,reasons=['INITIAL_BC'],candidate_metrics=metrics(rows['candidate']),
-                          parent_metrics=None)
+                          parent_metrics=None,admission=admission)
         else:
-            decision=gate(checks,rows['parent'],rows['candidate'],stable)
+            decision=gate(checks,rows['parent'],rows['candidate'],self.state)
+            check(decision['admission']==admission,'admission plan changed')
         if decision['accepted']:self.incumbent=candidate
-        save(ROOT/'state'/f'g{g:02d}.json',self.state)
-        plot=report.snapshot(ROOT,g,self.state)
+        if stage=='ARS':
+            # Reward search has no fit collection. Reference the last original
+            # map, without publishing a new observation for either ARS actor.
+            plot=self.history[-1]['map_sha256']
+            observations=None
+        else:
+            check(self.state['policy_hash']==parent,'collection actor drift')
+            self.state=space.after_admission(self.state,self.incumbent['sha256'])
+            observations=self.state['history'][-1]
+            save(ROOT/'state'/f'g{g:02d}.json',self.state)
+            plot=report.snapshot(ROOT,g,self.state)
         file=ROOT/'decisions'/f'g{g:02d}.json'
         elapsed=c.read(file)['seconds'] if file.exists() else time.monotonic()-started
         h=dict(decision,generation=g,stage=stage,experiment=self.key,model=self.incumbent['sha256'],
                candidate=candidate['sha256'],flights=self.total-count,seconds=elapsed,
-               collector=self.state.get('policy_hash'),map_sha256=plot,mastered=good,witnessed=known,
-               grid=digest(self.state),admission_set=digest(checks))
+               parent=parent,collector=parent if stage!='ARS' else None,observations=observations,
+               map_generation=self.state['generation'],map_policy=self.state['policy_hash'],
+               map_sha256=plot,mastered=good,witnessed=known,grid=digest(self.state),
+               stop_reason=self.stop if stage=='ARS' else None,admission_set=digest(checks))
         save(file,h)
         self.history.append(h)
         print('DECISION',g,stage,h['accepted'],h['reasons'],h['candidate_metrics']['hits'],
@@ -161,25 +179,26 @@ class Study:
         candidate=shifted(parent,theta,self.key)
         self.decide(13,candidate,[p['cell'] for p in points],'ARS',start,n)
         if self.history[-1]['accepted']:self.models['ars']=self.incumbent
-        self.history[-1].update(stop_reason=self.stop)
         self.models.update(templates())
         frozen=dict(key=self.key,applied=self.incumbent['sha256'],models={m:p['sha256']for m,p in self.models.items()},
-                    original_independent_sha=self.seal,decisions=digest(self.history))
+                    teacher_sha=c.teacher_model()['sha256'],original_independent_sha=self.seal,
+                    decisions=digest(self.history))
+        save(ROOT/'history.json',self.history)
         save(ROOT/'frozen.json',frozen)
         print('FROZEN',frozen['applied'],flush=True)
 
     def evaluate(self):
         h=self.history[-1]
         frozen=c.read(ROOT/'frozen.json')
-        check(frozen['decisions']==digest(self.history) and frozen['applied']==self.incumbent['sha256']
-              and frozen['key']==self.key,'strategy not frozen')
+        report.check_history(ROOT,self.key,self.history,frozen)
+        check(frozen['applied']==self.incumbent['sha256'] and
+              frozen['models']=={m:p['sha256'] for m,p in self.models.items()},'strategy not frozen')
         draws=space.confirmation(self.state,n_per_cell=B['refresh_per_cell'])
         points=self.sample(draws,13,'refresh')
         check(len(points)==B['refresh_per_cell']*len(h['witnessed']),'confirmation budget')
         actual=self.fly('refresh',points,{'frozen':self.incumbent})['frozen'] if points else []
         self.state=space.refresh(self.state,[dict(x,student=r)for x,r in zip(points,actual,strict=True)],
                                  self.incumbent['sha256'])
-        h.update(refresh_flights=len(points),refreshed_mastered=cells(self.state)[1])
         save(ROOT/'refresh.json',self.state)
         check(file_sha256(ROOT/'sealed.json')==self.seal==frozen['original_independent_sha'],'sealed panel')
         independent=c.read(ROOT/'sealed.json')
@@ -188,7 +207,6 @@ class Study:
         rows=self.fly('independent',independent,dict(teacher=None,**self.models))
         final=[dict(cell=p['cell'],case=p['case'],method=m,row=r['row']) for m,arr in rows.items()
                for p,r in zip(independent,arr,strict=True)]
-        save(ROOT/'history.json',self.history)
         check(sum(c.read(f)['n']for f in (ROOT/'packets').glob('*/receipt.json'))==self.total,'flight inventory')
         report.write(ROOT,self.key,self.history,self.state,final,self.total)
         print('EVALUATED',len(final),self.total,flush=True)
@@ -199,6 +217,10 @@ def main(mode):
         receipt=c.read(ROOT/'complete.json')
         check(receipt['files']==hashes(ROOT) and receipt['experiment']==c.read(ROOT/'identity.json')['id'],
               'completed archive changed')
+        frozen=c.read(ROOT/'frozen.json')
+        final=flights.archived_panel(ROOT,frozen)
+        report.write(ROOT,receipt['experiment'],c.read(ROOT/'history.json'),c.read(ROOT/'refresh.json'),
+                     final,receipt['flights'],verify_only=True)
         print('VERIFIED',receipt['flights'])
         return
     meta=seal()
