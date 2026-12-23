@@ -103,7 +103,7 @@ def archive():
         protocol=digest(protocol), model=done["model"], commit=git("rev-parse","HEAD"),
         physics_commit=CORE, seed=17, experiment=protocol["run_source"],
         instructions="Read output/review/实验总结.md. Check the unextracted ZIP using "
-        "python early17/offline_check.py Early17_verified.zip with Python 3.10+. "
+        "python early17/offline_check.py Early17_verified.zip with Python 3.10+ and NumPy 1.26.4 in a matching single-threaded BLAS runtime. "
         "The 120 repeat flights per controller represent 60 targets, each flown under two disturbances. "
         "The formal test set remains sealed. The archive contains the actual cloud launch files, "
         "the frozen backbone in sealed and the fitted selector in output/frozen.json. "

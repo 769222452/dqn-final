@@ -1,4 +1,4 @@
-"""Portable, read-only audit. Use Python 3.10+ on the delivered ZIP; no simulator or NumPy required."""
+"""Portable, read-only audit. Use Python 3.10+ and the original NumPy 1.26.4 runtime, without the simulator."""
 import gzip
 import hashlib
 import json
@@ -184,6 +184,29 @@ def best(head, coord, setting, skip=None):
     return head["names"][scores.index(top)] if top>setting["threshold"] else "base"
 
 
+def replay_scores(head, item, cols, setting):
+    """Reproduce the binary64 contraction order, with independent exact-column checks."""
+    import numpy as np
+    obs,plan = item[1:]
+    x = np.asarray([obs[i] for i in cols]+plan, dtype=np.float64)
+    z = (x-head["mu"])/head["sd"]
+    loc = 100*x[11:13]+z@np.asarray(head["coef"])+head["bias"]
+    _,reference = forecast(head,item,cols)
+    check(max(abs(a-b) for a,b in zip(loc,reference,strict=True))<1e-8,"comparison forecast")
+    distances=np.sum(((np.array(head["pool"])-loc)/[8.,22.])**2,axis=1)
+    near=np.argsort(distances,kind="stable")[:setting["k"]]
+    weights=1./(.5+distances[near])
+    weights/=weights.sum()
+    gain=np.asarray(head["gain"])[near]
+    values=weights@gain
+    idx=int(np.argmax(values))
+    chosen=head["names"][idx] if values[idx]>setting["threshold"] else "base"
+    other=best(head,reference,setting)
+    tied=[m for j,m in enumerate(head["names"]) if np.array_equal(gain[:,j],gain[:,idx])]
+    if chosen!=other:
+        check(chosen in tied and other in tied, "nonidentical gains disagree with independent summation")
+    return chosen,loc.tolist(),other,tied,values.tolist()
+
 def first_intervention(trace, rule, spec):
     for t in TIMES:
         if len(trace)<=t//48:
@@ -192,8 +215,7 @@ def first_intervention(trace, rule, spec):
         head = rule["heads"][str(t)]
         if item[1][17:19]!=[0.,1.] or not head["names"]:
             continue
-        _,coord = forecast(head,item,spec["cols"])
-        name = best(head,coord,rule["setting"])
+        name,coord,_,_,_ = replay_scores(head,item,spec["cols"],rule["setting"])
         if name!="base":
             return name,coord
     return "base",None
