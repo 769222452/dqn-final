@@ -392,6 +392,28 @@ def verify_archive(obj, files, idx):
           "missing or extra flights")
     check({n for n in files if n.startswith("p0_fit/")}=={f"p0_fit/flights/base/{k}.json.gz" for k in FIT},
           "unexpected predictor input")
+    # Existence audit is independent of the deployed controller score.
+    witness=obj("output/review/存在性证据.json")
+    design=obj("output/extension/design.json")
+    check(witness["unified_score"] is False and [x["seed"]for x in witness["selected"]]==ids["dev"],"hindsight cohort")
+    for role in list(design["rules"])+["local_base"]:
+        zz=obj("output/extension/"+role+".json.gz")
+        dd=zz["data"]
+        check(zz["digest"]==digest(dd) and zz["backbone"]==BACKBONE and zz["case"]==cases[45314111],"extra")
+        if role!="local_base":
+            check(zz["rule"]==design["rules"][role] and zz["protocol"]==files["output/extension/design.json"],"added rule")
+        endpoint(dd,zz["case"])
+        requests(dd,parent,actions)
+    for rec in witness["selected"]:
+        k=rec["seed"]
+        zz=obj(rec["source"])
+        dd=zz["data"]
+        check(safe(rec["source"]) and files[rec["source"]]==rec["sha256"] and zz["case"]==cases[k] and
+              zz["digest"]==digest(dd) and rec["case_hash"]==digest(cases[k]) and
+              endpoint(dd,cases[k]) and len(dd["execution"])==400 and
+              rec["dD"]==dd["row"]["dD_km"] and rec["dV"]==dd["row"]["dV_mps"] and
+              rec["margin"]==dd["row"]["min_margin"] and rec["margin"]>=-1.e-7,"trajectory missing")
+    print("120 successful trajectories with hindsight, not one controller")
     fixed_count=check_fixed(obj,files,idx,key,frozen,cases,ids,probes,paths,rows,batch)
     check(idx["flight_count"]==len(flights)+fixed_count,"combined count")
     print("VERIFIED",len(flights),"v1 flights retained,",fixed_count,"repair flights,",len(files),"members")

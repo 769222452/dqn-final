@@ -17,3 +17,10 @@
 ## 执行
 
 基于既有冻结的 Center17 Linux 运行环境和外部仿真源码 dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd。先运行 relay17.checks 和本地 smoke，再用 relay17.bundle 制作差异包。云端先运行 inside.sh preflight，通过后执行 job.sbatch。失败任务保留，作业异常即退出。独立输出根目录由 RELAY17_ROOT 指定。
+
+## 交付版本与校验
+
+- 评分只使用 output/fixed 下的修复版 39773088，冻结策略为 output/fixed/frozen.json。output 下的第一版 final 和 reload 均因时刻字典键错误而失效，仅作审计，原始代码差异保存在 output/v1code。基线、指定训练动作和诊断采用原始 39772946 的记录，修复版的骨干网络、预警模型与回报表逐值不变。
+- output/extension 为 111 号任务的本机追加，其基线与干预使用同一平台。原始 extra.py 跨操作系统做严格前缀判断时因浮点尾差未通过，追加飞行均已保存。extra_check.py 在原机重放基线后逐步核对。当前 extra.py 采用同平台基线，归档内已经存在的实验只读回核对。
+- 先读 output/review/实验总结.html 和 逐任务命中轨迹.csv。原19例证据矩阵.csv 记录截至预定 39 项诊断的结果，追加的 111 号见 111追加诊断.csv。逐任务命中轨迹.csv 含追加证据。开发集实际得分见 配对统计.json。
+- 按预警器的 oof() 做训练场景五折检查，学习器 fit() 使用全部训练数据。本轮统一策略冻结后没有根据评估结果再调参。导出的 ZIP 内可用纯标准库 offline_check.py 核查记录。修改代码后重新开展实验需要新的输出目录。

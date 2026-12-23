@@ -21,15 +21,30 @@ def one(name):
     r=validate(d,p,rule,K)
     check(d['relay']['active']==[rule['start'],None,rule['action']],'wrong action')
     print(name,r['hit'],r['failure_category'],r['dD_km'],r['dV_mps'],r['min_margin'],r['wall_s'],flush=True)
-    return row(K,name,d,get('base',K))
+    return row(K,name,d,load(EX/'local_base.json.gz')['data'])
 if __name__=='__main__':
     src=c.source_identity(c.ROOT)
     check(src['source_clean']and src['commit']==c.PIN and digest(CASES[K])==digest(load(ROOT/'flights/base'/f'{K}.json.gz')['case']),'case')
     prm=load(ROOT/'protocol.json')
     check(prm['parent']==PARENT and c.CFG==load(cloud.OUT/'protocol.json')['cfg'],'settings')
-    save(EX/'design.json',dict(version=1,split='dev post-hoc only',K=K,parent=PARENT,case=CASES[K],rules=EXTRA,
+    if not (EX/'design.json').exists():
+        save(EX/'design.json',dict(version=1,split='dev post-hoc only',K=K,parent=PARENT,case=CASES[K],rules=EXTRA,
         driver={f:file_sha256(SRC/f)for f in ('extra.py','policy.py','audit.py','search.py','predictor.py')},
         physics=src,config=c.CFG,backbone_job='39772946',reason='historical unresolved 111, extend d16; retain all attempts'))
+    else:
+        spec=load(EX/'design.json')
+        check(spec['rules']==EXTRA and spec['case']==CASES[K] and spec['config']==c.CFG and spec['parent']==PARENT,'design mismatch')
+        for name,sha in spec['driver'].items():
+            path=SRC/name
+            if name=='extra.py' and file_sha256(path)!=sha:
+                check(all((EX/(k+'.json.gz')).is_file()for k in EXTRA),'legacy files read-only')
+                path=ROOT/'v1code'/name
+            check(file_sha256(path)==sha,'original driver')
+    if not (EX/'local_base.json.gz').exists():
+        p=pc.verify_policy(load(cloud.OUT/'policies/final.json'),cfg=c.CFG)
+        rule=dict(mode='base')
+        d=run_flight(p,rule,K);validate(d,p,rule,K)
+        save(EX/'local_base.json.gz',dict(case=CASES[K],backbone=PARENT,data=d,digest=digest(d),rule=rule))
     t=time.perf_counter()
     with ProcessPoolExecutor(4,mp_context=get_context('spawn'))as pool:
         out=list(pool.map(one,EXTRA))

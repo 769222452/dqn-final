@@ -47,7 +47,10 @@ def outcome():
     fig.subplots_adjust(wspace=.07,top=.91)
     write(fig,'开发集误差配对')
 def heat():
-    per=rows('原19例证据矩阵');q=rows('diagnostic')
+    per=read_csv(R/'原19例证据矩阵.csv')
+    for r in per:
+        r['k']=int(r['k']);r['final']=r['final']=='True';r['hits']=int(r['hits'])
+    q=rows('diagnostic')
     d={r['role']:{}for r in q}
     for r in q:d[r['role']][r['k']]=r
     fig,(a,b)=plt.subplots(1,2,figsize=(13,7),gridspec_kw=dict(width_ratios=[4,39]))
