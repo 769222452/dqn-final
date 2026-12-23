@@ -9,7 +9,7 @@ export ADAPTIVE17_ROOT="${D}_results"
 profile=${2:-wide}
 case "$profile" in
  wide) export ADAPTIVE17_PROFILE=wide ;;
- center|full|refine) export ADAPTIVE17_PROFILE=center ;;
+ center|full|refine|checkpoint) export ADAPTIVE17_PROFILE=center ;;
  *) exit 2 ;;
 esac
 case "$1" in check|run|verify) ;; *) exit 2;; esac
@@ -32,7 +32,7 @@ if [ "$1" = check ]; then
    "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_refine*.py' -v
  fi
 fi
-if [ "$profile" != refine ]; then
+if [ "$profile" != refine ] && [ "$profile" != checkpoint ]; then
  if [ "$profile" = full ] && [ "$1" = run ] && [ -s "$ADAPTIVE17_ROOT/complete.json" ]; then
    "$PY" -B -m adaptive17.run verify
  else
@@ -40,11 +40,16 @@ if [ "$profile" != refine ]; then
    if [ "$1" = run ]; then "$PY" -B -m adaptive17.run verify; fi
  fi
 fi
-if [ "$profile" = full ] || [ "$profile" = refine ]; then
+if [ "$profile" = full ] || [ "$profile" = refine ] || [ "$profile" = checkpoint ]; then
  parent="$ADAPTIVE17_ROOT"
- if [ "$profile" = refine ]; then
+ extra=()
+ if [ "$profile" = refine ] || [ "$profile" = checkpoint ]; then
    parent=${3:?missing center result directory}
    expected=${4:?missing center experiment ID}
+   if [ "$profile" = checkpoint ]; then
+     test "$#" = 5
+     extra=("${5:?missing frozen SHA-256}")
+   fi
  else
    if [ "$1" = check ]; then exit 0; fi
    expected=$("$PY" -B -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$parent/identity.json")
@@ -53,6 +58,6 @@ if [ "$profile" = full ] || [ "$profile" = refine ]; then
  if [ "$profile" = full ] && [ "$1" = run ]; then
    "$PY" -B -m adaptive17.refine check "$parent" "$expected"
  fi
- "$PY" -B -m adaptive17.refine "$1" "$parent" "$expected"
- if [ "$1" = run ]; then "$PY" -B -m adaptive17.refine verify "$parent" "$expected"; fi
+ "$PY" -B -m adaptive17.refine "$1" "$parent" "$expected" "${extra[@]}"
+ if [ "$1" = run ]; then "$PY" -B -m adaptive17.refine verify "$parent" "$expected" "${extra[@]}"; fi
 fi

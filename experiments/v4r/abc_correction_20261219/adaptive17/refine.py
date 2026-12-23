@@ -116,10 +116,17 @@ def execute(ledger,student,points):
     return log
 
 
-def prepare(source,expected):
+def prepare(source,expected,training_sha=None):
     check(source.is_dir() and ROOT!=source and ROOT not in source.parents and source not in ROOT.parents,
           "refinement needs a separate output root")
-    student,parent=rd.verified_student(source,expected)
+    if training_sha is None:
+        student,parent=rd.verified_student(source,expected)
+        ancestry=dict(source_complete=file_sha256(source/"complete.json"))
+    else:
+        from .training_checkpoint import training_record
+        record=training_record(source,expected,training_sha)
+        student,parent=rd._verified_student(source,expected,record)
+        ancestry=dict(source_training=record)
     points=rd.cohorts()
     # Use the same physics identity checks as the training command. Child code has its own commit.
     current=t.identity(digest(points["evaluation"]))
@@ -128,20 +135,20 @@ def prepare(source,expected):
     check(list(timing.FIT)==[x["case"]["scenario"]["seed"] for x in points["timing"]],"timing identities")
     info=ca.json_value(dict(design=rd.DESIGN,timing=timing.SPEC,environment=current,
                             source_experiment=expected,source_revision=parent["revision"],
-                            source_complete=file_sha256(source/"complete.json"),student=student["sha256"],
+                            **ancestry,student=student["sha256"],
                             input_round=student["fit_identity"]["generation"],
                             panels={k:digest(v) for k,v in points.items()}))
     return student,points,dict(info,id=digest(info))
 
 
-def main(mode,source,expected):
+def main(mode,source,expected,training_sha=None):
     check(mode in ("check","run","verify"),"unknown mode")
     verify=mode=="verify"
     check(verify or not (ROOT/"complete.json").exists(),"sealed refinement, use verify")
     if verify:
         receipt=c.read(ROOT/"complete.json")
         check(run.hashes(ROOT)==receipt["files"],"modified results")
-    student,points,info=prepare(source,expected)
+    student,points,info=prepare(source,expected,training_sha)
     key=info["id"]
     stage=store.Ledger(key,None,verify)
     for name,data in [("identity",info),("panels",points),("student",student)]:
@@ -173,14 +180,15 @@ def main(mode,source,expected):
 
 if __name__=="__main__":
     import fcntl
-    mode,path,expected=sys.argv[1:]
+    check(len(sys.argv) in (4,5),"expected mode, source, ID and optional frozen SHA-256")
+    mode,path,expected=sys.argv[1:4]
     source=Path(path).resolve()
     check(ROOT!=source and ROOT not in source.parents and source not in ROOT.parents,"overlapping runs")
     ROOT.mkdir(parents=True,exist_ok=True)
     with (ROOT/"lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         try:
-            main(mode,source,expected)
+            main(mode,source,expected,*sys.argv[4:])
         except BaseException:
             if mode!="verify" and not (ROOT/"complete.json").exists():
                 c.atom(ROOT/"errors"/("stop_"+str(time.time_ns())+".log"),traceback.format_exc().encode())

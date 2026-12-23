@@ -17,6 +17,41 @@ from .test_refine_actor import refusal
 
 @skipUnless(space.CENTER_ONLY,"center profile")
 class Pipeline(TestCase):
+    def test_only_explicit_and_verified_training_stage_can_skip_evaluation(self):
+        from . import training_checkpoint as cp
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)
+            t.save(path/"frozen.json",{})
+            with self.assertRaisesRegex(ValueError,"wrong frozen"):
+                cp.training_record(path,"a"*64,"0"*64)
+            t.save(path/"complete.json",{})
+            with self.assertRaisesRegex(ValueError,"training-only"):
+                cp.training_record(path,"a"*64,t.file_sha256(path/"frozen.json"))
+
+    def test_training_packet_missing_wrong_job_or_corrupt(self):
+        from . import training_checkpoint as cp
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)
+            folder=path/"packets/g00_collect"
+            folder.mkdir(parents=True)
+            points=[dict(id=i) for i in range(48)]
+            spec=dict(schema="adaptive17/jobs1",experiment="e",tag="g00_collect",models={"teacher":None},
+                      collect=True,teacher="t",points=points)
+            key=t.digest(spec)
+            t.save(folder/"jobs.json",dict(spec,key=key))
+            args=(path,"e","g00_collect",spec["models"],points,"t",True)
+            with self.assertRaises(FileNotFoundError):
+                cp._packet(*args)
+            block=cp.flights.pack(folder,0,{f"teacher.{i}.json.gz":b"x" for i in range(48)})
+            r=dict(n=48,key=key,blocks=[block])
+            t.save(folder/"receipt.json",r)
+            self.assertEqual(cp._packet(*args),r)
+            with self.assertRaisesRegex(ValueError,"job changed"):
+                cp._packet(*args[:-2],"wrong",True)
+            (folder/block).write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):
+                cp._packet(*args)
+
     @classmethod
     def setUpClass(cls):
         from . import learn

@@ -19,6 +19,7 @@ profile=${1:-wide}
 case "$profile" in
  center|wide|full) pre="${D}_results"; panel=sealed.json ;;
  refine) test "$#" = 3; pre="${D}_refined"; panel=panels.json ;;
+ checkpoint) test "$#" = 4; pre="${D}_refined"; panel=panels.json ;;
  *) exit 2 ;;
 esac
 done_root="$pre"

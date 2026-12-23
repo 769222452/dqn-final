@@ -62,7 +62,10 @@ def cohorts():
 
 def verified_student(path, expected_id):
     """Read only the frozen center student's lineage. No evaluation rows are read."""
-    done = c.read(path/"complete.json")
+    return _verified_student(path, expected_id, c.read(path/"complete.json"))
+
+
+def _verified_student(path, expected_id, done):
     def source(rel):
         p=path/rel
         check(not p.is_symlink() and file_sha256(p)==done["files"][rel], "changed parent "+rel)
