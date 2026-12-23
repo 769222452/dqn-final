@@ -1,5 +1,5 @@
 """Build a portable evidence bundle; large original flight simulator and its licensed inputs stay external."""
-import zipfile,subprocess
+import zipfile,subprocess,json
 from .recheck import *
 from .offline_check import verify,sha
 from ars17.archive import scan
@@ -35,7 +35,7 @@ def archive():
     manifest=dict(files=index,job=JOB,protocol=meta(),commit=git('rev-parse','HEAD'),
                   experiment=load(ROOT/'protocol.json')['run_source'],physics=c.PIN,seed=17,
                   instructions='Read output/review/训练与验收.md and output/review/配对复核.md. Run python p0s17/offline_check.py PATH_TO_ZIP. Re-simulation requires the pinned full simulator and runtime.')
-    dest=ROOT.parent/'Center17_P0_seed17_39772766.zip'
+    dest=ROOT.parent/'Center17_P0_seed17_39772766_verified.zip'
     if not dest.exists():
         with zipfile.ZipFile(dest,'x',zipfile.ZIP_DEFLATED,compresslevel=5)as z:
             for n,p in sorted(files.items()):
