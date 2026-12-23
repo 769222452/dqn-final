@@ -16,6 +16,11 @@ class Tests(unittest.TestCase):
     def test_segment(self):
         x=np.array([.5,.5,.5,.2,.2,.2]);prev=x.copy()
         self.assertEqual(modify(1008,x,prev,np.zeros(6),np.ones(6),np.ones(6)*.08,[912,[0,0],option(w=-.2)])[5],.2-.08)
+    def test_roundtrip(self):
+        from .search import SPEC
+        import json
+        self.assertEqual(SPEC,json.loads(json.dumps(SPEC,allow_nan=False)))
+        self.assertEqual(len(SPEC['diagnostics']),39)
     def test_inputs(self):
         m=warning()
         self.assertEqual(m['fit_seeds'],ids('fit'))

@@ -7,7 +7,7 @@ DIAG=[(0,option(initial=v)) for v in (.5,1.)]+[(t,option(l,n))for t in (0,192,52
 DIAG.extend([(912,option(w=z))for z in (-.25,.25)]+[(912,option(r=z))for z in (-.25,.25)])
 DIAG.extend([(912,option(l,n))for l in (.25,.5)for n in (48,144,288)])
 SPEC=dict(schema='relay17/v1',panel='fit',seed=17,gate='first alarm: dD<-26 at 288; dD<-8 at 528; |dD|>4.9 or |dV|>24 at 912',
-          base='frozen ARS17',options=ACTIONS,diagnostics=DIAG,diagnostic_group='all ARS dev misses only after freezing and evaluating',
+          base='frozen ARS17',options=ACTIONS,diagnostics=[list(z) for z in DIAG],diagnostic_group='all ARS dev misses only after freezing and evaluating',
           z='nominal drag regularized by the initial shape at each candidate angle, w=0 only',
           policy='five nearest same-clock training alerts by predicted dD/8, dV/22; inverse distance with floor .5; mean advantage >.015',
           exclusions='any training interruption for an option within this clock disqualifies it, no future data',
