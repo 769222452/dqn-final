@@ -23,6 +23,7 @@ def git(*args):
 def index_files():
     check(not git("status", "--porcelain", "--", "."), "commit relay17 files before packaging")
     check(ROOT not in (P0,ARS) and (ROOT/"complete.json").is_file(), "not a completed Relay run")
+    check((ROOT/"fixed/complete.json").is_file(), "repair not complete")
     check(any(f.is_file() for f in (ROOT/"review").rglob("*")), "analysis not produced")
     members = {}
     def add(name, source):
@@ -31,9 +32,9 @@ def index_files():
     for f in ROOT.rglob("*"):
         if f.is_file():
             add("output/"+f.relative_to(ROOT).as_posix(), f)
-    for f in SRC.iterdir():
-        if f.suffix in (".py",".sh",".sbatch",".md") or f.name=="warning.json":
-            add("relay17/"+f.name,f)
+    for f in SRC.rglob("*"):
+        if f.is_file() and (f.suffix in (".py",".sh",".sbatch",".md") or f.name=="warning.json"):
+            add("relay17/"+f.relative_to(SRC).as_posix(),f)
     for pkg in ("app","ars17"):
         for f in (SRC.parent/pkg).glob("*.py"):
             add(pkg+"/"+f.name,f)
@@ -68,10 +69,19 @@ def archive():
         if p.suffix.lower() not in (".pdf",".png",".jpg",".jpeg"):
             scan(name,data)
         hashes[name] = sha(data)
-    manifest = dict(schema="relay17_evidence/1",files=hashes,job=done["job"],flights=done["flights"],
+    fixed_done=parse((ROOT/"fixed/complete.json").read_bytes())
+    repair=parse((ROOT/"fixed/protocol.json").read_bytes())
+    fixed=dict(job=fixed_done["job"],flights=fixed_done["flights"],model=fixed_done["model"],
+               protocol=digest(repair),experiment=repair["run_source"])
+    manifest = dict(schema="relay17_evidence/2",files=hashes,job=done["job"],flights=done["flights"],
+                    fixed=fixed,scored_job=fixed["job"],invalid_v1_roles=["final","reload"],
+                    flight_count=done["flights"]+fixed["flights"],
                     protocol=digest(protocol),commit=git("rev-parse","HEAD"),physics_commit=CORE,seed=17,
                     experiment=protocol.get("run_source"),
-                    instructions="Read output/review. Check the unextracted ZIP with python relay17/offline_check.py "
+                    instructions="Read output/review. Score ONLY output/fixed for the deployed controller. "
+                    "Original final and reload roles are invalid due to a clock-key bug. "
+                    "The original policy and checks source are in output/v1code. Both jobs are preserved. "
+                    "Check the unextracted ZIP with python relay17/offline_check.py "
                     "Relay17_verified.zip. Extract to rerun predictor.fit() with NumPy and P0S17_ROOT set to "
                     "the extracted p0_fit directory. Only the 120 predictor fit rows are included from P0. "
                     "ARS17_ROOT corresponds to reference and RELAY17_ROOT to output. For new simulations "

@@ -164,6 +164,111 @@ def verify_fit(obj, cases, parent, actions):
     check(digest(hashes)==warning["data_sha256"]==TRAINING, "predictor training panel")
 
 
+def check_selection(activation, heads):
+    """Reconstruct the fit-only five-neighbor score for the observed first alert."""
+    if activation is None:
+        return
+    t,x,a=activation
+    check(t in (288,528,912) and str(int(t)) in heads, "noncanonical warning clock")
+    samples=heads[str(int(t))]
+    if not samples:
+        check(not any(a), "no training support")
+        return
+    def distance(s):
+        return ((s[0][0]-x[0])/8.)**2 + ((s[0][1]-x[1])/22.)**2
+    near=sorted(samples,key=distance)[:5]
+    weights=[1./(.5+distance(r)) for r in near]
+    values=[math.fsum(u*w for u,w in zip(col,weights))/math.fsum(weights)
+            for col in zip(*(r[1] for r in near),strict=True)]
+    best=max(values)
+    if best<=.015:
+        check(not any(a),"unsupported change")
+    else:
+        acts=samples[0][2]
+        first=values.index(best)
+        if a!=acts[first]:
+            # Allow reduction-order effects only for numerically indistinguishable, non-identical columns.
+            check(a in acts and best-values[acts.index(a)]<=1e-12 and
+                  any(r[1][acts.index(a)]!=r[1][first] for r in near),"wrong action or tie")
+
+
+def check_fixed(obj, files, idx, key, frozen, cases, ids, probes, paths, rows, batch):
+    # Only this rerun is a controller evaluation. Preserve v1 as invalid-policy evidence.
+    prefix="output/fixed"
+    info=idx["fixed"]
+    spec=obj(prefix+"/protocol.json")
+    done=obj(prefix+"/complete.json")
+    model=obj(prefix+"/frozen.json")
+    h=digest(spec)
+    check(h!=key and spec["original_key"]==key and spec["parent"]==BACKBONE and
+          spec["original_model"]==frozen["sha256"] and spec["search"]==obj("output/protocol.json")["search"] and
+          spec["workers"]==96 and spec["fit"]==FIT and spec["design"]==digest(spec["search"]) and
+          spec["cohorts"]==PANEL and spec["physics"]==PHYSICS, "repair ancestry")
+    check(model["run"]==h==done["trained"]==info["protocol"] and
+          model["sha256"]==without_hash(model)==done["model"]==info["model"] and
+          model["sha256"]!=frozen["sha256"] and spec["run_source"]==info["experiment"],"repair checkpoint")
+    check(set(model)==set(frozen) and
+          all(model[f]==frozen[f] for f in frozen if f not in ("run","files","sha256")) and
+          model["files"]["policy.py"]!=frozen["files"]["policy.py"],"unexpected model change")
+    check(done["accessed_test"] is False and done["flights"]==443==info["flights"] and
+          done["job"]==info["job"] and done["job"]!=idx["job"] and
+          idx["scored_job"]==done["job"] and idx["invalid_v1_roles"]==["final","reload"], "scoring identity")
+    allocation=obj(prefix+"/allocation_"+str(done["job"])+".json")
+    check(allocation["job"]==done["job"] and allocation["protocol"]==h and
+          len(set(allocation["affinity"]))>=96 and 1<=done["workers"]<=96, "repair allocation")
+    for item in (model,spec):
+        for name,hash_ in item["files"].items():
+            check(files["relay17/"+name]==hash_,"repaired source "+name)
+    rules={"base":{"mode":"base"},"final":model["rule"],"reload":model["rule"]}
+    policies={}
+    for role,rule in rules.items():
+        pol=obj(f"{prefix}/policies/{role}.json")
+        check(pol==dict(role=role,key=h,parent=BACKBONE,rule=rule),"fixed policy "+role)
+        policies[role]=digest(pol)
+    fixed=defaultdict(dict)
+    fpaths={}
+    newflights=set()
+    def rerun(tag,roles,seeds):
+        batch(tag,roles,seeds,prefix,h,policies,fixed,fpaths,newflights)
+    rerun("fit",["final"],FIT)
+    replay=obj(prefix+"/replay.json")
+    check(set(replay)==set(map(str,FIT)),"repair fit coverage")
+    chosen=[]
+    for k in FIT:
+        act=fixed["final"][k]["active"]
+        which="base" if not act or not any(act[2]) else next(m for m,a in probes.items() if a["action"]==act[2])
+        check(which==replay[str(k)] and fpaths["final",k]==paths[which,k],"repaired fit replay")
+        if which!="base":
+            chosen.append(k)
+    check(digest([(k,replay[str(k)]) for k in chosen])=="c9b025dfdda32c8eb5ba32360dad6320af5d577b52690a3fb6154d3b055e0d36","routing")
+    check(len(chosen)==done["activated_fit"]==25 and chosen==[k for k in FIT if rows["base"][k]["active"]],
+          "not all training warnings selected an action")
+    rerun("reload",["reload"],chosen[:3])
+    check(all(fpaths["reload",k]==fpaths["final",k] and
+              fixed["reload"][k]["active"]==fixed["final"][k]["active"] for k in chosen[:3]),"repair reload")
+    for panel in ("hold","dev"):
+        rerun(panel,["base","final"],ids[panel])
+    check(newflights=={n for n in files if n.startswith(prefix+"/flights/")} and len(newflights)==443,
+          "repair flight count")
+    for k in cases:
+        if k not in FIT:
+            check(paths["base",k]==fpaths["base",k] and rows["base"][k]["active"]==fixed["base"][k]["active"],
+                  "baseline changed during repair")
+        base=rows["base"][k]["active"]
+        act=fixed["final"][k]["active"]
+        check((base is act is None) or (base and act and base[:2]==act[:2]),"repair pre-alert state")
+        check_selection(act,model["rule"]["heads"])
+        if not act or not any(act[2]):
+            check(fpaths["final",k]==paths["base",k],"unexpected no-change drift")
+    print("v1",idx["job"],"final/reload excluded due to invalid clock lookup")
+    print("SCORED REPAIR",done["job"],"fit interventions",len(chosen),"replay and freeze verified")
+    for panel in ("fit","hold","dev"):
+        pairs=Counter((rows["base"][k]["hit"],fixed["final"][k]["hit"]) for k in ids[panel])
+        print(panel,"base",pairs[True,False]+pairs[True,True],"fixed final",pairs[False,True]+pairs[True,True],
+              "gained",pairs[False,True],"lost",pairs[True,False],"N",len(ids[panel]))
+    return len(newflights)
+
+
 def verify_archive(obj, files, idx):
     protocol=obj("output/protocol.json")
     complete=obj("output/complete.json")
@@ -181,6 +286,9 @@ def verify_archive(obj, files, idx):
     check(parent==frozen["backbone"] and without_hash(parent)==parent["sha256"]==protocol["parent"]==BACKBONE,
           "backbone")
     key=digest(protocol)
+    check(key=="491c7ae73210f943178142e85df4690988e54102561f958a337cd9336516f9cf" and
+          files["output/frozen.json"]=="e2a97b9ab49ad58d796e51140737af2cb84fa457e562941122f199d8741180df",
+          "original protocol or training table")
     check(key==complete["trained"]==frozen["run"]==idx["protocol"] and
           complete["model"]==frozen["sha256"]==without_hash(frozen), "checkpoint")
     check(frozen["warning"]==obj("relay17/warning.json") and idx["experiment"]==protocol["run_source"],
@@ -193,7 +301,8 @@ def verify_archive(obj, files, idx):
           len(set(allocation["affinity"]))>=96 and 1<=complete["workers"]<=96, "allocation")
     for item in (protocol, frozen):
         for f,h in item["files"].items():
-            check(files["relay17/"+f]==h,f"code mismatch {f}")
+            source=("output/v1code/" if f in ("policy.py","checks.py") else "relay17/")+f
+            check(files[source]==h,f"code mismatch {f}")
     actions=ref["cfg"]["actions"]
     verify_fit(obj,cases,parent,actions)
     spec=protocol["search"]
@@ -213,14 +322,14 @@ def verify_archive(obj, files, idx):
     rows=defaultdict(dict)
     paths={}
     flights=set()
-    def batch(tag,roles,seeds):
-        doc=obj(f"output/receipts/{tag}.json")
+    def batch(tag,roles,seeds,prefix="output",key=key,policies=policies,rows=rows,paths=paths,flights=flights):
+        doc=obj(f"{prefix}/receipts/{tag}.json")
         check(doc["protocol"]==key and doc["tag"]==tag and set(doc["records"])==set(roles),tag+" scope")
         for role, group in doc["records"].items():
             check([r["seed"] for r in group]==seeds, f"{tag} {role} seed mismatch")
             for r in group:
                 k=r["seed"]
-                name=f"output/flights/{role}/{k}.json.gz"
+                name=f"{prefix}/flights/{role}/{k}.json.gz"
                 check(name not in flights and files[name]==r["sha256"],name)
                 flights.add(name)
                 try:
@@ -274,6 +383,8 @@ def verify_archive(obj, files, idx):
         check((a is b is None) or (a and b and a[:2]==b[:2]),"first alert not paired")
         if not b or not any(b[2]):
             check(paths["final",k]==paths["base",k],"no-change trajectory")
+    check(all(not z["active"] or not any(z["active"][2]) for m in ("final","reload")
+              for z in rows[m].values()), "v1 did not reproduce expected clock defect")
     misses=[k for k in ids["dev"] if not rows["base"][k]["hit"]]
     check(len(misses)==19 and complete["diagnostic"]==len(misses)*len(diagnostics), "diagnostic cohort")
     batch("diagnostic",diagnostics,misses)
@@ -281,11 +392,9 @@ def verify_archive(obj, files, idx):
           "missing or extra flights")
     check({n for n in files if n.startswith("p0_fit/")}=={f"p0_fit/flights/base/{k}.json.gz" for k in FIT},
           "unexpected predictor input")
-    for panel in ("fit","hold","dev"):
-        pairs=Counter((rows["base"][k]["hit"],rows["final"][k]["hit"]) for k in ids[panel])
-        print(panel,"base",pairs[True,False]+pairs[True,True],"final",pairs[False,True]+pairs[True,True],
-              "gained",pairs[False,True],"lost",pairs[True,False],"N",len(ids[panel]))
-    print("VERIFIED",len(flights),"flights",len(files),"members",complete["job"])
+    fixed_count=check_fixed(obj,files,idx,key,frozen,cases,ids,probes,paths,rows,batch)
+    check(idx["flight_count"]==len(flights)+fixed_count,"combined count")
+    print("VERIFIED",len(flights),"v1 flights retained,",fixed_count,"repair flights,",len(files),"members")
 
 
 def verify(path):
@@ -296,7 +405,7 @@ def verify(path):
         idx=obj("manifest.json")
         files=idx["files"]
         names=z.namelist()
-        check(idx["schema"]=="relay17_evidence/1" and len(set(names))==len(names)==len(files)+1 and
+        check(idx["schema"]=="relay17_evidence/2" and len(set(names))==len(names)==len(files)+1 and
               set(names)==set(files)|{"manifest.json"} and len(set(p.casefold() for p in names))==len(names),
               "ZIP inventory")
         for n,h in files.items():
