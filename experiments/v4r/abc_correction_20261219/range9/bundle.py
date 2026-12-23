@@ -1,0 +1,23 @@
+"""Build a delta against the original sealed cloud deployment."""
+from pathlib import Path
+import os,hashlib,subprocess,tarfile,io,json
+from ars17.archive import scan
+DIR=Path(__file__).resolve().parent
+O=Path(os.environ['RANGE9_OUT'])
+def sha(b):return hashlib.sha256(b).hexdigest()
+if __name__=='__main__':
+    assert not subprocess.check_output(['git','status','--porcelain','--','.'],cwd=DIR)
+    q={'range9/'+f.name:f.read_bytes()for f in DIR.iterdir()if f.suffix in ('.py','.sh','.sbatch')}
+    q['range9/protocol.json']=(O/'protocol.json').read_bytes()
+    q['range9/commit.txt']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=DIR)
+    q['probe.sha256']=''.join(sha(b)+'  '+k+'\n'for k,b in sorted(q.items())).encode()
+    buf=io.BytesIO()
+    with tarfile.open(fileobj=buf,mode='w')as t:
+        for name,b in q.items():
+            scan(name,b)
+            f=tarfile.TarInfo(name);f.size=len(b);f.mode=0o600;f.mtime=1760000000
+            t.addfile(f,io.BytesIO(b))
+    body=buf.getvalue();dest=O/('probe_'+sha(body)[:12]+'.tar')
+    if not dest.exists():dest.write_bytes(body)
+    assert dest.read_bytes()==body
+    print(sha(body))
