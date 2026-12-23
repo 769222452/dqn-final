@@ -52,7 +52,8 @@ def build():
                 s,v,u=rng.uniform(0,1,3)
                 band=4*j//n
                 d=(band+u)/4 if split=='fit'else u
-                S,V=draw(zone,s,v,d)
+                # Match the JSON-native target contract used by the strict terminal verifier.
+                S,V=map(float,draw(zone,s,v,d))
                 goal=f'c17_{split}_{zone}_{j:03}'
                 check((S,V)not in coords,'target overlap')
                 coords.add((S,V))

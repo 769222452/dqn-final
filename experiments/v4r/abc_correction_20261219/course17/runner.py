@@ -16,7 +16,11 @@ def initialize(key):
 def model(theta):return policy(WORK['p'],theta,WORK['key'])
 def run_one(tag,role,k,theta):
     p=model(tuple(theta))
-    d=simulate(k,p)
+    try:
+        d=simulate(k,p)
+    except Exception as exc:
+        exc.add_note(f'flight tag={tag} role={role} seed={k} actor={p["sha256"]}')
+        raise
     b=gzip.compress(encode(dict(protocol=WORK['key'],tag=tag,role=role,case=CASES[k],actor=p['sha256'],
                 data=d,digest=digest(d))),compresslevel=2,mtime=0)
     row=dict(**summary(k,d),role=role,actor=p['sha256'],sha=sha(b))

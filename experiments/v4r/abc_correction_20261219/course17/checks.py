@@ -11,6 +11,12 @@ class Test(unittest.TestCase):
             for k in ids(split):
                 a,b,h,v=SPEC['bounds'][META[k]['zone']]
                 m,s=xyz(CASES[k]);self.assertTrue(a<=m<=b and h<=s<=v)
+    def test_native_target_scalars(self):
+        for case in CASES.values():
+            x,y=xyz(case)
+            self.assertIs(type(x),float)
+            self.assertIs(type(y),float)
+            self.assertIs(type(abs(1.0-x)<=5 and abs(2.0-y)<=25),bool)
     def test_curriculum(self):
         for i,(b,a)in enumerate(zip(BATCH['course'],BATCH['mixed'])):
             self.assertEqual(b['z'],a['z']);self.assertEqual(b['ids'][:24],a['ids'][:24])
