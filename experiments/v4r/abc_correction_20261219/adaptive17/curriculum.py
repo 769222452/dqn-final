@@ -17,18 +17,28 @@ from .sequential import publish, outcome, update
 from .sequential_design import archive
 
 
+def study_design(expanded,hybrid):
+    """Keep the original profiles at 48 workers and bind the new run separately."""
+    if hybrid:
+        check(expanded and t.WORKERS==96,'hybrid requires 96-worker coverage')
+        return dict(coverage.SPEC,workers=t.WORKERS)
+    return (coverage if expanded else plan).SPEC
+
+
 def seal(mode,*,expanded=False,hybrid=False):
     scheme=coverage if expanded else plan
+    design=study_design(expanded,hybrid)
+    workers=design['workers']
     panel=scheme.sample(scheme.depths(scheme.LIMIT),0,'evaluation')
     t.claim(panel,set())
-    env=ca.json_value(t.identity(digest(panel),workers=plan.WORKERS))
-    check(env['runtime']['workers']==env['design']['workers']==plan.WORKERS,'runtime allocation mismatch')
+    env=ca.json_value(t.identity(digest(panel),workers=workers))
+    check(env['runtime']['workers']==env['design']['workers']==workers,'runtime allocation mismatch')
     body=dict(schema='adaptive17/coverage11/1' if expanded else 'adaptive17/continuation11/1',
-              design=scheme.SPEC,environment=env,
+              design=design,environment=env,
               source=source.SEQ_ID,source_complete=source.COMPLETE,start=source.MODEL,panel_sha=digest(panel))
     if hybrid:
         check(expanded,'return updates require coverage sampling')
-        body.update(schema='adaptive17/coverage11-hybrid/1',hybrid=return_learning.SPEC)
+        body.update(schema='adaptive17/coverage11-hybrid/2',hybrid=return_learning.SPEC)
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
     publish('panels.json',panel,mode!='check')
@@ -46,7 +56,7 @@ class Curriculum:
         check((not hybrid or expanded) and info.get('hybrid')==(return_learning.SPEC if hybrid else None),
               'wrong return learning contract')
         self.scheme=coverage if expanded else plan
-        check(info['design']==self.scheme.SPEC,'wrong sampling profile')
+        check(info['design']==study_design(expanded,hybrid),'wrong sampling profile')
         self.key=info['id']
         self.panel=panel
         self.start,self.trajectory,self.registry=inputs
@@ -258,12 +268,13 @@ def main(mode,original,seqroot,profile='curriculum'):
         print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),cap,flush=True)
         return
     info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
+    workers=info['design']['workers']
     if mode=='verify':
         receipt=c.read(ROOT/'complete.json')
         check(receipt['files']==hashes(ROOT) and receipt['experiment']==info['id'],'archive changed')
     else:
-        check(os.environ.get('SLURM_CPUS_PER_TASK')==str(plan.WORKERS)
-              and len(os.sched_getaffinity(0))>=plan.WORKERS,'wrong allocation')
+        check(os.environ.get('SLURM_CPUS_PER_TASK')==str(workers)
+              and len(os.sched_getaffinity(0))>=workers,'wrong allocation')
         check(not (ROOT/'complete.json').exists() and not (ROOT/'STOP').exists(),'done or stopped')
         job=os.environ['SLURM_JOB_ID']
         t.save(ROOT/'jobs'/f'{job}.json',dict(job=job,experiment=info['id'],affinity=sorted(os.sched_getaffinity(0))))
@@ -275,7 +286,7 @@ def main(mode,original,seqroot,profile='curriculum'):
         check(study.total==receipt['flights'],'replay inventory changed')
         print('CURRICULUM_VERIFIED',study.key,study.total,flush=True)
         return
-    with ProcessPoolExecutor(plan.WORKERS,mp_context=get_context('spawn'),initializer=flights.init) as pool:
+    with ProcessPoolExecutor(workers,mp_context=get_context('spawn'),initializer=flights.init) as pool:
         study.pool=pool
         study.execute()
     t.save(ROOT/'complete.json',dict(experiment=study.key,flights=study.total,job=job,files=hashes(ROOT)))

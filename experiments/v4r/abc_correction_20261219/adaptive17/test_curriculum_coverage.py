@@ -25,6 +25,25 @@ def step(d,r,miss=()):
 
 @skipUnless(space.CENTER_ONLY,'requires center profile')
 class CoverageSpec(TestCase):
+    def test_hybrid96_uses_same_coverage_tasks_and_pins_all_worker_counts(self):
+        def env(panel,*,workers):
+            return dict(runtime=dict(workers=workers),design=dict(workers=workers))
+        with patch.object(run,'publish'),patch.object(t,'identity',side_effect=env):
+            a,old=run.seal('check',expanded=True)
+            b,new=run.seal('check',expanded=True,hybrid=True)
+            self.assertEqual(old,new)
+            self.assertEqual(a['design']['workers'],48)
+            self.assertEqual(run.study_design(False,False)['workers'],48)
+            self.assertEqual(b['design'],dict(a['design'],workers=96))
+            self.assertEqual(b['environment'],env(None,workers=96))
+            self.assertEqual(b['start'],source.MODEL)
+            self.assertEqual(b['design']['rounds'],12)
+            self.assertNotEqual(a['id'],b['id'])
+            with self.assertRaises(ValueError):run.seal('check',hybrid=True)
+        with patch.object(t,'identity',return_value=env(None,workers=48)):
+            with self.assertRaisesRegex(ValueError,'allocation mismatch'):
+                run.seal('check',expanded=True,hybrid=True)
+
     def test_geometry_is_exact_and_preserves_existing_strata(self):
         self.assertEqual(sum(p.AREA.values()),100)
         self.assertEqual(len(p.CELLS),28)

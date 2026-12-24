@@ -33,7 +33,9 @@
 
 ## 使用
 
-沿用原部署包和两份冻结中心训练归档。用 `bash adaptive17/inside.sh check hybrid` 在原容器内预检。按原流程封存 `precheck.sha256` 后，作业入口为 `sbatch --cpus-per-task=48 --mem=96G adaptive17/job.sbatch hybrid`。必须显式覆盖脚本默认的 96 核。新目录为部署目录附加 `_hybrid`。完成后自动运行 `verify`，运行中的旧目录不参与新实验。
+使用本版部署包和两份冻结中心训练归档。用 `bash adaptive17/inside.sh check hybrid` 在原容器内预检。按原流程封存 `precheck.sha256` 后，作业入口为 `sbatch --cpus-per-task=96 --mem=192G adaptive17/job.sbatch hybrid`。本模式单节点使用 96 个工作进程，同一批任务按空闲进程分派，底层数值库各限 1 线程。原 `coverage` 和 `curriculum` 仍用 48 核。新目录为部署目录附加 `_hybrid`。完成后自动运行 `verify`，运行中的旧目录不参与新实验。
+
+本次采用中心 g11 的权重、固定归一化和 g0 至 g11 聚合历史（1920 个拟合任务、384 个内部验证任务），从新课程第 1 轮继续至第 12 轮，候选编号为 g12 至 g23。旧中心 g12 不参与。新学习规则只作用于后续课程。此前的中心选模、历史访问分布和教师监督会影响训练起点，本实验无法回答从随机初始化全程使用新规则的效果。
 
 本机可在 `abc_correction_20261219` 下用中心实验 Python 环境运行 `python -B -m unittest discover -s adaptive17 -t . -p "test_curriculum*.py"`。单独的 `python -B -m adaptive17.return_smoke <g11模型路径>` 要求 `ADAPTIVE17_ROOT` 为全新且以 `_return_smoke` 结尾的目录，`ADAPTIVE17_PROFILE=center`，`LABEL_SRC` 指向冻结物理源码。仅用两个独立诊断目标检验真实分支和输出层更新，训练内回放不用于策略采纳。
 
