@@ -7,6 +7,7 @@ learns directly from preferences between *retained* plans. The resulting
 student still needs independent paired closed-loop admission.
 """
 from collections import Counter
+import os
 
 import center17 as c
 
@@ -20,6 +21,8 @@ SPEC = dict(
     guard="no positive retained shift along any measured harmful joint direction",
     projection_sweeps=32, backtracks=12, tolerance=1e-12,
 )
+if os.environ.get("ADAPTIVE17_OPEN") == "1":
+    SPEC.update(schema="adaptive17/return-actor/2", retry_zero_projection=True)
 
 
 def _array(value, shape):
@@ -183,6 +186,10 @@ def improve(head, weights, mean, std, examples):
         trial = params[:-2] + [params[-2]+step[:-1], params[-1]+step[-1]]
         diff = np.vstack([trial[-2]-params[-2], trial[-1]-params[-1]])
         if not np.any(diff):
+            # Freezing columns at one scale need not freeze them at a smaller
+            # scale. Retry the original ridge direction, never a projected step.
+            if SPEC.get("retry_zero_projection") and np.any(update):
+                continue
             break
         candidate = _retain(pc.forward(trial, x)[0], low, high)
         shift = candidate-start

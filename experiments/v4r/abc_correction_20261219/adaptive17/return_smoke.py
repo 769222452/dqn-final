@@ -9,9 +9,13 @@ import sys
 
 from . import flights, return_batch as batch, return_actor, return_learning, curriculum_source as source
 from .contract import c, pc, ROOT, check, digest, save, file_sha256
+from .curriculum import OPEN, init_worker
 
 # Diagnostic L2 seeds and goals live outside every campaign manifest.
 TRIALS = ((55924101, 2308., 1564., 0), (55924102, 2191., 1566., 9))
+if OPEN:
+    # Independent of all training and panel seeds, including the old smoke test.
+    TRIALS = ((58924101, 2203., 1537., 0), (58924102, 2181., 1580., 2))
 
 
 def _probe(case, h, j):
@@ -41,7 +45,8 @@ def run(model):
                 protocol=batch.SPEC,update=return_actor.SPEC)
     key=digest(spec)
     save(ROOT/'diagnostic.json',spec)
-    with ProcessPoolExecutor(3,mp_context=get_context('spawn'),initializer=flights.init) as pool:
+    init_worker()
+    with ProcessPoolExecutor(4 if OPEN else 3,mp_context=get_context('spawn'),initializer=init_worker) as pool:
         futures=[pool.submit(_probe,case,h,j) for case,j in cases]
         attempts=[f.result() for f in futures]
         save(ROOT/'attempts.json',attempts)

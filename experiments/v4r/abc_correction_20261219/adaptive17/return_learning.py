@@ -1,6 +1,9 @@
 """Binding and replay of the autonomous update. No evaluation labels enter it."""
 import re
+import os
 from . import coverage_design as grid, curriculum_source as source
+if os.environ.get("ADAPTIVE17_OPEN") == "1":
+    from . import open_design as grid
 from . import return_lineage, return_batch, return_actor
 from .contract import c, check, digest, np, pc
 from target_rl.joint_plan import nearest_index

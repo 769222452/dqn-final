@@ -16,6 +16,16 @@ from .run import hashes
 from .sequential import publish, outcome, update
 from .sequential_design import archive
 
+OPEN = os.environ.get('ADAPTIVE17_OPEN') == '1'
+if OPEN:
+    from . import open_design as coverage, open_report as coverage_report, open_initial
+
+
+def init_worker():
+    flights.init()
+    if OPEN:
+        open_initial.install()
+
 
 def study_design(expanded,hybrid):
     """Keep the original profiles at 48 workers and bind the new run separately."""
@@ -29,7 +39,7 @@ def seal(mode,*,expanded=False,hybrid=False):
     scheme=coverage if expanded else plan
     design=study_design(expanded,hybrid)
     workers=design['workers']
-    panel=scheme.sample(scheme.depths(scheme.LIMIT),0,'evaluation')
+    panel=coverage.panels() if OPEN else scheme.sample(scheme.depths(scheme.LIMIT),0,'evaluation')
     t.claim(panel,set())
     env=ca.json_value(t.identity(digest(panel),workers=workers))
     check(env['runtime']['workers']==env['design']['workers']==workers,'runtime allocation mismatch')
@@ -39,6 +49,10 @@ def seal(mode,*,expanded=False,hybrid=False):
     if hybrid:
         check(expanded,'return updates require coverage sampling')
         body.update(schema='adaptive17/coverage11-hybrid/2',hybrid=return_learning.SPEC)
+    if OPEN:
+        check(hybrid and expanded,'open training requires paired returns')
+        body.update(schema='adaptive17/open100/1',initial=ca.json_value(open_initial.SPEC),
+                    nominal_reference=ca.json_value(open_initial.nominal_reference()))
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
     publish('panels.json',panel,mode!='check')
@@ -217,7 +231,8 @@ class Curriculum:
               gate['candidate_metrics']['hits'],gate['reasons'],flush=True)
 
     def execute(self):
-        for r in range(1,plan.ROUNDS+1):
+        rounds=self.scheme.ROUNDS if OPEN else plan.ROUNDS
+        for r in range(1,rounds+1):
             self.advance(r)
         self.trajectory.clear()
         models=(dict(champion=self.champion) if self.expanded
@@ -229,6 +244,13 @@ class Curriculum:
         if self.hybrid:
             selected.update(hybrid=True,return_protocol=digest(return_learning.SPEC))
         self.save('selected.json',selected)
+        if OPEN:
+            # Reserve the conditional evaluation only after the champion has been sealed.
+            extra=coverage.extension(self.depths)
+            t.claim(extra,self.registry)
+            self.save('extension.json',extra)
+            selected['base_panel_sha']=digest(self.panel)
+            self.panel=self.panel+extra
         frozen=dict(selected,models={k:v['sha256'] if v else None for k,v in models.items()},
                     panel_sha=digest(self.panel),teacher_sha=c.teacher_model()['sha256'])
         self.save('frozen.json',frozen)
@@ -237,7 +259,7 @@ class Curriculum:
         counts=sum(c.read(p)['n'] for p in (ROOT/'packets').glob('*/receipt.json'))
         if self.hybrid:
             receipts=list((ROOT/'returns').glob('*/receipt.json'))
-            check(len(receipts)==plan.ROUNDS,'wrong return phase count')
+            check(len(receipts)==rounds,'wrong return phase count')
             counts+=sum(c.read(p)['n'] for p in receipts)
         check(self.total==counts
               ==sum(h['new_flights'] for h in self.history)+len(models)*len(self.panel),'incomplete inventory')
@@ -248,15 +270,21 @@ class Curriculum:
                 check(path.read_bytes()==buf,'inconsistent report '+name)
             else:
                 c.atom(path,buf)
-        metrics={m:t.metrics(v) for m,v in rows.items()}
+        if OPEN:
+            metrics={part:t.metrics([v for p,v in zip(self.panel,rows['champion'],strict=True)
+                                    if p['panel']==part])
+                     for part in sorted({p['panel'] for p in self.panel})}
+        else:
+            metrics={m:t.metrics(v) for m,v in rows.items()}
         self.save('summary.json',dict(selected,new_flights=self.total,metrics=metrics))
-        print('PANEL evaluation', {k:v['hits'] for k,v in metrics.items()},len(self.panel),flush=True)
+        print('PANEL evaluation', {k:(v['hits'],v['n']) for k,v in metrics.items()},len(self.panel),flush=True)
 
 
 def main(mode,original,seqroot,profile='curriculum'):
-    check(profile in ('curriculum','coverage','hybrid'),'invalid study profile')
+    check(profile in ('curriculum','coverage','hybrid','open') and OPEN==(profile=='open'),
+          'invalid or inconsistent study profile')
     expanded=profile!='curriculum'
-    hybrid=profile=='hybrid'
+    hybrid=profile in ('hybrid','open')
     if expanded:
         check(ROOT.name.endswith('_'+profile), 'need a dedicated coverage or hybrid directory')
     check(mode in ('check','run','verify') and all(p!=ROOT and not p.is_relative_to(ROOT)
@@ -286,7 +314,7 @@ def main(mode,original,seqroot,profile='curriculum'):
         check(study.total==receipt['flights'],'replay inventory changed')
         print('CURRICULUM_VERIFIED',study.key,study.total,flush=True)
         return
-    with ProcessPoolExecutor(workers,mp_context=get_context('spawn'),initializer=flights.init) as pool:
+    with ProcessPoolExecutor(workers,mp_context=get_context('spawn'),initializer=init_worker) as pool:
         study.pool=pool
         study.execute()
     t.save(ROOT/'complete.json',dict(experiment=study.key,flights=study.total,job=job,files=hashes(ROOT)))

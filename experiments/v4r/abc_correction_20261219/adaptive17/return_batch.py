@@ -4,6 +4,7 @@ The labelled student visits determine the jobs *before* observing any alternativ
 return. The independent NET replay is the paired reference, never the teacher.
 """
 from collections import Counter
+import os
 from concurrent.futures import as_completed
 import gzip
 import json
@@ -11,6 +12,9 @@ import traceback
 
 from . import coverage_design as grid, flights, return_rollout as roll
 from .contract import ROOT, c, check, digest, file_sha256, np, pc, save
+OPEN = os.environ.get("ADAPTIVE17_OPEN") == "1"
+if OPEN:
+    from . import open_design as grid
 
 CASES, ATTEMPTS = 16, 4
 MAX_EXTRA = CASES * (1 + ATTEMPTS)
@@ -26,6 +30,22 @@ SPEC = dict(schema='adaptive17/return-batch/1', selection_seed=172403,
             reward='original terminal G difference, no shaping or imputation',
             training='different requests and nonzero advantage with a completed safe winner',
             reuse='current collector and round only; archive older policy-dependent comparisons')
+if OPEN:
+    SPEC.update(schema='adaptive17/return-batch/open/1',
+                cycle='8 initial, 4 early (48 to 144 s), 2 middle (192 to 576 s), '
+                      '2 late (624 to 1152 s); back off to a reached cycle after early termination')
+
+
+def _correction_index(n,slot,rank):
+    """Condition on available clocks only, without observing alternative rewards."""
+    check(0<n<=25 and 0<=slot<8,'wrong rollout stratum')
+    if n==1:
+        return 0
+    lo,hi=(1,3) if slot<4 else ((4,12) if slot<6 else (13,24))
+    hi=min(hi,n-1)
+    if lo>hi:
+        lo=1
+    return lo+int(digest([rank,'cycle']),16)%(hi-lo+1)
 
 
 def _group(t, s):
@@ -48,7 +68,8 @@ def select(fit, actor, r):
               and case['scenario']['level']=='L2'
               and grid.OFFSET['fit']+2000*r<=seed<grid.OFFSET['fit']+2000*r+grid.FIT
               and k==t['case_id']==s['case_id']==f'cv17_fit_{seed}_0'
-              and t['seed']==s['seed']==seed and grid.TILES[p['tile']]['cell']==p['cell']
+              and t['seed']==s['seed']==seed
+              and (grid.valid_fit(p) if OPEN else grid.TILES[p['tile']]['cell']==p['cell'])
               and s['controller']['policy_sha256']==actor
               and t['controller'].get('policy_sha256') is None
               and type(t['hit']) is type(s['hit']) is bool, 'foreign fit task/collector')
@@ -67,7 +88,8 @@ def select(fit, actor, r):
             check(0<n<=25 and n==len(p['student']['labels']), 'invalid student plan count')
             j = 0
             if n>1 and (len(selected)+r)%2==0:
-                j = 1 + int(digest([rank[k],'cycle']),16) % (n-1)
+                j = (_correction_index(n,len(selected)//2,rank[k]) if OPEN else
+                     1 + int(digest([rank[k],'cycle']),16) % (n-1))
             # Each head sees both joint and single-coordinate trials.
             joint = (len(selected)//2+r)%2==0
             selected.append(dict(case=p['case'], cell=p['cell'], tile=p['tile'],

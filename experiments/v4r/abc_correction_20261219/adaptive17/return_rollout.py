@@ -12,7 +12,7 @@ import re
 from . import flights, refine_actor
 from .contract import c, ca, check, digest, np, pc
 from ars17.verify_pairs import nearest
-from target_rl.chain import _initial_cl
+from .open_initial import initial_cl as _initial_cl
 from target_rl.plan_evidence import snapshot_flight
 from target_rl.scenario import Target
 

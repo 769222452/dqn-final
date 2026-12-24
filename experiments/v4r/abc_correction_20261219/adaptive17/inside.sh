@@ -7,12 +7,14 @@ PY=$H/repo/.venv/bin/python
 export LABEL_SRC="$P" PYTHONPATH="$D:$P/src:$P" TARGET_RL_CONFIG="$D/inputs/center17.yaml"
 export ADAPTIVE17_ROOT="${D}_results"
 profile=${2:-wide}
+unset ADAPTIVE17_OPEN
 case "$profile" in
  wide) export ADAPTIVE17_PROFILE=wide ;;
  sequential) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_sequential" ;;
  curriculum) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_curriculum" ;;
  coverage) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_coverage" ;;
  hybrid) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_hybrid" ;;
+ open) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_open" ;;
  center|full|refine|checkpoint) export ADAPTIVE17_PROFILE=center ;;
  *) exit 2 ;;
 esac
@@ -29,7 +31,7 @@ test -z "$(git status --porcelain -- src configs scripts tests experiments/v4r/p
 sha256sum --quiet -c "$D/adaptive17/baselines/source.sha256"
 sha256sum --quiet -c "$D/adaptive17/baselines/teacher_source.sha256"
 cd "$D"
-if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hybrid ]; then
+if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hybrid ] || [ "$profile" = open ]; then
  test "$#" = 2
  parent="$H/deployment/adaptive17_center_6e69cf7f2e71_results"
  sequential="$H/deployment/adaptive17_seq_34dab15bdbce_b_sequential"
@@ -37,6 +39,13 @@ if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hy
    ADAPTIVE17_PROFILE=wide "$PY" -B -m unittest adaptive17.test_admission adaptive17.test_learn -v
    "$PY" -B -m unittest adaptive17.test_center adaptive17.test_sequential -v
    "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_curriculum*.py' -v
+ fi
+ if [ "$profile" = open ]; then
+   export ADAPTIVE17_OPEN=1
+   if [ "$1" = check ]; then
+     "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_open*.py' -v
+     "$PY" -B -m unittest adaptive17.test_return_backtrack -v
+   fi
  fi
  "$PY" -B -m adaptive17.curriculum "$1" "$parent" "$sequential" "$profile"
  if [ "$1" = run ]; then "$PY" -B -m adaptive17.curriculum verify "$parent" "$sequential" "$profile"; fi
