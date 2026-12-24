@@ -7,6 +7,7 @@ from .contract import check, c, ca, digest
 SIDES=('short','long','slow','fast')
 CENTER=tuple(f'r0{i}v0{j}' for i in range(2) for j in range(2))
 ROUNDS=12
+WORKERS=48
 ORIGIN=11
 LIMIT=3
 OFFSET={'fit':53100000,'hold':53200000,'admit':53300000,'evaluation':53400000}
@@ -43,7 +44,7 @@ SPEC=ca.json_value(dict(schema='adaptive17/center11-curriculum/1',seed=17,rounds
     admission='12 per center cell, 36 per direction split equally over open layers',
     evaluation='42 paired independent cases per cell across all 16; report open and unopened separately',
     targets='independent uniform continuous draws inside each cell; half-open, no corners',
-    workers=96,sizes=SIZES,max_new_flights=MAX_FLIGHTS,fields=OFFSET,coordinate_seed=20261224531,
+    workers=WORKERS,sizes=SIZES,max_new_flights=MAX_FLIGHTS,fields=OFFSET,coordinate_seed=20261224531,
     strategies=['start','champion','latest','teacher'],test_access=False))
 
 
@@ -67,7 +68,7 @@ def quotas(d,split):
 
 
 def sample(d,r,split,groups=None):
-    check(space.CENTER_ONLY and t.WORKERS==96 and split in SIZES and
+    check(space.CENTER_ONLY and WORKERS==SPEC['workers']==48 and split in SIZES and
           ((r==0 and split=='evaluation') or (1<=r<=ROUNDS and split!='evaluation')),
           'invalid curriculum split')
     counts=quotas(d,split)

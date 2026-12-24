@@ -61,10 +61,11 @@ def templates():
         models[name] = p
     return models
 
-def identity(final_sha):
+def identity(final_sha, *, workers=WORKERS):
     from . import learn, space
     # The immutable physical checkout is distinct from the current study revision.
-    old = c.identity({}, WORKERS, False)
+    check(workers in (48,WORKERS),'unknown worker count')
+    old = c.identity({}, workers, False)
     sim = ca.runtime()
     cfg = c.CFG
     check(cfg['execution']['update_s']==3 and cfg['execution']['morph']['transition_s']==8 and
@@ -83,7 +84,7 @@ def identity(final_sha):
     check(SPEC['round_limit']==space.LIMIT and old['physics']['candidate_count']==2091, 'contract drift')
     sources = {p.relative_to(BASE).as_posix():file_sha256(p)
                for p in sorted(SRC.iterdir()) if p.is_file() and p.suffix in ('.py','.sh','.sbatch','.md','.json')}
-    contract=dict(design=SPEC, fit=learn.SPEC, initial_grid=digest(space.initialize()),
+    contract=dict(design=dict(SPEC,workers=workers), fit=learn.SPEC, initial_grid=digest(space.initialize()),
                   revision=rev, study_files=sources, manifest_sha=file_sha256(BASE/'adaptive.sha256'),
                   old_models={m:p['sha256'] for m,p in models.items()}, runtime=old,
                   teacher_sha=c.teacher_model()['sha256'], independent_manifest=final_sha,

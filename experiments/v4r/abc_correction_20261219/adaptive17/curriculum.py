@@ -18,7 +18,8 @@ from .sequential_design import archive
 def seal(mode):
     panel=plan.sample(plan.depths(plan.LIMIT),0,'evaluation')
     t.claim(panel,set())
-    env=ca.json_value(t.identity(digest(panel)))
+    env=ca.json_value(t.identity(digest(panel),workers=plan.WORKERS))
+    check(env['runtime']['workers']==env['design']['workers']==plan.WORKERS,'runtime allocation mismatch')
     body=dict(schema='adaptive17/continuation11/1',design=plan.SPEC,environment=env,
               source=source.SEQ_ID,source_complete=source.COMPLETE,start=source.MODEL,panel_sha=digest(panel))
     info=dict(body,id=digest(body))
@@ -176,8 +177,8 @@ def main(mode,original,seqroot):
         receipt=c.read(ROOT/'complete.json')
         check(receipt['files']==hashes(ROOT) and receipt['experiment']==info['id'],'archive changed')
     else:
-        check(os.environ.get('SLURM_CPUS_PER_TASK')==str(t.WORKERS)
-              and len(os.sched_getaffinity(0))>=t.WORKERS,'wrong allocation')
+        check(os.environ.get('SLURM_CPUS_PER_TASK')==str(plan.WORKERS)
+              and len(os.sched_getaffinity(0))>=plan.WORKERS,'wrong allocation')
         check(not (ROOT/'complete.json').exists() and not (ROOT/'STOP').exists(),'done or stopped')
         job=os.environ['SLURM_JOB_ID']
         t.save(ROOT/'jobs'/f'{job}.json',dict(job=job,experiment=info['id'],affinity=sorted(os.sched_getaffinity(0))))
@@ -188,7 +189,7 @@ def main(mode,original,seqroot):
         check(study.total==receipt['flights'],'replay inventory changed')
         print('CURRICULUM_VERIFIED',study.key,study.total,flush=True)
         return
-    with ProcessPoolExecutor(t.WORKERS,mp_context=get_context('spawn'),initializer=flights.init) as pool:
+    with ProcessPoolExecutor(plan.WORKERS,mp_context=get_context('spawn'),initializer=flights.init) as pool:
         study.pool=pool
         study.execute()
     t.save(ROOT/'complete.json',dict(experiment=study.key,flights=study.total,job=job,files=hashes(ROOT)))

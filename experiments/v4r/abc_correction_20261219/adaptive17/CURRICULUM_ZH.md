@@ -28,4 +28,4 @@
 
 运行前为中心四格和四向各三层共 16 格封存每格 42 个任务，共 672 例。训练完毕封存模型后，起点、保留模型、末轮候选、教师在同一清单上评价。分别报告整个预设十字形区域、实际开放部分、未开放外推部分、中心及各方向。各轮采纳清单不同，须在同一轮配对比较。单个种子只检验这一轮课程流程，不足以比较跨种子稳定性或断言优于直接混合采样。没有打开正式测试集。
 
-预计新增 11904 至 13664 架次，取决于保留模型和收集者是否不同。云端以原 rootless_exec_v2.sh 启动 bash adaptive17/inside.sh check curriculum。确认 CURRICULUM_READY 后将 precheck.out 及结果目录中的 identity.json 和 panels.json 的哈希写入 precheck.sha256。由 sbatch adaptive17/job.sbatch curriculum 提交一个 96 核作业，原物理仓库和两次历史作业目录只读。新输出采用 _curriculum 后缀。按阶段保存证据，恢复时校验批次和训练来源。结束后逐包复核采纳、扩区与最终统计。
+预计新增 11904 至 13664 架次，取决于保留模型和收集者是否不同。云端以原 rootless_exec_v2.sh 启动 bash adaptive17/inside.sh check curriculum。确认 CURRICULUM_READY 后将 precheck.out 及结果目录中的 identity.json 和 panels.json 的哈希写入 precheck.sha256。由 `sbatch --cpus-per-task=48 --mem=96G adaptive17/job.sbatch curriculum` 提交一个 48 核作业，原物理仓库和两次历史作业目录只读。原始中心作业身份仍按 96 核验证。新输出采用 _curriculum 后缀。按阶段保存证据，恢复时校验批次和训练来源。结束后逐包复核采纳、扩区与最终统计。
