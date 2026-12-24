@@ -84,7 +84,7 @@ def _qualified(d, case):
         yield i, status, np.asarray(obs, float), y, plans[1:].tobytes()
 
 
-def _prepare(history, parent, generation, *, coverage=False):
+def _prepare(history, parent, generation, *, coverage=False, collector=None):
     """Aggregate only learner visits. Disturbances and exact goals cannot cross folds."""
     owners, fingerprints, collectors = {}, {}, {}
     names, held, counts, seen = set(), set(), [], set()
@@ -113,7 +113,7 @@ def _prepare(history, parent, generation, *, coverage=False):
         if g:
             actor = student["row"]["controller"]["policy_sha256"]
             check(isinstance(actor, str) and len(actor) == 64 and collectors.setdefault(g, actor) == actor
-                  and (g < generation or actor == parent["sha256"]), "wrong DAgger collector")
+                  and (g < generation or actor == (collector or parent)["sha256"]), "wrong DAgger collector")
             student_hit = _check_flight(student, case, actor)
         else:
             student_hit = None
@@ -252,7 +252,7 @@ def _optimize(train, hold, parent, head, generation, cfg):
 
 
 def fit(history, parent, generation, experiment, *, import_first=None, balanced=False, import_center=None,
-        region_area=None):
+        region_area=None, hybrid=None):
     """Return a new verified policy and its JSON diagnostics without mutating the collector."""
     check(type(generation) is int and generation >= 0 and (parent is None) == (generation == 0)
           and isinstance(experiment, str) and len(experiment) == 64, "training identity")
@@ -288,8 +288,18 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
     sampling = c.digest(region_area) if region_area is not None else None
     if parent is not None and import_center is None:
         check(old.get("region_area_sha256")==sampling, "region weighting changed")
+    actor = parent
+    if hybrid is not None:
+        from . import return_learning
+        check(region_area is not None and not balanced and import_first is None and parent is not None,
+              "return learning requires the coverage curriculum")
+        return_id = return_learning.binding(parent, experiment, generation, hybrid)
+        return_learning.validate_visits(history, generation, hybrid["batch"])
+        actor = hybrid["actor"]
+    elif parent is not None:
+        check("return_learning" not in old, "cannot silently disable return learning")
     data, names, held, hashes, counts, diag = _prepare(
-        history, parent, generation, coverage=region_area is not None)
+        history, parent, generation, coverage=region_area is not None, collector=actor)
     if parent is None:
         obs = np.stack([r[-2] for head in HEADS for r in data["fit", head]])
         mu = obs.mean(axis=0)
@@ -323,6 +333,10 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
                fit_identity=identity, fit_cases=names, holdout_scenarios=held, n_flights=len(names),
                n_plans=counts["total_plans"], label_training=label)
     diag.update(identity=identity, counts=counts, weights={})
+    if hybrid is not None:
+        identity["return_learning"] = return_id
+        diag["imitation_heads"] = {}
+        diag["return_updates"] = out["return_updates"] = {}
     for head in HEADS:
         inputs = []
         for split in SPLITS:
@@ -346,7 +360,16 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
                         support[cell]['new_mass'] += float(weight)
                 diag["weights"][key]["support"] = {k:dict(v) for k,v in support.items()}
             inputs.append(((x-mu)/sd, y, w))
-        weights, info = _optimize(*inputs, parent, head, generation, cfg)
+        weights, info = _optimize(*inputs, actor, head, generation, cfg)
+        if hybrid is not None:
+            # Hold chooses the imitation checkpoint only. It cannot veto or tune
+            # a subsequent return update. The combined student is admitted once.
+            diag["imitation_heads"][head] = weights
+            weights, update = return_learning.improve(head, weights, mu, sd, hybrid["batch"])
+            update["fit_probes"] = return_learning.effect(
+                head, diag["imitation_heads"][head], weights, mu, sd, history, generation)
+            diag["return_updates"][head] = update
+            info["scope"] = "imitation_before_return_update"
         out[head+"_head"], out[head+"_diagnostics"] = weights, info
         diag[head] = info
     policy = ca.json_value(out)

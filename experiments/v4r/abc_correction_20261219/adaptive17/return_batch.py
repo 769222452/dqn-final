@@ -1,0 +1,298 @@
+"""Fit-only, bounded Monte Carlo policy improvement for the coverage curriculum.
+
+The labelled student visits determine the jobs *before* observing any alternative
+return. The independent NET replay is the paired reference, never the teacher.
+"""
+from collections import Counter
+from concurrent.futures import as_completed
+import gzip
+import json
+import traceback
+
+from . import coverage_design as grid, flights, return_rollout as roll
+from .contract import ROOT, c, check, digest, file_sha256, np, pc, save
+
+CASES, ATTEMPTS = 16, 4
+MAX_EXTRA = CASES * (1 + ATTEMPTS)
+SPEC = dict(schema='adaptive17/return-batch/1', selection_seed=172403,
+            quotas=dict(both_miss=12, teacher_only=2, student_hit=2),
+            fill=['both_miss', 'teacher_only', 'student_hit'],
+            balance='fewest already selected in region then seeded SHA256 rank',
+            cycle='alternate initial and uniform hash of reached later cycles, fallback initial',
+            proposals='active phase q,w; axial and joint sign sets alternate',
+            q_step=.06, w_step=.2, attempts=ATTEMPTS, max_flights=MAX_EXTRA,
+            reference='NET replay of current labelled fit visit, same frozen collector',
+            continuation='replace exactly one retained plan, close the loop with the collector',
+            reward='original terminal G difference, no shaping or imputation',
+            training='different requests and nonzero advantage with a completed safe winner',
+            reuse='current collector and round only; archive older policy-dependent comparisons')
+
+
+def _group(t, s):
+    return 'student_hit' if s else 'teacher_only' if t else 'both_miss'
+
+
+def select(fit, actor, r):
+    """No history, hold, admission, or panel outcomes enter the sample."""
+    check(len(fit)==grid.FIT and 1<=r<=grid.ROUNDS, 'return selection inventory')
+    counts = Counter()
+    pending = {}
+    rank = {}
+    for p in fit:
+        case = p['case']
+        k = case['case_id']
+        t, s = p['teacher']['row'], p['student']['row']
+        seed = case['scenario']['seed']
+        check(k not in pending and p['split']==case['split']=='fit'
+              and p['generation']==grid.ORIGIN+r and p['curriculum_round']==r
+              and case['scenario']['level']=='L2'
+              and grid.OFFSET['fit']+2000*r<=seed<grid.OFFSET['fit']+2000*r+grid.FIT
+              and k==t['case_id']==s['case_id']==f'cv17_fit_{seed}_0'
+              and t['seed']==s['seed']==seed and grid.TILES[p['tile']]['cell']==p['cell']
+              and s['controller']['policy_sha256']==actor
+              and t['controller'].get('policy_sha256') is None
+              and type(t['hit']) is type(s['hit']) is bool, 'foreign fit task/collector')
+        rank[k] = digest([SPEC['selection_seed'], r, k])
+        pending[k] = (p, _group(t['hit'], s['hit']))
+    selected = []
+    def take(group, limit):
+        for _ in range(limit):
+            keys = [k for k, (_, g) in pending.items() if g==group]
+            if not keys:
+                break
+            k = min(keys, key=lambda a:(counts[pending[a][0]['cell']], rank[a]))
+            p = pending.pop(k)[0]
+            counts[p['cell']] += 1
+            n = len(p['student']['plans'])
+            check(0<n<=25 and n==len(p['student']['labels']), 'invalid student plan count')
+            j = 0
+            if n>1 and (len(selected)+r)%2==0:
+                j = 1 + int(digest([rank[k],'cycle']),16) % (n-1)
+            # Each head sees both joint and single-coordinate trials.
+            joint = (len(selected)//2+r)%2==0
+            selected.append(dict(case=p['case'], cell=p['cell'], tile=p['tile'],
+                                 group=group, index=j, joint=joint,
+                                 teacher_hit=p['teacher']['row']['hit'],
+                                 student_hit=p['student']['row']['hit']))
+    for group in SPEC['fill']:
+        take(group,SPEC['quotas'][group])
+    for group in SPEC['fill']:
+        take(group,CASES-len(selected))
+    check(len(selected)==CASES, 'insufficient distinct fit cases')
+    return selected
+
+
+def proposals(index, prev, base, joint):
+    """Action = absolute retained plan. The later head can move at most DELTA."""
+    lo, hi = roll.bounds(prev)
+    u = np.asarray(base, float)
+    check(type(index) is int and 0<=index<25 and (prev is None)==(index==0)
+          and u.shape==(6,) and np.all(u>=lo-1e-12) and np.all(u<=hi+1e-12),
+          'invalid action context')
+    phase = pc.phase(index*pc.CYCLE,pc.SPEC['phases'])
+    signs = ((1,1),(1,-1),(-1,1),(-1,-1)) if joint else ((1,0),(-1,0),(0,1),(0,-1))
+    seen = {tuple(u):'unchanged'}
+    for q, w in signs:
+        raw = u.copy()
+        raw[phase] += q*SPEC['q_step']
+        raw[phase+3] += w*SPEC['w_step']
+        v = np.clip(raw,lo,hi)
+        skip = next((why for value,why in seen.items()
+                     if np.max(np.abs(v-value))<=1e-12),None)
+        seen.setdefault(tuple(v),'duplicate')
+        yield dict(raw=raw.tolist(), action=v.tolist(), skipped=skip)
+
+
+def design(fit, actor, r):
+    inventory = {p['case']['case_id']:p for p in fit}
+    selected = select(fit,actor,r)
+    jobs = {}
+    for i, row in enumerate(selected):
+        case, j = row['case'], row['index']
+        student = inventory[case['case_id']]['student']
+        plans = student['plans']
+        prev = plans[j-1][1] if j else None
+        row['trials'] = list(proposals(j,prev,plans[j][1],row['joint']))
+        jobs[f'{i:02d}_ref'] = (case,None)
+        for a,trial in enumerate(row['trials']):
+            if trial['skipped'] is None:
+                jobs[f'{i:02d}_{a}'] = (case,dict(index=j,action=trial['action']))
+    check(CASES<=len(jobs)<=MAX_EXTRA, 'return budget')
+    return selected,jobs
+
+
+def _worker(key, name, case, actor, intervention):
+    try:
+        record = roll.simulate(case,actor,intervention)
+        obj = dict(key=key,name=name,record=record)
+        return gzip.compress(c.encode(obj),compresslevel=2,mtime=0)
+    except Exception as exc:
+        err = dict(key=key,name=name,case=case,actor=actor,intervention=intervention,
+                   traceback=traceback.format_exc())
+        import time
+        save(ROOT/'errors'/key/(name+'_'+str(time.time_ns())+'.json'),err)
+        exc.add_note('return rollout '+key+' / '+name)
+        raise
+
+
+def _dispatch(folder, pool, key, jobs, actor, sealed):
+    paths = {k:folder/(k+'.json.gz') for k in jobs}
+    missing = {k for k,p in paths.items() if not p.exists()}
+    check(not sealed or not missing, 'incomplete sealed return archive')
+    check(not missing or (pool is not None and not (ROOT/'STOP').exists()), 'return batch stopped')
+    check(set(folder.glob('*.json.gz'))<=set(paths.values()),'unexpected return record')
+    if missing:
+        for k in paths.keys()-missing:
+            case,u=jobs[k]
+            roll.verify(_read(folder,key,k),case,actor,u)
+    # All reference and trial jobs share the existing pool with no per-case barrier.
+    futures = {pool.submit(_worker,key,k,case,actor,u):k
+               for k,(case,u) in jobs.items() if k in missing}
+    try:
+        for i,f in enumerate(as_completed(futures),1):
+            k = futures[f]
+            c.atom(paths[k],f.result())
+            print('RETURN_FLIGHT',folder.name,i,len(futures),k,flush=True)
+            check(not (ROOT/'STOP').exists(),'STOP')
+    except BaseException:
+        for f in futures:
+            f.cancel()
+        raise
+    check(set(folder.glob('*.json.gz'))==set(paths.values()), 'return job inventory')
+    return {k:file_sha256(p) for k,p in paths.items()}
+
+
+def _read(folder, key, name):
+    data = (folder/(name+'.json.gz')).read_bytes()
+    obj = json.loads(gzip.decompress(data), object_pairs_hook=flights._unique_keys)
+    check(set(obj)=={'key','name','record'} and obj['key']==key and obj['name']==name,
+          'return job binding')
+    return obj['record']
+
+
+def _reference(ref, student, case, actor):
+    roll.verify(ref,case,actor)
+    data = ref['data']
+    fields = ('case_id','seed','G','hit','failure_category','t_end','range_km','V_end','n_switches')
+    check(data['plans']==student['plans'] and
+          all(student['row'][k]==data['row'][k] for k in fields)
+          and [d['obs'] for d in ref['decisions']]==[x[0] for x in student['labels']],
+          'NET reference differs from labelled student visit')
+
+
+def _outcome(record):
+    row = record['data']['row']
+    return {k:row[k] for k in ('G','hit','failure_category','physical_violation','t_end',
+                                'dD_km','dV_mps','min_margin','n_switches','wall_s')}
+
+
+def compare(ref, branch, case, actor, intervention):
+    delta = roll.paired(ref,branch,case,actor,intervention)
+    a, b = _outcome(ref), _outcome(branch)
+    advantage = b['G']-a['G']
+    check(np.isfinite(advantage) and advantage==delta['advantage'], 'invalid terminal advantage')
+    better = b if advantage>0 else a
+    if not delta['request_changed']:
+        check(advantage==0 and not delta['execution_changed'] and not delta['trajectory_changed'],
+              'nondeterministic unchanged request')
+        status = 'unchanged_request'
+    elif not advantage:
+        status = 'zero'
+    elif better['physical_violation'] or better['failure_category'] not in ('COMPLETED_HIT','COMPLETED_MISS'):
+        status = 'unsafe_winner'
+    else:
+        status = 'used'
+    evidence = dict(delta, outcome=b, status=status,
+                    rescued=bool(b['hit'] and not a['hit']), lost=bool(a['hit'] and not b['hit']))
+    example = None
+    if status=='used':
+        j = intervention['index']
+        decision = ref['decisions'][j]
+        example = dict(case_id=case['case_id'],index=j,obs=decision['obs'],prev=decision['prev'],
+                       base=decision['action'],action=intervention['action'],advantage=advantage)
+    return evidence,example
+
+
+def _reduce(folder,key,selected,fit,actor):
+    visits = {p['case']['case_id']:p['student'] for p in fit}
+    pairs, examples = [], []
+    stats = Counter(references=len(selected),branches=0,skipped=0,positive=0,negative=0,
+                    zero=0,trainable=0,rescued=0,lost=0)
+    failures, reasons, support = Counter(), Counter(), Counter()
+    by_group = {}
+    for i,row in enumerate(selected):
+        case,j = row['case'],row['index']
+        head='correction' if j else 'plan'
+        support[(row['group'],head,'joint' if row.get('joint') else 'axial')]+=1
+        group=by_group.setdefault(row['group'],Counter(references=0))
+        group['references']+=1
+        ref = _read(folder,key,f'{i:02d}_ref')
+        _reference(ref,visits[case['case_id']],case,actor)
+        outcomes = []
+        for a,trial in enumerate(row['trials']):
+            if trial['skipped'] is not None:
+                reasons[trial['skipped']] += 1
+                stats['skipped'] += 1
+                outcomes.append(dict(status=trial['skipped'],advantage=None))
+                continue
+            branch = _read(folder,key,f'{i:02d}_{a}')
+            value,ex = compare(ref,branch,case,actor,dict(index=j,action=trial['action']))
+            outcomes.append(value)
+            failures[value['outcome']['failure_category']] += 1
+            reasons[value['status']] += 1
+            adv = value['advantage']
+            stats['branches'] += 1
+            sign='positive' if adv>0 else 'negative' if adv<0 else 'zero'
+            stats[sign] += 1
+            group[sign] += 1
+            if ex is not None:
+                examples.append(ex)
+        # Independent cases with at least one rescue/loss, not a policy success rate.
+        for flag in ('rescued','lost'):
+            count=int(any(x.get(flag) for x in outcomes))
+            stats[flag]+=count
+            group[flag]+=count
+        pairs.append(dict(case_id=case['case_id'],group=row['group'],index=j,
+                          reference=_outcome(ref),trials=outcomes))
+    stats['trainable'] = len(examples)
+    summary = dict(stats, branch_categories=dict(failures),statuses=dict(reasons),
+                   selected=dict(Counter(x['group'] for x in selected)),
+                   group_outcomes={k:dict(v) for k,v in by_group.items()},
+                   support=[dict(group=g,head=h,moves=m,n=n) for (g,h,m),n in sorted(support.items())],
+                   informative_tasks=len({x['case_id'] for x in examples}),
+                   eligible_by_head=dict(Counter('correction' if x['index'] else 'plan' for x in examples)))
+    return dict(summary=summary,pairs=pairs,examples=examples)
+
+
+def run(pool, experiment, r, actor, fit, *, verify=False):
+    """Strictly replay even incomplete receipts. Only genuinely absent jobs may run."""
+    selected,jobs = design(fit,actor,r)
+    folder = ROOT/'returns'/f'r{r:02d}'
+    spec = dict(experiment=experiment,round=r,actor=actor,protocol=SPEC,selected=selected)
+    key = digest(spec)
+    def write(filename, value):
+        path = folder/filename
+        if verify:
+            check(path.read_bytes()==c.encode(value),'return archive drift '+filename)
+        else:
+            save(path,value)
+    write('jobs.json',dict(spec,key=key))
+    sealed = verify or (folder/'receipt.json').exists() or (ROOT/f'fits/r{r:02d}.json').exists()
+    if sealed:
+        receipt=c.read(folder/'receipt.json')
+        check(receipt['key']==key and receipt['n']==len(jobs)
+              and receipt['files']=={k:file_sha256(folder/(k+'.json.gz')) for k in jobs
+                                     if (folder/(k+'.json.gz')).is_file()}
+              and len(receipt['files'])==len(jobs),'incomplete or changed return records')
+    files = _dispatch(folder,pool,key,jobs,actor,sealed)
+    batch = _reduce(folder,key,selected,fit,actor)
+    summary = batch['summary']
+    check(len(jobs)==summary['references']+summary['branches']
+          and summary['branches']+summary['skipped']==CASES*ATTEMPTS, 'missing return pair')
+    receipt = dict(key=key,n=len(jobs),summary=summary,files=files,
+                   batch=digest(batch),examples=digest(batch['examples']))
+    write('advantages.json',batch)
+    write('receipt.json',receipt)
+    print('RETURN_CHECKED',r,summary,flush=True)
+    return dict(experiment=experiment,round=r,actor=actor,flights=len(jobs),evidence=digest(receipt),
+                summary=summary,examples=batch['examples'],examples_sha256=receipt['examples'])

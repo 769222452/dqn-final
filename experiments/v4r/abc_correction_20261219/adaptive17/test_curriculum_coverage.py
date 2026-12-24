@@ -192,9 +192,13 @@ class CoverageSpec(TestCase):
     def test_stalled_high_speed_must_not_drop_corners_from_evaluation(self):
         self._schedule(True)
 
-    def _schedule(self,blocked):
+    def test_full_hybrid_schedule_including_three_resets(self):
+        self._schedule(False,hybrid=True)
+
+    def _schedule(self,blocked,hybrid=False):
         study=object.__new__(run.Curriculum)
         study.scheme,study.expanded=p,True
+        study.hybrid,study.pool=hybrid,None
         study.history,study.trajectory,study.training=[],[],[]
         study.registry=set()
         study.depths=p.depths()
@@ -207,17 +211,31 @@ class CoverageSpec(TestCase):
         t.claim(study.panel,study.registry)
         store={}
         study.save=lambda name,obj:store.update({name:deepcopy(obj)})
+        def explore(pool,key,r,actor,visits,verify):
+            self.assertTrue(hybrid)
+            self.assertEqual(actor,study.behavior['sha256'])
+            self.assertEqual(len(visits),320)
+            self.assertTrue(all(x['split']=='fit' and x['generation']==11+r for x in visits))
+            self.assertTrue(all(x['student']['row']['controller']['policy_sha256']==actor for x in visits))
+            self.assertNotIn(f'r{r:02d}_admit',store)
+            return dict(flights=80,evidence=t.digest(['evidence',r]),
+                        summary=dict(references=16,branches=64,skipped=0,positive=0,negative=1,
+                                     zero=63,trainable=1,rescued=0,lost=0))
         def fit(r):
             key=t.digest(['synthetic',r])
             diag=dict(visits=[dict(case_id=x['case']['case_id'],split=x['split'],cell=x['cell'],tile=x['tile'],
                                    teacher_hit=True,student_hit=True,raw=25,used=25,plan=1,correction=24)
                               for x in study.trajectory[-352:]],
                       weights={k:dict(support={}) for k in ['train_plan','train_correction']})
+            if hybrid:
+                self.assertEqual(study.improvement['batch']['evidence'],t.digest(['evidence',r]))
+                diag['return_updates']=dict(plan={},correction={})
             store[f'r{r:02d}.json']=dict(diagnostics=diag)
             return dict(sha256=key)
         study.fit=fit
         def fly(tag,points,models,collect=False):
             study.total+=len(points)*len(models)
+            store[tag]=True
             if tag=='evaluation':
                 self.assertEqual(set(models),{'champion'})
                 return {'champion':[dict(row=fixture_row(a,'champion',store['frozen.json'],hit=i!=1))
@@ -231,17 +249,21 @@ class CoverageSpec(TestCase):
                     for s in out[m]:del s['row']['controller']['policy_sha256']
             return out
         study.fly=fly
-        with patch.object(run,'file_sha256',return_value='synthetic'),redirect_stdout(io.StringIO()), \
+        with patch.object(run.return_batch,'run',side_effect=explore), \
+                patch.object(run,'file_sha256',return_value='synthetic'),redirect_stdout(io.StringIO()), \
                 patch.object(t.c,'read',side_effect=lambda f:store[f.name]):
             for r in range(1,13):study.advance(r)
         expected=p.depths(3)
         if blocked:expected.update(fast=1,short_fast=0,long_fast=0)
         self.assertEqual(study.depths,expected)
         self.assertTrue(all(e['champion_after']==source.MODEL for e in study.history))
-        self.assertLessEqual(study.total+p.EVAL_N,p.MAX_FLIGHTS)
+        self.assertLessEqual(study.total+p.EVAL_N,run.return_learning.SPEC['max_flights'] if hybrid else p.MAX_FLIGHTS)
         frozen=dict(experiment=study.key,history_sha=t.digest(study.history),applied=source.MODEL,
                     models=dict(champion=source.MODEL),depths=study.depths,accepted=[],
                     teacher_sha=t.c.teacher_model()['sha256'],panel_sha=t.digest(study.panel))
+        if hybrid:
+            frozen.update(hybrid=True,return_protocol=t.digest(run.return_learning.SPEC))
+            self.assertEqual([e['generation'] for e in study.history if e['lineage']['rollback']],[4,7,10])
         store['frozen.json']=frozen
         rows=run.outcome(fly('evaluation',study.panel,dict(champion=study.champion)))
         files=rep.render(study.panel,rows,study.history,frozen)
@@ -255,6 +277,7 @@ class CoverageSpec(TestCase):
             self.assertEqual(stats['opened']['n'],'1200')
             self.assertNotIn('unopened',stats)
         self.assertNotIn('paired.csv',files)
+        self.assertEqual('return_learning.csv' in files,hybrid)
         self.assertEqual(len(files['training_tiles.csv'].splitlines()),1201)
         with self.assertRaises(ValueError):rep.render(study.panel,dict(rows,start=[]),study.history,frozen)
         with self.assertRaises(ValueError):rep.render(study.panel,{'champion':rows['champion'][:-1]},study.history,frozen)

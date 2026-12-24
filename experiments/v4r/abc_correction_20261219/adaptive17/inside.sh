@@ -12,6 +12,7 @@ case "$profile" in
  sequential) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_sequential" ;;
  curriculum) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_curriculum" ;;
  coverage) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_coverage" ;;
+ hybrid) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_hybrid" ;;
  center|full|refine|checkpoint) export ADAPTIVE17_PROFILE=center ;;
  *) exit 2 ;;
 esac
@@ -28,7 +29,7 @@ test -z "$(git status --porcelain -- src configs scripts tests experiments/v4r/p
 sha256sum --quiet -c "$D/adaptive17/baselines/source.sha256"
 sha256sum --quiet -c "$D/adaptive17/baselines/teacher_source.sha256"
 cd "$D"
-if [ "$profile" = curriculum ] || [ "$profile" = coverage ]; then
+if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hybrid ]; then
  test "$#" = 2
  parent="$H/deployment/adaptive17_center_6e69cf7f2e71_results"
  sequential="$H/deployment/adaptive17_seq_34dab15bdbce_b_sequential"

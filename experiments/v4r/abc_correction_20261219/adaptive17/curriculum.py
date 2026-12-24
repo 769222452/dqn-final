@@ -9,6 +9,7 @@ import traceback
 
 from . import contract as t, learn, flights, curriculum_design as plan
 from . import coverage_design as coverage, coverage_report
+from . import return_batch, return_learning, return_lineage
 from . import curriculum_source as source, curriculum_report as report
 from .contract import ROOT, c, ca, check, digest, file_sha256
 from .run import hashes
@@ -16,7 +17,7 @@ from .sequential import publish, outcome, update
 from .sequential_design import archive
 
 
-def seal(mode,*,expanded=False):
+def seal(mode,*,expanded=False,hybrid=False):
     scheme=coverage if expanded else plan
     panel=scheme.sample(scheme.depths(scheme.LIMIT),0,'evaluation')
     t.claim(panel,set())
@@ -25,6 +26,9 @@ def seal(mode,*,expanded=False):
     body=dict(schema='adaptive17/coverage11/1' if expanded else 'adaptive17/continuation11/1',
               design=scheme.SPEC,environment=env,
               source=source.SEQ_ID,source_complete=source.COMPLETE,start=source.MODEL,panel_sha=digest(panel))
+    if hybrid:
+        check(expanded,'return updates require coverage sampling')
+        body.update(schema='adaptive17/coverage11-hybrid/1',hybrid=return_learning.SPEC)
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
     publish('panels.json',panel,mode!='check')
@@ -33,10 +37,14 @@ def seal(mode,*,expanded=False):
 
 class Curriculum:
     expanded=False
+    hybrid=False
     scheme=plan
 
-    def __init__(self,info,panel,inputs,*,verify=False,expanded=False):
+    def __init__(self,info,panel,inputs,*,verify=False,expanded=False,hybrid=False):
         self.expanded=expanded
+        self.hybrid=hybrid
+        check((not hybrid or expanded) and info.get('hybrid')==(return_learning.SPEC if hybrid else None),
+              'wrong return learning contract')
         self.scheme=coverage if expanded else plan
         check(info['design']==self.scheme.SPEC,'wrong sampling profile')
         self.key=info['id']
@@ -60,9 +68,13 @@ class Curriculum:
     def save(self,name,obj):
         publish(name,obj,self.verify)
 
+    def charge(self,n):
+        cap=return_learning.SPEC['max_flights'] if self.hybrid else self.scheme.MAX_FLIGHTS
+        self.total+=n
+        check(self.total<=cap,'invalid flight budget')
+
     def fly(self,tag,points,models,collect=False):
-        self.total+=len(points)*len(models)
-        check(self.total<=self.scheme.MAX_FLIGHTS,'invalid flight budget')
+        self.charge(len(points)*len(models))
         if self.verify:
             return archive(ROOT,tag,self.key,points,models,collect)
         return flights.phase(self.pool,self.key,tag,points,models,collect)
@@ -83,15 +95,16 @@ class Curriculum:
         fit=self.draw(r,'fit')
         points=fit+self.draw(r,'hold')
         tag=f'r{r:02d}_collect'
-        self.collectors[str(g)]=self.latest['sha256']
-        raw=self.fly(tag,points,dict(teacher=None,student=self.latest),True)
+        actor=self.behavior if self.hybrid else self.latest
+        self.collectors[str(g)]=actor['sha256']
+        raw=self.fly(tag,points,dict(teacher=None,student=actor),True)
         self.training.append(file_sha256(ROOT/'packets'/tag/'receipt.json'))
         self.trajectory.extend(dict(p,teacher=a,student=b)
             for p,a,b in zip(points,raw['teacher'],raw['student'],strict=True))
         # Only actual fit trajectories of the retained actor establish mastery.
         # When roles coincide, its student flight already supplies that exact result.
         refs={k:v[:len(fit)] for k,v in raw.items()}
-        if self.champion['sha256']==self.latest['sha256']:
+        if self.champion['sha256']==actor['sha256']:
             refs['retained']=refs['student']
         else:
             refs.update(self.fly(f'r{r:02d}_retained',fit,dict(retained=self.champion)))
@@ -101,6 +114,18 @@ class Curriculum:
               'fit', {k:(v['hits'],v['n']) for k,v in snapshot['fit_metrics'].items()},flush=True)
         return snapshot,t.metrics([x['row'] for x in raw['student']])
 
+    def explore(self,r):
+        # The only rows forwarded to autonomous exploration are this round's
+        # fresh fit visits in the exact order of the sealed sampling manifest.
+        start=len(self.trajectory)-coverage.FIT-coverage.HOLD
+        fit=self.trajectory[start:start+coverage.FIT]
+        manifest=coverage.sample(self.depths,r,'fit',**self.sampling_args())
+        check([{k:v for k,v in p.items() if k not in ('teacher','student')} for p in fit]==manifest,
+              'return selection does not match current fit manifest')
+        batch=return_batch.run(self.pool,self.key,r,self.behavior['sha256'],fit,verify=self.verify)
+        self.charge(batch['flights'])
+        self.improvement=dict(actor=self.behavior,decisions=self.history,batch=batch)
+
     def fit(self,r):
         parent=self.latest
         g=plan.ORIGIN+r
@@ -108,8 +133,11 @@ class Curriculum:
         check(old['generation']==g-1 and old['experiment']==(source.SEQ_ID if r==1 else self.key)
               and len(self.training)==r and not old.get('pooled_diagnostic'),'wrong training lineage')
         name=f'fits/r{r:02d}.json'
-        binding=digest(dict(experiment=self.key,generation=g,source=source.COMPLETE,
-                            training=self.training,parent=parent['sha256']))
+        binding_info=dict(experiment=self.key,generation=g,source=source.COMPLETE,
+                          training=self.training,parent=parent['sha256'])
+        if self.hybrid:
+            binding_info['return_learning']=return_learning.binding(parent,self.key,g,self.improvement)
+        binding=digest(binding_info)
         if self.verify or (ROOT/name).exists():
             fit=c.read(ROOT/name)
             d=fit['diagnostics']
@@ -119,7 +147,8 @@ class Curriculum:
             start=time.monotonic()
             candidate,d=learn.fit(self.trajectory,parent,g,self.key,
                 import_center=(source.SEQ_ID,source.MODEL) if r==1 else None,
-                region_area=coverage.AREA if self.expanded else None)
+                region_area=coverage.AREA if self.expanded else None,
+                **(dict(hybrid=self.improvement) if self.hybrid else {}))
             check(flights.publish_model(candidate)==d['policy'],'candidate hash')
             self.save(name,dict(binding=binding,diagnostics=d,digest=digest(d),seconds=time.monotonic()-start))
         meta=candidate['fit_identity']
@@ -132,13 +161,24 @@ class Curriculum:
               'fit lineage or history drift')
         if self.expanded:
             coverage_report.check_labels(self.trajectory[-(coverage.FIT+coverage.HOLD):],d,g)
+        if self.hybrid:
+            return_learning.validate_visits(self.trajectory,g,self.improvement['batch'])
+            return_learning.audit(parent,self.key,g,self.improvement,candidate,d,self.trajectory)
+        else:
+            check('return_learning' not in meta,'unexpected return policy')
         return candidate
 
     def advance(self,r):
         n=self.total
-        collector=self.latest['sha256']
         before=self.champion['sha256']
+        if self.hybrid:
+            lineage=return_lineage.parents(self.history,self.latest['sha256'],before)
+            self.behavior=self.champion if lineage['rollback'] else self.latest
+            print('TRAINING_PARENT',r,lineage,flush=True)
+        collector=(self.behavior if self.hybrid else self.latest)['sha256']
         snapshot,stats=self.collect(r)
+        if self.hybrid:
+            self.explore(r)
         points=self.draw(r,'admit',snapshot['groups'])
         admission=self.scheme.admission(snapshot,r,points,**self.sampling_args())
         self.save(f'targets/r{r:02d}_assignment.json',admission)
@@ -151,6 +191,11 @@ class Curriculum:
                   gate=gate,collector_metrics=stats,new_flights=self.total-n)
         if self.expanded:
             diag=c.read(ROOT/f'fits/r{r:02d}.json')['diagnostics']
+            if self.hybrid:
+                batch=self.improvement['batch']
+                item['lineage']=lineage
+                item['returns']=dict(flights=batch['flights'],evidence=batch['evidence'],
+                                     summary=batch['summary'],updates=diag['return_updates'])
             item['coverage']=coverage_report.summarize(diag,r,snapshot)
             item['tiles']=coverage_report.tile_counts(diag['visits'])
             self.save(f'coverage/r{r:02d}.json',item['coverage'])
@@ -171,13 +216,20 @@ class Curriculum:
         selected=dict(experiment=self.key,history_sha=digest(self.history),depths=self.depths,
                       applied=self.champion['sha256'],accepted=[e['generation'] for e in self.history
                                                                if e['gate']['accepted']])
+        if self.hybrid:
+            selected.update(hybrid=True,return_protocol=digest(return_learning.SPEC))
         self.save('selected.json',selected)
         frozen=dict(selected,models={k:v['sha256'] if v else None for k,v in models.items()},
                     panel_sha=digest(self.panel),teacher_sha=c.teacher_model()['sha256'])
         self.save('frozen.json',frozen)
         print('FROZEN',selected,flush=True)
         rows=outcome(self.fly('evaluation',self.panel,models))
-        check(self.total==sum(c.read(p)['n'] for p in (ROOT/'packets').glob('*/receipt.json'))
+        counts=sum(c.read(p)['n'] for p in (ROOT/'packets').glob('*/receipt.json'))
+        if self.hybrid:
+            receipts=list((ROOT/'returns').glob('*/receipt.json'))
+            check(len(receipts)==plan.ROUNDS,'wrong return phase count')
+            counts+=sum(c.read(p)['n'] for p in receipts)
+        check(self.total==counts
               ==sum(h['new_flights'] for h in self.history)+len(models)*len(self.panel),'incomplete inventory')
         files=(coverage_report if self.expanded else report).render(self.panel,rows,self.history,frozen)
         for name,buf in files.items():
@@ -192,18 +244,20 @@ class Curriculum:
 
 
 def main(mode,original,seqroot,profile='curriculum'):
-    check(profile in ('curriculum','coverage'),'invalid study profile')
-    expanded=profile=='coverage'
+    check(profile in ('curriculum','coverage','hybrid'),'invalid study profile')
+    expanded=profile!='curriculum'
+    hybrid=profile=='hybrid'
     if expanded:
-        check(ROOT.name.endswith('_coverage'), 'need a dedicated coverage directory')
+        check(ROOT.name.endswith('_'+profile), 'need a dedicated coverage or hybrid directory')
     check(mode in ('check','run','verify') and all(p!=ROOT and not p.is_relative_to(ROOT)
           and not ROOT.is_relative_to(p) for p in (original,seqroot)), 'invalid paths')
     if mode=='check':
         model=source.preflight(original,seqroot)
-        info,panel=seal(mode,expanded=expanded)
-        print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),coverage.MAX_FLIGHTS if expanded else plan.MAX_FLIGHTS,flush=True)
+        info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
+        cap=return_learning.SPEC['max_flights'] if hybrid else (coverage if expanded else plan).MAX_FLIGHTS
+        print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),cap,flush=True)
         return
-    info,panel=seal(mode,expanded=expanded)
+    info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
     if mode=='verify':
         receipt=c.read(ROOT/'complete.json')
         check(receipt['files']==hashes(ROOT) and receipt['experiment']==info['id'],'archive changed')
@@ -213,7 +267,8 @@ def main(mode,original,seqroot,profile='curriculum'):
         check(not (ROOT/'complete.json').exists() and not (ROOT/'STOP').exists(),'done or stopped')
         job=os.environ['SLURM_JOB_ID']
         t.save(ROOT/'jobs'/f'{job}.json',dict(job=job,experiment=info['id'],affinity=sorted(os.sched_getaffinity(0))))
-    study=Curriculum(info,panel,source.load(original,seqroot),verify=mode=='verify',expanded=expanded)
+    study=Curriculum(info,panel,source.load(original,seqroot),verify=mode=='verify',
+                     expanded=expanded,hybrid=hybrid)
     print('CENTER_LOADED',study.start['sha256'],len(study.trajectory),flush=True)
     if mode=='verify':
         study.execute()

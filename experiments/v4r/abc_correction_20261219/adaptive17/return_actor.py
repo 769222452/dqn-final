@@ -1,0 +1,202 @@
+"""One conservative policy-improvement step after the DAgger holdout selection.
+
+Only pairs measured under the current collector belong here. The caller audits
+the two flights, their shared prefix, task return and safety before calling us.
+The hidden features of the selected DAgger head stay frozen. Its output layer
+learns directly from preferences between *retained* plans. The resulting
+student still needs independent paired closed-loop admission.
+"""
+from collections import Counter
+
+import center17 as c
+
+np, pc, check = c.np, c.pc, c.check
+SPEC = dict(
+    schema="adaptive17/return-actor/1",
+    preferred="positive: intervention; negative: baseline; zero: no update",
+    mass="equal informative cases; equal nonzero pairs within case; changed axes only",
+    advantage_cap=1., ridge=.10, max_logit_change=.20,
+    fit="one ridge step on frozen tanh features towards retained preferred plans",
+    guard="no positive retained shift along any measured harmful joint direction",
+    projection_sweeps=32, backtracks=12, tolerance=1e-12,
+)
+
+
+def _array(value, shape):
+    a = np.asarray(value)
+    check(a.shape == shape and a.dtype.kind in "iuf" and np.isfinite(a).all(),
+          "invalid actor input or shape")
+    return a.astype(float)
+
+
+def _pairs(head, examples):
+    """Map absolute retained plans back to the head's fixed sigmoid coordinates.
+
+    For corrections the representable interval shrinks at a physical boundary.
+    Comparisons use the clipped retained output, so two raw deltas clipped to
+    the same plan cannot produce a fictitious learning signal.
+    """
+    lo, hi = pc.bounds(c.CFG)
+    eps = SPEC["tolerance"]
+    rows, states = {}, {}
+    for e in examples:
+        check(isinstance(e, dict) and e.get("split", "fit") == "fit" and
+              {"case_id", "index", "obs", "prev", "base", "action", "advantage"} <= e.keys(),
+              "invalid fit pair")
+        key, i, adv = e["case_id"], e["index"], e["advantage"]
+        check(isinstance(key, str) and key and type(i) is int and 0 <= i < 25 and
+              (i == 0) == (head == "plan") and (e["prev"] is None) == (i == 0),
+              "wrong case, head or cycle")
+        check(not isinstance(adv, (bool, np.bool_)) and
+              isinstance(adv, (int, float, np.integer, np.floating)) and np.isfinite(adv),
+              "invalid paired return")
+        obs = _array(e["obs"], (pc.OBS_DIM,))
+        prev = _array(e["prev"] if i else pc.U0, (6,))
+        check(np.array_equal(obs[-6:], prev) and abs(obs[3]-i*pc.CYCLE/1200.) <= eps,
+              "observation and plan memory disagree")
+        b, a = _array(e["base"], (6,)), _array(e["action"], (6,))
+        plans = np.stack([prev, b, a])
+        check((plans >= lo-eps).all() and (plans <= hi+eps).all() and
+              (not i or (np.abs(plans[1:]-prev) <= pc.DELTA+eps).all()),
+              "unexecutable plan pair")
+        state = (tuple(obs), tuple(b))
+        check(states.setdefault((key, i), state) == state, "inconsistent baseline state")
+        token = (key, i, tuple(a))
+        check(token not in rows and np.max(np.abs(a-b)) > eps, "duplicate or identical action")
+        origin, scale = (prev-pc.DELTA, 2*pc.DELTA) if i else (lo, hi-lo)
+        lower = np.maximum(0., (lo-origin)/scale)
+        upper = np.minimum(1., (hi-origin)/scale)
+        base, action = np.clip((plans[1:]-origin)/scale, lower, upper)
+        rows[token] = (key, obs, base, action, lower, upper, float(adv))
+    return [rows[k] for k in sorted(rows)]
+
+
+def _step(features, desired, weight):
+    """Ridge in logit space, anchored to the DAgger output layer."""
+    update = np.zeros((features.shape[1], 6))
+    for j, (d, w) in enumerate(zip(desired.T, weight.T)):
+        if not np.any(w):
+            continue
+        gram = (features.T*w) @ features + SPEC["ridge"]*np.eye(features.shape[1])
+        update[:, j] = np.linalg.solve(gram, features.T @ (w*d))
+    return update
+
+
+def _retain(logits, low, high):
+    return np.clip(pc.squash(np.clip(logits, -700., 700.), 0., 1.), low, high)
+
+
+def _protect(step, features, z, start, low, high, forbidden):
+    """A bad *joint* action does not make each of its coordinates harmful.
+
+    Project the proposed update onto the local half-spaces defined by the
+    secants of the clipped sigmoid. These are only a solver heuristic. Always
+    check the actual retained changes, including after any backtracking.
+    """
+    tol, cap = SPEC["tolerance"]/2, SPEC["max_logit_change"]
+    neg = np.flatnonzero(np.any(forbidden, axis=1))
+    # Bounded tanh features and column L1 bounds limit logit drift at any
+    # input. Sigmoid is 1/4-Lipschitz and clipping is nonexpansive.
+    step /= np.maximum(1., np.abs(step).sum(axis=0)/cap)
+    for _ in range(SPEC["projection_sweeps"]):
+        ok = True
+        for i in neg:
+            dz = features[i] @ step
+            shift = _retain(z[i]+dz, low[i], high[i])-start[i]
+            toward = forbidden[i] @ shift
+            if toward > tol:
+                ok = False
+                slope = np.divide(shift, dz, out=np.zeros_like(shift), where=dz != 0.)
+                normal = np.outer(features[i], slope*forbidden[i])
+                step -= normal*(toward/np.sum(normal**2))
+        if ok:
+            return step, []
+        step /= np.maximum(1., np.abs(step).sum(axis=0)/cap)
+    # Freeze the affected columns if opposing constraints do not settle.
+    # A frozen column may unbalance another joint pair, so check again.
+    blocked = np.zeros(6, bool)
+    for _ in range(6):
+        shift = _retain(z+features @ step, low, high)-start
+        violated = (shift*forbidden).sum(axis=1) > tol
+        if not violated.any():
+            break
+        blocked |= np.any(forbidden[violated], axis=0)
+        step[:, blocked] = 0.
+    return step, np.flatnonzero(blocked).tolist()
+
+
+def improve(head, weights, mean, std, examples):
+    """Return a new single head and audit diagnostics without touching the input."""
+    check(head in ("plan", "correction") and len(weights) == 6, "invalid student head")
+    h, n = pc.HIDDEN, pc.OBS_DIM
+    shapes = [(n, h), (h,), (h, h), (h,), (h, 6), (6,)]
+    params = [_array(p, shape) for p, shape in zip(weights, shapes)]
+    mean, std = _array(mean, (n,)), _array(std, (n,))
+    check((std > 0.).all(), "invalid actor scale")
+    rows = _pairs(head, examples)
+    active = [r for r in rows if r[-1] != 0.]
+    counts = Counter(r[0] for r in active)
+    before = [p.tolist() for p in params]
+    info = dict(head=head, n=len(rows), cases=len({r[0] for r in rows}),
+                positive=sum(r[-1] > 0 for r in rows), negative=sum(r[-1] < 0 for r in rows),
+                zero=len(rows)-len(active), informative_cases=len(counts),
+                before_sha256=c.digest(before), after_sha256=c.digest(before),
+                changed=False, step_fraction=0., parameter_l2=0., logit_bound=0.,
+                max_retained_shift=0., mean_retained_shift=0., blocked_axes=[],
+                loss_before=None, loss_after=None, max_case_mass=0., max_bad_projection=0.)
+    if not active:
+        return before, info
+
+    ids, obs, b, a, low, high, adv = zip(*active)
+    b, a, low, high, adv = map(np.asarray, (b, a, low, high, adv))
+    x = (np.asarray(obs)-mean)/std
+    z, acts = pc.forward(params, x)
+    check(np.isfinite(x).all() and np.isfinite(z).all(), "nonfinite policy outputs")
+    features = np.column_stack((acts[-2], np.ones(len(active))))
+
+    start = _retain(z, low, high)
+    mask = np.abs(a-b) > SPEC["tolerance"]
+    check(mask.any(axis=1).all(), "indistinguishable plans after clipping")
+    preferred = np.where((adv > 0)[:, None], a, b)
+    forbidden = np.where((adv < 0)[:, None], (a-b)/np.linalg.norm(a-b, axis=1, keepdims=True), 0.)
+    mass = np.minimum(1., np.abs(adv)/SPEC["advantage_cap"])
+    mass /= np.array([len(counts)*counts[key] for key in ids])
+    weight = mask * (mass / mask.sum(axis=1))[:, None]
+    by_case = Counter()
+    for key, value in zip(ids, mass):
+        by_case[key] += float(value)
+    info["max_case_mass"] = max(by_case.values())
+    # A sigmoid moves at most one quarter of the logit step. Aim for a
+    # conservative move towards the better endpoint, even in saturation.
+    cap = SPEC["max_logit_change"]
+    desired = np.clip(4.*(preferred-start), -cap, cap)
+    desired[np.abs(preferred-start) <= SPEC["tolerance"]] = 0.
+    update = _step(features, desired, weight)
+
+    def loss(pred):
+        return float(np.sum(weight * (pred-preferred)**2))
+
+    info["loss_before"] = info["loss_after"] = loss(start)
+    for k in range(SPEC["backtracks"]+1):
+        step, info["blocked_axes"] = _protect(
+            update*2.**-k, features, z, start, low, high, forbidden)
+        trial = params[:-2] + [params[-2]+step[:-1], params[-1]+step[-1]]
+        diff = np.vstack([trial[-2]-params[-2], trial[-1]-params[-1]])
+        if not np.any(diff):
+            break
+        candidate = _retain(pc.forward(trial, x)[0], low, high)
+        shift = candidate-start
+        bound = float(np.abs(diff).sum(axis=0).max())
+        bad_projection = float((forbidden*shift).sum(axis=1).max(initial=0.))
+        if (np.max(np.abs(shift)*mask) > SPEC["tolerance"] and
+                loss(candidate) < info["loss_before"] and
+                bad_projection <= SPEC["tolerance"] and
+                bound <= cap + SPEC["tolerance"]):
+            out = [p.tolist() for p in trial]
+            info.update(changed=True, after_sha256=c.digest(out), step_fraction=2.**-k,
+                        loss_after=loss(candidate), parameter_l2=float(np.linalg.norm(diff)),
+                        logit_bound=bound, max_retained_shift=float(np.abs(shift).max()),
+                        mean_retained_shift=float(np.abs(shift).mean()),
+                        max_bad_projection=bad_projection)
+            return out, info
+    return before, info

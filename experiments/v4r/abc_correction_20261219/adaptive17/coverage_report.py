@@ -1,7 +1,7 @@
 """Training support by region and single-policy evaluation on the full rectangle."""
 from collections import Counter, defaultdict
 
-from . import coverage_design as plan, curriculum_source, evidence, report, sequential_report
+from . import coverage_design as plan, curriculum_source, evidence, report, return_lineage, sequential_report
 from .contract import c, check, digest, pc
 
 
@@ -88,18 +88,95 @@ def summarize(diag,r,snapshot):
     return result
 
 
+RETURN_COUNTS=('references','branches','skipped','positive','negative','zero','trainable','rescued','lost')
+
+
+def _return_count(record):
+    """Audit full reference flights and executed branches, excluding skipped requests."""
+    check(isinstance(record,dict) and sequential_report._sha(record.get('evidence'))
+          and isinstance(record.get('updates'),dict)
+          and all(isinstance(record['updates'].get(k),dict) for k in ('plan','correction'))
+          and isinstance(record.get('summary'),dict),'missing return evidence')
+    s=record['summary']
+    check(all(type(s.get(k)) is int and s[k]>=0 for k in RETURN_COUNTS)
+          and s['references']==16 and s['branches']+s['skipped']==4*s['references']
+          and s['branches']==s['positive']+s['negative']+s['zero']
+          and s['trainable']<=s['positive']+s['negative']
+          and s['rescued']+s['lost']<=min(s['references'],s['branches'])
+          and type(record.get('flights')) is int
+          and record['flights']==s['references']+s['branches']<=80,'invalid return flight counts')
+    for key,total in [('selected',s['references']),('statuses',64),('branch_categories',s['branches']),
+                      ('eligible_by_head',s['trainable'])]:
+        if key in s:
+            counts=s[key]
+            check(isinstance(counts,dict) and all(type(n) is int and n>=0 for n in counts.values())
+                  and sum(counts.values())==total,'invalid return breakdown '+key)
+    if 'statuses' in s:
+        check(s['statuses'].get('used',0)==s['trainable']
+              and sum(s['statuses'].get(k,0) for k in ('duplicate','unchanged'))==s['skipped'],
+              'return status discrepancy')
+    if 'selected' in s:
+        hits=s['selected'].get('student_hit',0)
+        check(s['lost']<=hits and s['rescued']<=s['references']-hits,'invalid rescue or loss count')
+    if 'eligible_by_head' in s:
+        check(set(s['eligible_by_head'])<={'plan','correction'},'unknown head')
+        for head in ('plan','correction'):
+            update=record['updates'][head]
+            check(isinstance(update,dict) and update.get('head')==head
+                  and type(update.get('n')) is int and update['n']==s['eligible_by_head'].get(head,0)
+                  and type(update.get('changed')) is bool and (update['n']>0 or not update['changed'])
+                  and sequential_report._sha(update.get('before_sha256'))
+                  and sequential_report._sha(update.get('after_sha256'))
+                  and update['changed']==(update['before_sha256']!=update['after_sha256']),
+                  'inconsistent return update '+head)
+    return record['flights']
+
+
 def validate_history(history,frozen):
     check(len(history)==plan.ROUNDS and digest(history)==frozen['history_sha'],'history changed')
+    hybrid=frozen.get('hybrid',False)
+    check(type(hybrid) is bool,'invalid learning profile')
+    if hybrid:
+        from . import return_learning
+        check(frozen.get('return_protocol')==digest(return_learning.SPEC),'return protocol drift')
+    else:
+        check('return_protocol' not in frozen,'unexpected hybrid specification')
+    sources=set()
+    rejected=0
     latest=retained=curriculum_source.MODEL
+    candidates={latest}
     d=plan.depths()
     prior=plan.PRIOR.copy()
     accepted=[]
     rounds=[]
     tiles=[]
     for r,e in enumerate(history,1):
-        check(e['generation']==r and e['fit_generation']==plan.ORIGIN+r and e['depths']==d
-              and e['collector']==latest and e['champion_before']==e['progression_model']==retained
-              and sequential_report._sha(e['candidate']),'lineage drift')
+        # Replay the reset rule from gates, independently of the runtime selector.
+        collector=latest
+        extra=0
+        check(sequential_report._sha(e.get('candidate')),'invalid candidate')
+        if hybrid:
+            rollback=rejected==return_lineage.REJECT_LIMIT
+            if rollback:
+                collector=retained
+            expected=dict(ledger_parent=latest,collector=collector,weights_from=collector,
+                          rollback=rollback,rejected_before=rejected)
+            lineage=e.get('lineage')
+            check(isinstance(lineage,dict) and lineage==expected
+                  and type(lineage['rollback']) is bool and type(lineage['rejected_before']) is int
+                  and e['candidate'] not in candidates,'incorrect return lineage')
+            candidates.add(e['candidate'])
+            extra=_return_count(e.get('returns'))
+            receipt=e['returns']['evidence']
+            check(receipt not in sources,'reused return evidence')
+            sources.add(receipt)
+            if rollback:
+                rejected=0
+        else:
+            check('lineage' not in e and 'returns' not in e,'mixed learning profiles')
+        check(type(e['generation']) is int and e['generation']==r and e['fit_generation']==plan.ORIGIN+r
+              and e['depths']==d and e['collector']==collector
+              and e['champion_before']==e['progression_model']==retained,'lineage drift')
         fit=plan.allocate(d,r,'fit',prior)
         n=sum(plan.allocate(d,r,'admit',prior).values())
         gate=e['gate']
@@ -108,10 +185,13 @@ def validate_history(history,frozen):
         for m in (a,b):
             sequential_report._summary(m,n)
         sequential_report._summary(e['collector_metrics'],plan.FIT+plan.HOLD)
-        check(accepted_now is (not gate['reasons']) and
-              gate['rescued']-gate['lost']==b['hits']-a['hits'] and
-              e['new_flights']==2*(plan.FIT+plan.HOLD+n)+plan.FIT*int(latest!=retained),
+        check(isinstance(gate['reasons'],list) and accepted_now is (not gate['reasons'])
+              and gate['rescued']-gate['lost']==b['hits']-a['hits']
+              and type(e['new_flights']) is int
+              and e['new_flights']==2*(plan.FIT+plan.HOLD+n)+plan.FIT*int(collector!=retained)+extra,
               'invalid admission or flight count')
+        if hybrid:
+            rejected=0 if accepted_now else rejected+1
         for k,v in fit.items():
             prior[k]+=v
         check(prior==e['fit_totals'] and len(e['coverage'])==len(fit)
@@ -145,6 +225,37 @@ def validate_history(history,frozen):
           and frozen['applied']==retained and frozen['depths']==d
           and frozen['teacher_sha']==c.teacher_model()['sha256'],'incorrect frozen policy')
     return rounds,tiles
+
+
+def _return_report(history,lines):
+    rows=[]
+    for event in history:
+        rec=event['returns']
+        parent=event['lineage']
+        heads={head+'_changed':rec['updates'][head].get('changed') for head in ('plan','correction')}
+        for head,update in rec['updates'].items():
+            for name,val in update.get('fit_probes',{}).items():
+                heads[head+'_'+name]=val
+        rows.append(dict(round=event['generation'],ledger_parent=parent['ledger_parent'],
+                         collector=parent['collector'],weights_from=parent['weights_from'],
+                         rollback=parent['rollback'],rejected_before=parent['rejected_before'],
+                         candidate=event['candidate'],accepted=event['gate']['accepted'],
+                         flights=rec['flights'],**{k:rec['summary'][k] for k in RETURN_COUNTS},
+                         evidence=rec['evidence'],**heads,updates=report._json(rec['updates']).decode('utf8')))
+    rolled='、'.join(str(r['round']) for r in rows if r['rollback']) or '无'
+    totals={k:sum(r[k] for r in rows) for k in RETURN_COUNTS}
+    lines.extend(['','## 反事实回报学习','',
+                  f"连续 {return_lineage.REJECT_LIMIT} 次拒绝后，下一轮改用保留模型采集状态并初始化两个网络头，保留历史数据。回退轮次为 {rolled}。",
+                  f"本阶段共新增 {totals['references']+totals['branches']} 架次，包含基准重放 {totals['references']} 次和候选飞行 {totals['branches']} 次。跳过 {totals['skipped']} 次候选请求。",
+                  f"正优势 {totals['positive']} 条，负优势 {totals['negative']} 条，零优势 {totals['zero']} 条，满足训练条件 {totals['trainable']} 条。",
+                  f"有 {totals['rescued']} 个原失败任务至少有一个候选命中，有 {totals['lost']} 个原成功任务至少有一个候选未命中。每个任务仅计一次。",
+                  'return_learning.csv 逐轮列出采集模型、回退、分支、更新和证据摘要。',
+                  '跨档次数按训练集的相同观测，比较模仿学习后与回报更新后的当期变构请求。实际构型仍由认证执行链确定。',
+                  '训练分支的回报差不能替代独立采纳评价或冻结策略的全域评价。'])
+    for key,label in [('plan_changed','初始计划头'),('correction_changed','后续修正头')]:
+        if all(type(row.get(key)) is bool for row in rows):
+            lines.append(f"{label}实际接受回报更新 {sum(row[key] for row in rows)} 轮，其中候选策略通过采纳 {sum(row[key] and row['accepted'] for row in rows)} 轮。")
+    return report._csv(rows)
 
 
 def render(points,rows,history,frozen):
@@ -191,8 +302,11 @@ def render(points,rows,history,frozen):
     lines.extend(['','区间为逐组 Hoeffding 置信界，仅反映固定模型的任务抽样不确定性。单种子不代表训练重复性。',
                   '90% 为扩区调度阈值。训练覆盖与物理可达性、总体成功率是不同指标。未开展采样方法对照。',
                   'coverage.csv 统计每轮拟合任务及标签，历史中心任务只计入累计列。零示范区域保留。'])
-    return {'cases.csv':report._csv(cases),'results.csv':report._csv(results),
-            'generations.csv':report._csv(rounds),
-            'training_tiles.csv':report._csv(tiles),
-            'coverage.csv':report._csv([row for e in history for row in e['coverage']]),
-            'report_zh.md':('\n'.join(lines)+'\n').encode('utf8')}
+    files={'cases.csv':report._csv(cases),'results.csv':report._csv(results),
+           'generations.csv':report._csv(rounds),
+           'training_tiles.csv':report._csv(tiles),
+           'coverage.csv':report._csv([row for e in history for row in e['coverage']])}
+    if frozen.get('hybrid'):
+        files['return_learning.csv']=_return_report(history,lines)
+    files['report_zh.md']=('\n'.join(lines)+'\n').encode('utf8')
+    return files
