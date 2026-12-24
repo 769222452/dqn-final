@@ -159,12 +159,12 @@ def _prepare(history, parent, generation):
     return data, sorted(names), sorted(held), hashes, pc._fit_counts(counts), diagnostics
 
 
-def _weights(rows, generation, is_fit):
+def _weights(rows, generation, is_fit, *, balanced=False):
     """Normalize within each hierarchy level so long flights get no extra mass."""
     paths = []
     cells, fields, flights, labels = defaultdict(set), defaultdict(dict), defaultdict(set), Counter()
     for g, cell, seed, name, gap, *_ in rows:
-        new = bool(is_fit and g == generation)
+        new = bool(is_fit and not balanced and g == generation)
         field = (new, cell, seed)
         visit = (*field, name)
         cells[new].add(cell)
@@ -236,15 +236,25 @@ def _optimize(train, hold, parent, head, generation, cfg):
         holdout_rmse=rmse(vx, vy, vw))
 
 
-def fit(history, parent, generation, experiment):
+def fit(history, parent, generation, experiment, *, import_first=None, balanced=False):
     """Return a new verified policy and its JSON diagnostics without mutating the collector."""
     check(type(generation) is int and generation >= 0 and (parent is None) == (generation == 0)
           and isinstance(experiment, str) and len(experiment) == 64, "training identity")
+    check(not balanced or generation == 12, "pooled weighting is a final-round ablation only")
+    lineage = experiment
+    if import_first is not None:
+        # Explicit boundary between a verified, common round 1 and the first
+        # divergent collection. This cannot bypass the plan-data history check.
+        check(generation == 2 and parent["fit_identity"]["generation"] == 1
+              and import_first == (parent["fit_identity"]["experiment"], parent["sha256"])
+              and import_first[0] != experiment, "invalid first-round import")
+        lineage = import_first[0]
     teacher = c.teacher_model()
     if parent is not None:
         pc.verify_policy(parent, cfg=c.CFG)
         old = parent["fit_identity"]
-        check(old["experiment"] == experiment and old["generation"] < generation
+        check(old["experiment"] == lineage and old["generation"] < generation
+              and not old.get("pooled_diagnostic")
               and old["arm"] == "morph" and old["fit_seed"] == parent["seed"] == SPEC["seed"]
               and old["learn_sha256"] == c.digest(SPEC) and "geometry_lock" not in old
               and parent["drag_model"] == teacher and parent["certifier_q_margin"] == c.Q
@@ -266,6 +276,10 @@ def fit(history, parent, generation, experiment):
                     scaler_sha256=c.digest([mu.tolist(), sd.tolist()]),
                     label_contract=dict(schema=pc.LABEL_CONTRACT,
                                         fit_mode="use_validated_executable_training_targets"))
+    if import_first is not None:
+        identity["imported_experiment"] = lineage
+    if balanced:
+        identity["pooled_diagnostic"] = True
     if parent:
         check(identity["scaler_sha256"] == old["scaler_sha256"], "normalization changed")
     label = dict(schema=pc.LABEL_CONTRACT, raw_status_counts=diag["status_counts"],
@@ -283,7 +297,7 @@ def fit(history, parent, generation, experiment):
             rows = data[split, head]
             x = np.stack([r[-2] for r in rows])
             y = np.stack([r[-1] for r in rows])
-            w = _weights(rows, generation, split == "fit")
+            w = _weights(rows, generation, split == "fit", balanced=balanced)
             key = ("train" if split == "fit" else "holdout")+"_"+head
             label[key+"_labels"] = len(rows)
             diag["weights"][key] = dict(n=len(rows), effective_rows=float(1./(w@w)),
