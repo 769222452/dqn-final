@@ -84,13 +84,14 @@ def _qualified(d, case):
         yield i, status, np.asarray(obs, float), y, plans[1:].tobytes()
 
 
-def _prepare(history, parent, generation):
+def _prepare(history, parent, generation, *, coverage=False):
     """Aggregate only learner visits. Disturbances and exact goals cannot cross folds."""
     owners, fingerprints, collectors = {}, {}, {}
     names, held, counts, seen = set(), set(), [], set()
     data = {(s, h): [] for s in SPLITS for h in HEADS}
     status_counts, decisions, per_round = Counter(), Counter(), defaultdict(Counter)
     records = defaultdict(list)
+    visits = []
     for item in sorted(history, key=lambda a: (a["generation"], a["case"]["case_id"])):
         g, case, split, cell = (item[k] for k in ("generation", "case", "split", "cell"))
         teach, student = item["teacher"], item["student"]
@@ -124,7 +125,7 @@ def _prepare(history, parent, generation):
         stats["student_hits"] += int(student_hit is True)
         stats["teacher_only_hits"] += int(gap)
         stats["student_only_hits"] += int(not teacher_hit and student_hit is True)
-        used = 0
+        used = used_plan = 0
         for i, status, x, y, plans in _qualified(d, case):
             status_counts[status] += 1
             stats["raw_labels"] += 1
@@ -141,9 +142,15 @@ def _prepare(history, parent, generation):
                 seen.add(token)
                 decision = "used"
                 used += 1
+                used_plan += int(i == 0)
                 data[split, HEADS[int(i > 0)]].append((g, cell, seed, name, gap, x, y))
             decisions[decision] += 1
             stats[decision] += 1
+        if coverage and g == generation:
+            visits.append(dict(case_id=key, split=split, cell=cell, tile=item["tile"],
+                               teacher_hit=teacher_hit, student_hit=student_hit,
+                               raw=len(d["labels"]), used=used, plan=used_plan,
+                               correction=used-used_plan))
         counts.append((split == "hold", len(d["labels"]), used))
         records[g].append(c.digest([case, split, cell, actor, teacher_hit, student_hit,
                                     d["plans"], d["labels"]]))
@@ -156,10 +163,12 @@ def _prepare(history, parent, generation):
     diagnostics = dict(status_counts=dict(status_counts), decisions=dict(decisions),
                        per_round={k: dict(v) for k, v in per_round.items()},
                        collectors={str(k): v for k, v in collectors.items()})
+    if coverage:
+        diagnostics["visits"] = visits
     return data, sorted(names), sorted(held), hashes, pc._fit_counts(counts), diagnostics
 
 
-def _weights(rows, generation, is_fit, *, balanced=False):
+def _weights(rows, generation, is_fit, *, balanced=False, region_area=None):
     """Normalize within each hierarchy level so long flights get no extra mass."""
     paths = []
     cells, fields, flights, labels = defaultdict(set), defaultdict(dict), defaultdict(set), Counter()
@@ -174,13 +183,19 @@ def _weights(rows, generation, is_fit, *, balanced=False):
         labels[visit] += 1
         paths.append(visit)
     totals = {key: sum(v.values()) for key, v in fields.items()}
+    if region_area is not None:
+        check(all(type(region_area.get(k)) is int and region_area[k]>0
+                  for group in cells.values() for k in group), "missing region area")
+        areas = {new:sum(region_area[k] for k in group) for new,group in cells.items()}
     weights = []
     for new, cell, seed, name in paths:
         mass = SPEC["new_mass"] if new else 1.-SPEC["new_mass"]
         if len(cells) == 1:
             mass = 1.
         a = fields[new, cell][seed] / totals[new, cell]
-        weights.append(mass * a / len(cells[new]) / len(flights[new, cell, seed])
+        cell_mass = (mass*a/len(cells[new]) if region_area is None
+                     else mass*a*region_area[cell]/areas[new])
+        weights.append(cell_mass / len(flights[new, cell, seed])
                        / labels[new, cell, seed, name])
     w = np.asarray(weights, float)
     check(np.isfinite(w).all() and (w > 0).all() and abs(w.sum()-1.) < 1e-10, "bad weights")
@@ -236,7 +251,8 @@ def _optimize(train, hold, parent, head, generation, cfg):
         holdout_rmse=rmse(vx, vy, vw))
 
 
-def fit(history, parent, generation, experiment, *, import_first=None, balanced=False, import_center=None):
+def fit(history, parent, generation, experiment, *, import_first=None, balanced=False, import_center=None,
+        region_area=None):
     """Return a new verified policy and its JSON diagnostics without mutating the collector."""
     check(type(generation) is int and generation >= 0 and (parent is None) == (generation == 0)
           and isinstance(experiment, str) and len(experiment) == 64, "training identity")
@@ -269,7 +285,11 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
               and old["learn_sha256"] == c.digest(SPEC) and "geometry_lock" not in old
               and parent["drag_model"] == teacher and parent["certifier_q_margin"] == c.Q
               and parent["schema"] == pc.STATUS_SCHEMA, "incompatible parent")
-    data, names, held, hashes, counts, diag = _prepare(history, parent, generation)
+    sampling = c.digest(region_area) if region_area is not None else None
+    if parent is not None and import_center is None:
+        check(old.get("region_area_sha256")==sampling, "region weighting changed")
+    data, names, held, hashes, counts, diag = _prepare(
+        history, parent, generation, coverage=region_area is not None)
     if parent is None:
         obs = np.stack([r[-2] for head in HEADS for r in data["fit", head]])
         mu = obs.mean(axis=0)
@@ -288,6 +308,8 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
                                         fit_mode="use_validated_executable_training_targets"))
     if import_first is not None or import_center is not None:
         identity["imported_experiment"] = lineage
+    if sampling is not None:
+        identity["region_area_sha256"] = sampling
     if balanced:
         identity["pooled_diagnostic"] = True
     if parent:
@@ -307,13 +329,22 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
             rows = data[split, head]
             x = np.stack([r[-2] for r in rows])
             y = np.stack([r[-1] for r in rows])
-            w = _weights(rows, generation, split == "fit", balanced=balanced)
+            w = _weights(rows, generation, split == "fit", balanced=balanced, region_area=region_area)
             key = ("train" if split == "fit" else "holdout")+"_"+head
             label[key+"_labels"] = len(rows)
             diag["weights"][key] = dict(n=len(rows), effective_rows=float(1./(w@w)),
                 cells=len({r[1] for r in rows}), fields=len({r[2] for r in rows}),
                 current_mass=float(sum(p for p, r in zip(w, rows) if r[0] == generation)),
                 sha256=c.digest(w.tolist()))
+            if region_area is not None:
+                support = defaultdict(Counter)
+                for rec, weight in zip(rows,w,strict=True):
+                    g, cell = rec[:2]
+                    support[cell]['n'] += 1
+                    support[cell]['mass'] += float(weight)
+                    if g == generation:
+                        support[cell]['new_mass'] += float(weight)
+                diag["weights"][key]["support"] = {k:dict(v) for k,v in support.items()}
             inputs.append(((x-mu)/sd, y, w))
         weights, info = _optimize(*inputs, parent, head, generation, cfg)
         out[head+"_head"], out[head+"_diagnostics"] = weights, info

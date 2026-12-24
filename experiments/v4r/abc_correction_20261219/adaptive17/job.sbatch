@@ -19,6 +19,7 @@ profile=${1:-wide}
 case "$profile" in
  sequential) test "$#" = 1; pre="${D}_sequential"; panel=panels.json ;;
  curriculum) test "$#" = 1; test "$SLURM_CPUS_PER_TASK" = 48; pre="${D}_curriculum"; panel=panels.json ;;
+ coverage) test "$#" = 1; test "$SLURM_CPUS_PER_TASK" = 48; pre="${D}_coverage"; panel=panels.json ;;
  center|wide|full) pre="${D}_results"; panel=sealed.json ;;
  refine) test "$#" = 3; pre="${D}_refined"; panel=panels.json ;;
  checkpoint) test "$#" = 4; pre="${D}_refined"; panel=panels.json ;;

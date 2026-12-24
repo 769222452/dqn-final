@@ -8,6 +8,7 @@ import time
 import traceback
 
 from . import contract as t, learn, flights, curriculum_design as plan
+from . import coverage_design as coverage, coverage_report
 from . import curriculum_source as source, curriculum_report as report
 from .contract import ROOT, c, ca, check, digest, file_sha256
 from .run import hashes
@@ -15,12 +16,14 @@ from .sequential import publish, outcome, update
 from .sequential_design import archive
 
 
-def seal(mode):
-    panel=plan.sample(plan.depths(plan.LIMIT),0,'evaluation')
+def seal(mode,*,expanded=False):
+    scheme=coverage if expanded else plan
+    panel=scheme.sample(scheme.depths(scheme.LIMIT),0,'evaluation')
     t.claim(panel,set())
     env=ca.json_value(t.identity(digest(panel),workers=plan.WORKERS))
     check(env['runtime']['workers']==env['design']['workers']==plan.WORKERS,'runtime allocation mismatch')
-    body=dict(schema='adaptive17/continuation11/1',design=plan.SPEC,environment=env,
+    body=dict(schema='adaptive17/coverage11/1' if expanded else 'adaptive17/continuation11/1',
+              design=scheme.SPEC,environment=env,
               source=source.SEQ_ID,source_complete=source.COMPLETE,start=source.MODEL,panel_sha=digest(panel))
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
@@ -29,7 +32,13 @@ def seal(mode):
 
 
 class Curriculum:
-    def __init__(self,info,panel,inputs,*,verify=False):
+    expanded=False
+    scheme=plan
+
+    def __init__(self,info,panel,inputs,*,verify=False,expanded=False):
+        self.expanded=expanded
+        self.scheme=coverage if expanded else plan
+        check(info['design']==self.scheme.SPEC,'wrong sampling profile')
         self.key=info['id']
         self.panel=panel
         self.start,self.trajectory,self.registry=inputs
@@ -37,7 +46,7 @@ class Curriculum:
         self.verify=verify
         self.pool=None
         self.history=[]
-        self.depths=plan.depths()
+        self.depths=self.scheme.depths()
         self.total=0
         self.training=[]
         self.collectors={str(i):next(p['student']['row']['controller']['policy_sha256']
@@ -45,19 +54,26 @@ class Curriculum:
         check(self.start['sha256']==info['start']==source.MODEL and len(self.trajectory)==2304
               and len(self.registry)==11712 and digest(panel)==info['panel_sha'],'missing prior study')
         t.claim(panel,self.registry)
+        if self.expanded:
+            coverage_report.check_source(self.trajectory)
 
     def save(self,name,obj):
         publish(name,obj,self.verify)
 
     def fly(self,tag,points,models,collect=False):
         self.total+=len(points)*len(models)
-        check(self.total<=plan.MAX_FLIGHTS,'invalid flight budget')
+        check(self.total<=self.scheme.MAX_FLIGHTS,'invalid flight budget')
         if self.verify:
             return archive(ROOT,tag,self.key,points,models,collect)
         return flights.phase(self.pool,self.key,tag,points,models,collect)
 
+    def sampling_args(self):
+        if not self.expanded:
+            return {}
+        return dict(prior=self.history[-1]['fit_totals'] if self.history else coverage.PRIOR)
+
     def draw(self,r,split,groups=None):
-        points=plan.sample(self.depths,r,split,groups)
+        points=self.scheme.sample(self.depths,r,split,groups,**self.sampling_args())
         t.claim(points,self.registry)
         self.save(f'targets/r{r:02d}_{split}.json',points)
         return points
@@ -79,7 +95,7 @@ class Curriculum:
             refs['retained']=refs['student']
         else:
             refs.update(self.fly(f'r{r:02d}_retained',fit,dict(retained=self.champion)))
-        snapshot=plan.observe(self.depths,r,fit,refs,self.history,self.champion['sha256'])
+        snapshot=self.scheme.observe(self.depths,r,fit,refs,self.history,self.champion['sha256'])
         self.save(f'progress/r{r:02d}.json',snapshot)
         print('PROGRESSION',r,snapshot['depths'],'next',snapshot['next_depths'],
               'fit', {k:(v['hits'],v['n']) for k,v in snapshot['fit_metrics'].items()},flush=True)
@@ -102,7 +118,8 @@ class Curriculum:
         else:
             start=time.monotonic()
             candidate,d=learn.fit(self.trajectory,parent,g,self.key,
-                import_center=(source.SEQ_ID,source.MODEL) if r==1 else None)
+                import_center=(source.SEQ_ID,source.MODEL) if r==1 else None,
+                region_area=coverage.AREA if self.expanded else None)
             check(flights.publish_model(candidate)==d['policy'],'candidate hash')
             self.save(name,dict(binding=binding,diagnostics=d,digest=digest(d),seconds=time.monotonic()-start))
         meta=candidate['fit_identity']
@@ -110,8 +127,11 @@ class Curriculum:
               and meta['parent']==parent['sha256'] and not meta.get('pooled_diagnostic')
               and meta['plan_data'][:-1]==old['plan_data'] and len(meta['plan_data'])==g+1
               and meta.get('imported_experiment')==(source.SEQ_ID if r==1 else None)
-              and d['collectors']==self.collectors and candidate['n_flights']==192*(g+1),
+              and d['collectors']==self.collectors and candidate['n_flights']==len(self.trajectory)
+              and meta.get('region_area_sha256')==(digest(coverage.AREA) if self.expanded else None),
               'fit lineage or history drift')
+        if self.expanded:
+            coverage_report.check_labels(self.trajectory[-(coverage.FIT+coverage.HOLD):],d,g)
         return candidate
 
     def advance(self,r):
@@ -120,7 +140,7 @@ class Curriculum:
         before=self.champion['sha256']
         snapshot,stats=self.collect(r)
         points=self.draw(r,'admit',snapshot['groups'])
-        admission=plan.admission(snapshot,r,points)
+        admission=self.scheme.admission(snapshot,r,points,**self.sampling_args())
         self.save(f'targets/r{r:02d}_assignment.json',admission)
         candidate=self.fit(r)
         rows=outcome(self.fly(f'r{r:02d}_admit',points,dict(parent=self.champion,candidate=candidate)))
@@ -129,6 +149,12 @@ class Curriculum:
         item=dict(snapshot,generation=r,fit_generation=plan.ORIGIN+r,collector=collector,
                   champion_before=before,candidate=candidate['sha256'],champion_after=self.champion['sha256'],
                   gate=gate,collector_metrics=stats,new_flights=self.total-n)
+        if self.expanded:
+            diag=c.read(ROOT/f'fits/r{r:02d}.json')['diagnostics']
+            item['coverage']=coverage_report.summarize(diag,r,snapshot)
+            item['tiles']=coverage_report.tile_counts(diag['visits'])
+            self.save(f'coverage/r{r:02d}.json',item['coverage'])
+            self.save(f'coverage/r{r:02d}_tiles.json',item['tiles'])
         self.save(f'decisions/r{r:02d}.json',item)
         self.history.append(item)
         self.depths=snapshot['next_depths'].copy()
@@ -139,7 +165,8 @@ class Curriculum:
         for r in range(1,plan.ROUNDS+1):
             self.advance(r)
         self.trajectory.clear()
-        models=dict(start=self.start,champion=self.champion,latest=self.latest,teacher=None)
+        models=(dict(champion=self.champion) if self.expanded
+                else dict(start=self.start,champion=self.champion,latest=self.latest,teacher=None))
         self.save('history.json',self.history)
         selected=dict(experiment=self.key,history_sha=digest(self.history),depths=self.depths,
                       applied=self.champion['sha256'],accepted=[e['generation'] for e in self.history
@@ -151,8 +178,8 @@ class Curriculum:
         print('FROZEN',selected,flush=True)
         rows=outcome(self.fly('evaluation',self.panel,models))
         check(self.total==sum(c.read(p)['n'] for p in (ROOT/'packets').glob('*/receipt.json'))
-              ==sum(h['new_flights'] for h in self.history)+4*672,'incomplete inventory')
-        files=report.render(self.panel,rows,self.history,frozen)
+              ==sum(h['new_flights'] for h in self.history)+len(models)*len(self.panel),'incomplete inventory')
+        files=(coverage_report if self.expanded else report).render(self.panel,rows,self.history,frozen)
         for name,buf in files.items():
             path=ROOT/'report'/name
             if self.verify:
@@ -164,15 +191,19 @@ class Curriculum:
         print('PANEL evaluation', {k:v['hits'] for k,v in metrics.items()},len(self.panel),flush=True)
 
 
-def main(mode,original,seqroot):
+def main(mode,original,seqroot,profile='curriculum'):
+    check(profile in ('curriculum','coverage'),'invalid study profile')
+    expanded=profile=='coverage'
+    if expanded:
+        check(ROOT.name.endswith('_coverage'), 'need a dedicated coverage directory')
     check(mode in ('check','run','verify') and all(p!=ROOT and not p.is_relative_to(ROOT)
           and not ROOT.is_relative_to(p) for p in (original,seqroot)), 'invalid paths')
     if mode=='check':
         model=source.preflight(original,seqroot)
-        info,panel=seal(mode)
-        print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),plan.MAX_FLIGHTS,flush=True)
+        info,panel=seal(mode,expanded=expanded)
+        print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),coverage.MAX_FLIGHTS if expanded else plan.MAX_FLIGHTS,flush=True)
         return
-    info,panel=seal(mode)
+    info,panel=seal(mode,expanded=expanded)
     if mode=='verify':
         receipt=c.read(ROOT/'complete.json')
         check(receipt['files']==hashes(ROOT) and receipt['experiment']==info['id'],'archive changed')
@@ -182,7 +213,7 @@ def main(mode,original,seqroot):
         check(not (ROOT/'complete.json').exists() and not (ROOT/'STOP').exists(),'done or stopped')
         job=os.environ['SLURM_JOB_ID']
         t.save(ROOT/'jobs'/f'{job}.json',dict(job=job,experiment=info['id'],affinity=sorted(os.sched_getaffinity(0))))
-    study=Curriculum(info,panel,source.load(original,seqroot),verify=mode=='verify')
+    study=Curriculum(info,panel,source.load(original,seqroot),verify=mode=='verify',expanded=expanded)
     print('CENTER_LOADED',study.start['sha256'],len(study.trajectory),flush=True)
     if mode=='verify':
         study.execute()
@@ -202,7 +233,8 @@ if __name__=='__main__':
     with (ROOT/'lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         try:
-            main(sys.argv[1],*(Path(p).resolve(strict=True) for p in sys.argv[2:]))
+            check(len(sys.argv) in (4,5),'usage: mode original seqroot [profile]')
+            main(sys.argv[1],*(Path(p).resolve(strict=True) for p in sys.argv[2:4]),*sys.argv[4:])
         except BaseException:
             if sys.argv[1]!='verify':
                 c.atom(ROOT/'errors'/('stop_'+str(time.time_ns())+'.log'),traceback.format_exc().encode())

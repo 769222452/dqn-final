@@ -107,7 +107,19 @@ def observe(d,r,fit,roles,history,model):
     check(len(history)==r-1 and (not history or d==history[-1]['next_depths'])
           and fit==sample(d,r,'fit') and set(roles)=={'teacher','student','retained'},
           'training snapshot not reproducible')
-    registry={k:[] for k in quotas(d,'fit')}
+    snap=fit_snapshot(d,r,fit,roles,history,model,quotas(d,'fit'))
+    nxt=d.copy()
+    if r<ROUNDS and _mastered(snap['core_fit']):
+        for side in SIDES:
+            n=d[side]
+            if n<LIMIT and _mastered(snap['fit_metrics'][side+str(n)]):
+                nxt[side]+=1
+    return dict(snap,next_depths=nxt)
+
+
+def fit_snapshot(d,r,fit,roles,history,model,keys):
+    check(set(roles)=={'teacher','student','retained'},'missing progression role')
+    registry={k:[] for k in keys}
     witnessed=set()
     for p,ref,stu,ret in zip(fit,roles['teacher'],roles['student'],roles['retained'],strict=True):
         case=p['case']
@@ -127,19 +139,18 @@ def observe(d,r,fit,roles,history,model):
     groups={k:('core' if k in CENTER else 'historical_mastered' if k in protected else
                'existing' if k in old_witness else 'new' if k in witnessed else 'unwitnessed')
             for k in registry}
-    nxt=d.copy()
-    if r<ROUNDS and _mastered(core):
-        for side in SIDES:
-            n=d[side]
-            if n<LIMIT and _mastered(stats[side+str(n)]):
-                nxt[side]+=1
-    return dict(depths=d.copy(),next_depths=nxt,core_fit=core,fit_metrics=stats,
+    return dict(depths=d.copy(),core_fit=core,fit_metrics=stats,
                 progression_model=model,witnessed=sorted(reached),protected=sorted(protected),groups=groups)
 
 
 def admission(snapshot,r,points):
     groups=snapshot['groups']
     check(points==sample(snapshot['depths'],r,'admit',groups),'admission assignment changed')
+    return assignment(snapshot,r,points)
+
+
+def assignment(snapshot,r,points):
+    groups=snapshot['groups']
     counts=Counter(p['cell'] for p in points)
     protected={k:counts[k] for k in snapshot['protected']}
     check(set(protected)=={k for k,g in groups.items() if g in space.PROTECTED_GROUPS}
