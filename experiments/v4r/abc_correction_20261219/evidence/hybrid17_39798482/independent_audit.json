@@ -1,0 +1,368 @@
+{
+  "job": "39798482",
+  "identity": "f1a97fcabd61d444186b0be890ea28f77b15b9a0d14559e427c9e0b8972688f0",
+  "archive_sha256": "46c00fc86d1092d134847a2123f050b2ab8ea0d60c19a94011a65d1f605f461b",
+  "checked_members": 155,
+  "cloud_files": 1520,
+  "flights": 18461,
+  "starting_policy": "1e7b3f42339b7374d5bfbcd4512501f877bd399b31ff56850e854d387ef743d4",
+  "selected_policy": "9d22a7be064a8094210e6effb5c03b5b9c730db76812ffb4128a1a427b7544f2",
+  "accepted": [
+    7
+  ],
+  "rollback": [
+    4,
+    7,
+    11
+  ],
+  "opened_tiles": 80,
+  "returns": {
+    "references": 192,
+    "branches": 717,
+    "positive": 219,
+    "negative": 290,
+    "zero": 208,
+    "skipped": 51,
+    "trainable": 509,
+    "rescued": 37,
+    "lost": 4
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "n": 192,
+      "parent": 184,
+      "candidate": 183,
+      "rescued": 0,
+      "lost": 1,
+      "dG": -0.009072168641454215,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1164,
+      "reasons": [
+        "HIT_REGRESSION",
+        "NO_RETURN_GAIN",
+        "FRONTIER_REGRESSION",
+        "NEW_REGRESSION",
+        "RETENTION_LOSS:cell_r00v01"
+      ]
+    },
+    {
+      "round": 2,
+      "n": 192,
+      "parent": 180,
+      "candidate": 182,
+      "rescued": 2,
+      "lost": 0,
+      "dG": 0.012298796260203249,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1485,
+      "reasons": [
+        "EXISTING_REGRESSION"
+      ]
+    },
+    {
+      "round": 3,
+      "n": 192,
+      "parent": 182,
+      "candidate": 185,
+      "rescued": 5,
+      "lost": 2,
+      "dG": 0.02368998076215789,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1482,
+      "reasons": [
+        "EXISTING_REGRESSION",
+        "RETENTION_LOSS:cell_r00v01"
+      ]
+    },
+    {
+      "round": 4,
+      "n": 228,
+      "parent": 203,
+      "candidate": 205,
+      "rescued": 4,
+      "lost": 2,
+      "dG": 0.006151633384840927,
+      "accepted": false,
+      "rollback": true,
+      "flights": 1236,
+      "reasons": [
+        "NEW_REGRESSION",
+        "RETENTION_LOSS:cell_short1"
+      ]
+    },
+    {
+      "round": 5,
+      "n": 228,
+      "parent": 205,
+      "candidate": 211,
+      "rescued": 7,
+      "lost": 1,
+      "dG": 0.045966273370376065,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1554,
+      "reasons": [
+        "RETENTION_LOSS:cell_r01v01"
+      ]
+    },
+    {
+      "round": 6,
+      "n": 228,
+      "parent": 198,
+      "candidate": 206,
+      "rescued": 10,
+      "lost": 2,
+      "dG": 0.051524808568634395,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1553,
+      "reasons": [
+        "RETENTION_LOSS:cell_fast1",
+        "RETENTION_LOSS:cell_slow2"
+      ]
+    },
+    {
+      "round": 7,
+      "n": 228,
+      "parent": 194,
+      "candidate": 207,
+      "rescued": 14,
+      "lost": 1,
+      "dG": 0.08615278499273382,
+      "accepted": true,
+      "rollback": true,
+      "flights": 1234,
+      "reasons": []
+    },
+    {
+      "round": 8,
+      "n": 252,
+      "parent": 227,
+      "candidate": 206,
+      "rescued": 0,
+      "lost": 21,
+      "dG": -0.09896211427921842,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1284,
+      "reasons": [
+        "HIT_REGRESSION",
+        "NO_RETURN_GAIN",
+        "RETENTION_LOSS:retain",
+        "FRONTIER_REGRESSION",
+        "EXISTING_REGRESSION",
+        "RETENTION_LOSS:cell_fast1",
+        "RETENTION_LOSS:cell_long1",
+        "MINIMUM:cell_long1",
+        "RETENTION_LOSS:cell_long3",
+        "RETENTION_LOSS:cell_r00v00",
+        "RETENTION_LOSS:cell_r00v01",
+        "MINIMUM:cell_r00v01",
+        "RETENTION_LOSS:cell_r01v00",
+        "RETENTION_LOSS:cell_short2",
+        "MINIMUM:cell_short2",
+        "RETENTION_LOSS:cell_short3",
+        "MINIMUM:cell_short3",
+        "RETENTION_LOSS:cell_short_slow1",
+        "RETENTION_LOSS:cell_slow3"
+      ]
+    },
+    {
+      "round": 9,
+      "n": 264,
+      "parent": 241,
+      "candidate": 239,
+      "rescued": 1,
+      "lost": 3,
+      "dG": -0.005591794467681432,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1631,
+      "reasons": [
+        "HIT_REGRESSION",
+        "NO_RETURN_GAIN",
+        "RETENTION_LOSS:cell_long_slow1",
+        "RETENTION_LOSS:cell_slow2"
+      ]
+    },
+    {
+      "round": 10,
+      "n": 276,
+      "parent": 255,
+      "candidate": 253,
+      "rescued": 1,
+      "lost": 3,
+      "dG": -0.009706557078231537,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1656,
+      "reasons": [
+        "HIT_REGRESSION",
+        "NO_RETURN_GAIN",
+        "FRONTIER_REGRESSION",
+        "EXISTING_REGRESSION",
+        "RETENTION_LOSS:cell_slow2"
+      ]
+    },
+    {
+      "round": 11,
+      "n": 276,
+      "parent": 260,
+      "candidate": 256,
+      "rescued": 0,
+      "lost": 4,
+      "dG": -0.016378823669233267,
+      "accepted": false,
+      "rollback": true,
+      "flights": 1331,
+      "reasons": [
+        "HIT_REGRESSION",
+        "NO_RETURN_GAIN",
+        "FRONTIER_REGRESSION",
+        "EXISTING_REGRESSION",
+        "RETENTION_LOSS:cell_r00v01",
+        "RETENTION_LOSS:cell_short2",
+        "MINIMUM:cell_short2"
+      ]
+    },
+    {
+      "round": 12,
+      "n": 276,
+      "parent": 249,
+      "candidate": 252,
+      "rescued": 5,
+      "lost": 2,
+      "dG": 0.031025516334465153,
+      "accepted": false,
+      "rollback": false,
+      "flights": 1651,
+      "reasons": [
+        "RETENTION_LOSS:cell_short3"
+      ]
+    }
+  ],
+  "failures": {},
+  "completed_miss": {
+    "DV": 157,
+    "V": 25,
+    "D": 19
+  },
+  "groups": {
+    "all": {
+      "n": 1200,
+      "hit": 999,
+      "early": 0,
+      "physical": 0,
+      "G": 839.9325976824317,
+      "mean_G": 0.6999438314020264
+    },
+    "axes": {
+      "n": 576,
+      "hit": 488,
+      "early": 0,
+      "physical": 0,
+      "G": 427.6784516946733,
+      "mean_G": 0.742497311969919
+    },
+    "opened": {
+      "n": 960,
+      "hit": 894,
+      "early": 0,
+      "physical": 0,
+      "G": 847.7351775439618,
+      "mean_G": 0.8830574766082935
+    },
+    "slow": {
+      "n": 144,
+      "hit": 141,
+      "early": 0,
+      "physical": 0,
+      "G": 139.20671667919248,
+      "mean_G": 0.96671331027217
+    },
+    "corners": {
+      "n": 432,
+      "hit": 322,
+      "early": 0,
+      "physical": 0,
+      "G": 225.02098648394562,
+      "mean_G": 0.5208819131572815
+    },
+    "long_slow": {
+      "n": 108,
+      "hit": 101,
+      "early": 0,
+      "physical": 0,
+      "G": 91.24085605827979,
+      "mean_G": 0.8448227412803684
+    },
+    "unopened": {
+      "n": 240,
+      "hit": 105,
+      "early": 0,
+      "physical": 0,
+      "G": -7.802579861529551,
+      "mean_G": -0.032510749423039796
+    },
+    "short_fast": {
+      "n": 108,
+      "hit": 14,
+      "early": 0,
+      "physical": 0,
+      "G": -65.98034358516738,
+      "mean_G": -0.6109291072700683
+    },
+    "long": {
+      "n": 144,
+      "hit": 140,
+      "early": 0,
+      "physical": 0,
+      "G": 136.2449643509781,
+      "mean_G": 0.9461455857706813
+    },
+    "short": {
+      "n": 144,
+      "hit": 127,
+      "early": 0,
+      "physical": 0,
+      "G": 117.48663340335244,
+      "mean_G": 0.815879398634392
+    },
+    "core": {
+      "n": 192,
+      "hit": 189,
+      "early": 0,
+      "physical": 0,
+      "G": 187.23315950381317,
+      "mean_G": 0.9751727057490269
+    },
+    "long_fast": {
+      "n": 108,
+      "hit": 99,
+      "early": 0,
+      "physical": 0,
+      "G": 91.76047401083336,
+      "mean_G": 0.8496340186188275
+    },
+    "short_slow": {
+      "n": 108,
+      "hit": 108,
+      "early": 0,
+      "physical": 0,
+      "G": 108.0,
+      "mean_G": 1.0
+    },
+    "fast": {
+      "n": 144,
+      "hit": 80,
+      "early": 0,
+      "physical": 0,
+      "G": 34.74013726115024,
+      "mean_G": 0.2412509532024322
+    }
+  }
+}
