@@ -10,6 +10,7 @@ profile=${2:-wide}
 case "$profile" in
  wide) export ADAPTIVE17_PROFILE=wide ;;
  sequential) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_sequential" ;;
+ curriculum) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_curriculum" ;;
  center|full|refine|checkpoint) export ADAPTIVE17_PROFILE=center ;;
  *) exit 2 ;;
 esac
@@ -26,6 +27,19 @@ test -z "$(git status --porcelain -- src configs scripts tests experiments/v4r/p
 sha256sum --quiet -c "$D/adaptive17/baselines/source.sha256"
 sha256sum --quiet -c "$D/adaptive17/baselines/teacher_source.sha256"
 cd "$D"
+if [ "$profile" = curriculum ]; then
+ test "$#" = 2
+ parent="$H/deployment/adaptive17_center_6e69cf7f2e71_results"
+ sequential="$H/deployment/adaptive17_seq_34dab15bdbce_b_sequential"
+ if [ "$1" = check ]; then
+   ADAPTIVE17_PROFILE=wide "$PY" -B -m unittest adaptive17.test_admission adaptive17.test_learn -v
+   "$PY" -B -m unittest adaptive17.test_center adaptive17.test_sequential -v
+   "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_curriculum*.py' -v
+ fi
+ "$PY" -B -m adaptive17.curriculum "$1" "$parent" "$sequential"
+ if [ "$1" = run ]; then "$PY" -B -m adaptive17.curriculum verify "$parent" "$sequential"; fi
+ exit 0
+fi
 if [ "$profile" = sequential ]; then
  test "$#" = 2
  parent="$H/deployment/adaptive17_center_6e69cf7f2e71_results"

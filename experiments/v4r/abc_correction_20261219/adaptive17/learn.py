@@ -236,12 +236,22 @@ def _optimize(train, hold, parent, head, generation, cfg):
         holdout_rmse=rmse(vx, vy, vw))
 
 
-def fit(history, parent, generation, experiment, *, import_first=None, balanced=False):
+def fit(history, parent, generation, experiment, *, import_first=None, balanced=False, import_center=None):
     """Return a new verified policy and its JSON diagnostics without mutating the collector."""
     check(type(generation) is int and generation >= 0 and (parent is None) == (generation == 0)
           and isinstance(experiment, str) and len(experiment) == 64, "training identity")
     check(not balanced or generation == 12, "pooled weighting is a final-round ablation only")
     lineage = experiment
+    if import_center is not None:
+        from .curriculum_source import MODEL, SEQ_ID
+        # The new curriculum branches directly from the selected g11 model.
+        # Its g12 is unrelated to either g12 candidate of the old experiment.
+        check(generation == 12 and import_first is None and not balanced
+              and import_center == (SEQ_ID, MODEL) and experiment != SEQ_ID
+              and parent["sha256"] == MODEL and parent["fit_identity"]["experiment"] == SEQ_ID
+              and parent["fit_identity"]["generation"] == 11
+              and len(parent["fit_identity"]["plan_data"]) == 12, "invalid center import")
+        lineage = SEQ_ID
     if import_first is not None:
         # Explicit boundary between a verified, common round 1 and the first
         # divergent collection. This cannot bypass the plan-data history check.
@@ -276,7 +286,7 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
                     scaler_sha256=c.digest([mu.tolist(), sd.tolist()]),
                     label_contract=dict(schema=pc.LABEL_CONTRACT,
                                         fit_mode="use_validated_executable_training_targets"))
-    if import_first is not None:
+    if import_first is not None or import_center is not None:
         identity["imported_experiment"] = lineage
     if balanced:
         identity["pooled_diagnostic"] = True
