@@ -1,0 +1,219 @@
+{
+  "method": "Supplementary percentile bootstrap over complete matched tasks, within each of four fixed cells. One training seed only.",
+  "bootstrap_seed": 20261224,
+  "resamples": 20000,
+  "champion_minus_bc": {
+    "cells": {
+      "r00v00": {
+        "n": 168,
+        "gained": 8,
+        "lost": 0
+      },
+      "r00v01": {
+        "n": 168,
+        "gained": 15,
+        "lost": 0
+      },
+      "r01v00": {
+        "n": 168,
+        "gained": 15,
+        "lost": 0
+      },
+      "r01v01": {
+        "n": 168,
+        "gained": 7,
+        "lost": 0
+      }
+    },
+    "lost_cases": {},
+    "bootstrap_95pp": [
+      4.910714285714286,
+      8.630952380952381
+    ],
+    "bootstrap_95G": [
+      0.06253258450086527,
+      0.10998533912493091
+    ]
+  },
+  "balanced_minus_latest": {
+    "cells": {
+      "r00v00": {
+        "n": 168,
+        "gained": 0,
+        "lost": 0
+      },
+      "r00v01": {
+        "n": 168,
+        "gained": 5,
+        "lost": 0
+      },
+      "r01v00": {
+        "n": 168,
+        "gained": 0,
+        "lost": 0
+      },
+      "r01v01": {
+        "n": 168,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "lost_cases": {},
+    "bootstrap_95pp": [
+      0.1488095238095238,
+      1.488095238095238
+    ],
+    "bootstrap_95G": [
+      0.003227517896497746,
+      0.02117210267556113
+    ]
+  },
+  "latest_minus_champion": {
+    "cells": {
+      "r00v00": {
+        "n": 168,
+        "gained": 0,
+        "lost": 0
+      },
+      "r00v01": {
+        "n": 168,
+        "gained": 0,
+        "lost": 3
+      },
+      "r01v00": {
+        "n": 168,
+        "gained": 0,
+        "lost": 0
+      },
+      "r01v01": {
+        "n": 168,
+        "gained": 0,
+        "lost": 0
+      }
+    },
+    "lost_cases": {
+      "航程短+末速低": 1,
+      "航程短": 2
+    },
+    "bootstrap_95pp": [
+      -1.0416666666666665,
+      0.0
+    ],
+    "bootstrap_95G": [
+      -0.013426047627601311,
+      -0.0002966875982921368
+    ]
+  },
+  "correction_only_minus_bc": {
+    "cells": {
+      "r00v00": {
+        "n": 48,
+        "gained": 1,
+        "lost": 9
+      },
+      "r00v01": {
+        "n": 48,
+        "gained": 5,
+        "lost": 9
+      },
+      "r01v00": {
+        "n": 48,
+        "gained": 1,
+        "lost": 14
+      },
+      "r01v01": {
+        "n": 48,
+        "gained": 2,
+        "lost": 11
+      }
+    },
+    "lost_cases": {
+      "航程短+末速低": 18,
+      "航程短": 6,
+      "末速低": 15,
+      "航程长": 4
+    },
+    "bootstrap_95pp": [
+      -24.479166666666668,
+      -10.9375
+    ],
+    "bootstrap_95G": [
+      -0.35700924185333827,
+      -0.16746513062318413
+    ]
+  },
+  "plan_only_minus_bc": {
+    "cells": {
+      "r00v00": {
+        "n": 48,
+        "gained": 1,
+        "lost": 4
+      },
+      "r00v01": {
+        "n": 48,
+        "gained": 3,
+        "lost": 0
+      },
+      "r01v00": {
+        "n": 48,
+        "gained": 1,
+        "lost": 1
+      },
+      "r01v01": {
+        "n": 48,
+        "gained": 1,
+        "lost": 4
+      }
+    },
+    "lost_cases": {
+      "航程长": 5,
+      "航程短": 4
+    },
+    "bootstrap_95pp": [
+      -5.208333333333334,
+      2.0833333333333335
+    ],
+    "bootstrap_95G": [
+      -0.06765122282584224,
+      0.02372787898310802
+    ]
+  },
+  "old12_minus_bc": {
+    "cells": {
+      "r00v00": {
+        "n": 48,
+        "gained": 1,
+        "lost": 7
+      },
+      "r00v01": {
+        "n": 48,
+        "gained": 5,
+        "lost": 8
+      },
+      "r01v00": {
+        "n": 48,
+        "gained": 1,
+        "lost": 15
+      },
+      "r01v01": {
+        "n": 48,
+        "gained": 2,
+        "lost": 14
+      }
+    },
+    "lost_cases": {
+      "航程短+末速低": 18,
+      "航程短": 7,
+      "末速低": 18,
+      "航程长": 1
+    },
+    "bootstrap_95pp": [
+      -25.0,
+      -11.458333333333334
+    ],
+    "bootstrap_95G": [
+      -0.35881866628604914,
+      -0.1714744335822278
+    ]
+  }
+}
