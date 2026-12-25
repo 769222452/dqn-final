@@ -44,7 +44,9 @@ if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hy
    export ADAPTIVE17_OPEN=1
    if [ "$1" = check ]; then
      "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_open*.py' -v
-     "$PY" -B -m unittest adaptive17.test_return_backtrack -v
+     "$PY" -B -m unittest adaptive17.test_return_backtrack adaptive17.test_curriculum_return_actor \
+       adaptive17.test_curriculum_return_batch adaptive17.test_curriculum_return_learning \
+       adaptive17.test_curriculum_return_lineage adaptive17.test_curriculum_return_rollout -v
    fi
  fi
  "$PY" -B -m adaptive17.curriculum "$1" "$parent" "$sequential" "$profile"

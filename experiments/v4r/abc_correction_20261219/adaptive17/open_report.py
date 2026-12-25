@@ -114,6 +114,114 @@ def _admission(event, r, prior):
     return n
 
 
+_PERIOD_FIELDS = ("references", "branches", "skipped", "positive", "negative", "zero", "trainable")
+
+
+def _check_returns(record, r):
+    """Check the new open protocol before counting the batch or exporting tables."""
+    n = _return_count(record)
+    s = record["summary"]
+    sch, results = s.get("schedule"), s.get("period_outcomes")
+    b = return_learning.return_batch
+    periods, quotas = b.SPEC["period_quotas"], b.SPEC["quotas"]
+    check(isinstance(sch,dict) and sch.get("planned")==periods and isinstance(results,dict)
+          and results.keys()==periods.keys() and "eligible_by_head" in s and "selected" in s,
+          "missing open return schedule")
+    planned = Counter((g,p,"joint" if joint else "axial") for p,g,joint in b._open_slots(r))
+    order = [(g,p,m) for g in sorted(quotas) for p in sorted(periods) for m in ("axial","joint")]
+    support = sch.get("support",[])
+    check(len(support)==len(order), "incomplete group-by-period breakdown")
+    actual, selected, support_by_head = Counter(), Counter(), Counter()
+    for key, row in zip(order,support,strict=True):
+        g,p,m = key
+        a = row.get("actual")
+        check(type(a) is int and a>=0 and row==dict(group=g,period=p,moves=m,planned=planned[key],
+              actual=a,shortfall=max(0,planned[key]-a)), "invalid return schedule row")
+        actual[p] += a
+        if a:
+            selected[g] += a
+            support_by_head[g,"plan" if p=="initial" else "correction",m] += a
+    check(sch.get("actual")==dict(actual) and dict(selected)==s["selected"]
+          and sch.get("shortfall")=={p:max(0,v-actual[p]) for p,v in periods.items()}
+          and sch.get("group_shortfall")=={g:max(0,v-selected[g]) for g,v in quotas.items()}
+          and s.get("support")==[dict(group=g,head=h,moves=m,n=a)
+                                 for (g,h,m),a in sorted(support_by_head.items())],
+          "return counts disagree with schedule")
+    reasons = sch.get("fallback_reasons")
+    check(isinstance(reasons,dict)
+          and reasons.keys()<={"period_unreached","group_shortfall","reach_swap"}
+          and all(type(v) is int and 0<v<=b.CASES for v in reasons.values())
+          and reasons.get("period_unreached",0)>=sum(sch["shortfall"].values())
+          and sum(reasons.values())>=sum(row["shortfall"] for row in support),
+          "invalid fallback accounting")
+    totals = Counter()
+    for p, data in results.items():
+        check(set(data)==set(_PERIOD_FIELDS) and all(type(v) is int and v>=0 for v in data.values())
+              and data["references"]==actual[p]
+              and data["branches"]+data["skipped"]==b.ATTEMPTS*actual[p]
+              and data["branches"]==data["positive"]+data["negative"]+data["zero"]
+              and data["trainable"]<=data["positive"]+data["negative"], "invalid period outcomes")
+        totals.update(data)
+    check(all(totals[k]==s[k] for k in _PERIOD_FIELDS)
+          and results["initial"]["trainable"]==s["eligible_by_head"].get("plan",0),
+          "return period totals disagree")
+    cfg = return_learning.return_actor.SPEC
+    for head in ("plan","correction"):
+        update = record["updates"][head]
+        sol = update.get("solver")
+        check(isinstance(sol,dict) and type(sol.get("legacy_changed")) is bool and
+              type(sol.get("attempts")) is int and type(sol.get("feasible")) is int and
+              0<=sol["feasible"]<=sol["attempts"], "missing return solver trace")
+        changed = update["changed"]
+        check(changed==(sol["feasible"]>0)
+              and sol.get("method") in (("legacy","projection","neutral","guarded_gradient") if changed else ("unchanged",))
+              and sol.get("status") in (("updated",) if changed else
+                  (("no_verified_improvement","zero_proposal") if update["n"] else ("no_informative_pairs",)))
+              and 0<=update["max_bad_projection"]<=cfg["tolerance"]
+              and 0<=update["logit_bound"]<=cfg["max_logit_change"]+cfg["tolerance"]
+              and (0<=update["loss_after"]<update["loss_before"] if changed
+                   else update["loss_after"]==update["loss_before"])
+              and (changed and update["loss_after"]<=sol["legacy_loss"] if sol["legacy_changed"]
+                   else sol["legacy_loss"] is None), "inconsistent return solver result")
+    return n
+
+
+def _return_tables(history, lines):
+    support, periods, solver, fallbacks = [], [], [], []
+    for e in history:
+        r, record = e["generation"], e["returns"]
+        s = record["summary"]
+        reasons = s["schedule"]["fallback_reasons"]
+        fallbacks.append(dict(round=r,**{k:reasons.get(k,0) for k in
+                                        ("group_shortfall","reach_swap","period_unreached")}))
+        columns = ("group","period","moves","planned","actual","shortfall")
+        support.extend(dict(round=r,**{k:row[k] for k in columns}) for row in s["schedule"]["support"])
+        for p in return_learning.return_batch.SPEC["periods"]:
+            data = s["period_outcomes"][p]
+            periods.append(dict(round=r,period=p,planned=s["schedule"]["planned"][p],
+                                **{k:data[k] for k in _PERIOD_FIELDS}))
+        for head in ("plan","correction"):
+            u = record["updates"][head]
+            d = u["solver"]
+            solver.append(dict(round=r,head=head,n=u["n"],changed=u["changed"],status=d["status"],
+                               method=d["method"],attempts=d["attempts"],feasible=d["feasible"],
+                               last_sweep=d["path"][-1]["sweep"] if d["path"] else 0,
+                               chosen_sweep=d["chosen_sweep"],legacy_changed=d["legacy_changed"],
+                               legacy_loss=d["legacy_loss"],loss_before=u["loss_before"],
+                               loss_after=u["loss_after"],max_bad_projection=u["max_bad_projection"],
+                               logit_bound=u["logit_bound"]))
+    late = [v for v in support if v["group"]=="both_miss" and v["period"]=="late"]
+    lines.extend(["", "### 干预时段与回报更新", "",
+                  f"师生双失任务计划在 624–1152 s 选取 {sum(a['planned'] for a in late)} 个参考状态，"
+                  f"实际选取 {sum(a['actual'] for a in late)} 个。参考状态数不等于已执行分支数。",
+                  "return_schedule.csv 按任务类型、时段和探索方式分列样本数。"
+                  "return_fallbacks.csv 记录缺组、换组及未到达原时段的次数，同一任务可有多个原因。"
+                  "return_periods.csv 分列实际分支、跳过的请求及合格标签。"
+                  "return_solver.csv 对照同一批标签上的旧求解结果与最终更新。", ""])
+    return {"return_schedule.csv":report._csv(support), "return_periods.csv":report._csv(periods),
+            "return_solver.csv":report._csv(solver), "return_fallbacks.csv":report._csv(fallbacks)}
+
+
 def validate_history(history, frozen):
     check(len(history) == plan.ROUNDS and digest(history) == frozen["history_sha"]
           and frozen.get("hybrid") is True and frozen["return_protocol"] == digest(return_learning.SPEC),
@@ -144,7 +252,7 @@ def validate_history(history, frozen):
             expected = _coverage(k, counts, r, e)
             check(all(observed[k][f] == v for f, v in expected.items()), "coverage counts drift")
         n = _admission(e, r, prior)
-        returns = _return_count(e.get("returns"))
+        returns = _check_returns(e.get("returns"),r)
         receipt = e["returns"]["evidence"]
         check(receipt not in receipts and type(e["new_flights"]) is int
               and e["new_flights"] == 2*(plan.FIT+plan.HOLD+n)+returns
@@ -281,5 +389,6 @@ def render(points, rows, history, frozen):
              "tile_totals.csv":report._csv(totals),
              "coverage.csv":report._csv([row for e in history for row in e["coverage"]])}
     files["return_learning.csv"] = _return_report(history, lines)
+    files.update(_return_tables(history, lines))
     files["report_zh.md"] = ("\n".join(lines)+"\n").encode("utf8")
     return files

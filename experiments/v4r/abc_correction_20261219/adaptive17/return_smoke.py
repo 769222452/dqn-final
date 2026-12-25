@@ -1,4 +1,4 @@
-"""Standalone two-case integration check. Never called by the campaign runner."""
+"""Standalone paired integration check. Never called by the campaign runner."""
 from concurrent.futures import ProcessPoolExecutor
 from copy import deepcopy
 from multiprocessing import get_context
@@ -15,7 +15,12 @@ from .curriculum import OPEN, init_worker
 TRIALS = ((55924101, 2308., 1564., 0), (55924102, 2191., 1566., 9))
 if OPEN:
     # Independent of all training and panel seeds, including the old smoke test.
-    TRIALS = ((58924101, 2203., 1537., 0), (58924102, 2181., 1580., 2))
+    TRIALS = ((58924101, 2203., 1537., 0), (58924102, 2181., 1580., 2),
+              (58924103, 2196., 1550., 13))  # Include the first late joint decision.
+
+
+def joint_probe(index):
+    return OPEN and index >= batch.SPEC['periods']['late'][0]
 
 
 def _probe(case, h, j):
@@ -27,7 +32,7 @@ def _probe(case, h, j):
         return dict(case=case, index=j, status='unreached', outcome=d['row']['failure_category'])
     prev = d['plans'][j-1][1] if j else None
     return dict(case=case,index=j,group='diagnostic',trials=list(
-        batch.proposals(j,prev,d['plans'][j][1],False)))
+        batch.proposals(j,prev,d['plans'][j][1],joint_probe(j))),joint=joint_probe(j))
 
 
 def run(model):

@@ -8,7 +8,8 @@ from . import return_lineage, return_batch, return_actor
 from .contract import c, check, digest, np, pc
 from target_rl.joint_plan import nearest_index
 
-SPEC = dict(schema='adaptive17/hybrid/1', selection=return_batch.SPEC,
+SPEC = dict(schema='adaptive17/hybrid/open/2' if return_batch.OPEN else 'adaptive17/hybrid/1',
+            selection=return_batch.SPEC,
             lineage=return_lineage.SPEC, update=return_actor.SPEC,
             order=['collect','paired_return','dagger_hold_selection','actor_update','paired_admission'],
             max_flights=grid.MAX_FLIGHTS+grid.ROUNDS*return_batch.MAX_EXTRA)

@@ -22,7 +22,12 @@ SPEC = dict(
     projection_sweeps=32, backtracks=12, tolerance=1e-12,
 )
 if os.environ.get("ADAPTIVE17_OPEN") == "1":
-    SPEC.update(schema="adaptive17/return-actor/2", retry_zero_projection=True)
+    SPEC.update(schema="adaptive17/return-actor/3", retry_zero_projection=True,
+                adaptive_projection=True, projection_checkpoints=[32, 128, 512, 2048],
+                fallback=["null harmful observation rows per involved axis, keep others",
+                          "feature-wise signed retained gradient, least norm, L1 bound per column"],
+                selection="lowest retained preference loss among verified steps incl. v2 incumbent",
+                guard_origin="DAgger hold-selected head before the return step")
 
 
 def _array(value, shape):
@@ -89,7 +94,7 @@ def _retain(logits, low, high):
     return np.clip(pc.squash(np.clip(logits, -700., 700.), 0., 1.), low, high)
 
 
-def _protect(step, features, z, start, low, high, forbidden):
+def _path(step, features, z, start, low, high, forbidden, checkpoints):
     """A bad *joint* action does not make each of its coordinates harmful.
 
     Project the proposed update onto the local half-spaces defined by the
@@ -101,7 +106,7 @@ def _protect(step, features, z, start, low, high, forbidden):
     # Bounded tanh features and column L1 bounds limit logit drift at any
     # input. Sigmoid is 1/4-Lipschitz and clipping is nonexpansive.
     step /= np.maximum(1., np.abs(step).sum(axis=0)/cap)
-    for _ in range(SPEC["projection_sweeps"]):
+    for sweep in range(1, checkpoints[-1]+1):
         ok = True
         for i in neg:
             dz = features[i] @ step
@@ -112,9 +117,21 @@ def _protect(step, features, z, start, low, high, forbidden):
                 slope = np.divide(shift, dz, out=np.zeros_like(shift), where=dz != 0.)
                 normal = np.outer(features[i], slope*forbidden[i])
                 step -= normal*(toward/np.sum(normal**2))
+        if not ok:
+            step /= np.maximum(1., np.abs(step).sum(axis=0)/cap)
+        if ok or sweep in checkpoints:
+            yield sweep, step.copy(), ok
         if ok:
-            return step, []
-        step /= np.maximum(1., np.abs(step).sum(axis=0)/cap)
+            break
+
+
+def _protect(step, features, z, start, low, high, forbidden):
+    """Legacy v1/v2 column freeze, retained as an independently checked incumbent."""
+    tol = SPEC["tolerance"]/2
+    _, step, ok = next(_path(step, features, z, start, low, high, forbidden,
+                             [SPEC["projection_sweeps"]]))
+    if ok:
+        return step, []
     # Freeze the affected columns if opposing constraints do not settle.
     # A frozen column may unbalance another joint pair, so check again.
     blocked = np.zeros(6, bool)
@@ -126,6 +143,109 @@ def _protect(step, features, z, start, low, high, forbidden):
         blocked |= np.any(forbidden[violated], axis=0)
         step[:, blocked] = 0.
     return step, np.flatnonzero(blocked).tolist()
+
+
+def _neutral(update, features, forbidden):
+    """Conservative fallback, not the main joint constraint.
+
+    Keep the corresponding logits fixed at measured harmful observations.
+    Directions in the orthogonal complement can still help other observations.
+    Rank truncation or rounding never substitutes for the final forward check.
+    """
+    step = update.copy()
+    for j in range(step.shape[1]):
+        f = features[forbidden[:, j] != 0.]
+        if len(f) and np.any(step[:, j]):
+            _, singular, vt = np.linalg.svd(f, full_matrices=False)
+            basis = vt[singular > np.finfo(float).eps*max(f.shape)*singular[0]]
+            step[:, j] -= basis.T @ (basis @ step[:, j])
+    return step / np.maximum(1., np.abs(step).sum(axis=0)/SPEC["max_logit_change"])
+
+
+def _guarded_gradient(geometry, weight, preferred):
+    """Extra candidate when opposing guards slow down the joint projection.
+
+    At each distinct hidden feature row, form the loss descent direction in
+    logit coordinates. Keep components that are individually non-harmful at
+    that row, even if the same component has the opposite sign elsewhere.
+    This restriction applies only to this fallback. The joint search may
+    still trade off components. Recover a low-norm output-layer step and
+    let the same retained-output test handle rank loss and clipping.
+    """
+    features, z, start, low, high, forbidden = geometry
+    raw = pc.squash(np.clip(z, -700., 700.), 0., 1.)
+    slope = raw*(1.-raw)*((raw > low) & (raw < high))
+    f, inverse = np.unique(features, axis=0, return_inverse=True)
+    index = inverse.reshape(-1)
+    target = np.zeros((len(f), 6))
+    np.add.at(target, index, weight*(preferred-start)*slope)
+    rows, axes = np.nonzero(forbidden*target[index] > 0.)
+    target[index[rows], axes] = 0.
+    target[np.abs(target) <= SPEC["tolerance"]] = 0.
+    step = np.linalg.lstsq(f, target, rcond=None)[0]
+    norms = np.abs(step).sum(axis=0)
+    return step*np.divide(SPEC["max_logit_change"], norms, out=np.zeros_like(norms),
+                          where=norms > SPEC["tolerance"])
+
+
+def _solve(update, geometry, weight, preferred, score, info):
+    """Try longer projections without destroying the proposal at the v2 cutoff.
+
+    Compare to the exact v2 search on the same inputs. Only the training
+    preferences and measured negative directions participate in this search.
+    A checkpoint is a proposal, never evidence that the step is safe.
+    """
+    solver = info["solver"]
+    # Opposing targets can cancel in the ridge direction. This need not
+    # cancel the retained-output gradient at distinct observations.
+    zero_ridge = not np.any(update)
+    if zero_ridge and not np.any((weight > 0.) & (np.abs(preferred-geometry[2]) > SPEC["tolerance"])):
+        solver["status"] = "zero_proposal"
+        return None
+    best = None
+    best_loss = info["loss_before"]
+
+    def consider(step, method, k, sweep=0, blocked=None):
+        nonlocal best, best_loss
+        solver["attempts"] += 1
+        result = score(step)
+        if result is None:
+            return False
+        solver["feasible"] += 1
+        loss = result[1]["loss_after"]
+        if loss < best_loss:
+            best, best_loss = result, loss
+            info.update(blocked_axes=blocked or [], step_fraction=2.**-k)
+            solver.update(method=method, chosen_sweep=sweep, status="updated")
+        return True
+
+    # v2 used the first acceptable reduced ridge step. Preserve this option
+    # even if our extended projection is infeasible after physical clipping.
+    solver["status"] = "no_verified_improvement"
+    scales = range(SPEC["backtracks"]+1)
+    for k in scales:
+        step, blocked = _protect(update*2.**-k, *geometry)
+        solver["legacy_blocked_axes"] = blocked
+        if consider(step, "legacy", k, blocked=blocked):
+            solver["legacy_changed"] = True
+            solver["legacy_loss"] = best_loss
+            break
+
+    # The additional projection budget is shared across all step sizes.
+    # Backtracking a joint step can violate a nonlinear secant constraint.
+    features, z, start, low, high, forbidden = geometry
+    for sweep, step, settled in _path(update.copy(), *geometry, SPEC["projection_checkpoints"]):
+        residual = ((_retain(z+features @ step, low, high)-start)*forbidden).sum(axis=1)
+        solver["path"].append(dict(sweep=sweep, settled=settled,
+                                   max_bad_projection=float(residual.max(initial=0.))))
+        for k in scales:
+            consider(step*2.**-k, "projection", k, sweep)
+    if np.any(forbidden) or zero_ridge:
+        for method, step in (("neutral", _neutral(update, features, forbidden)),
+                             ("guarded_gradient", _guarded_gradient(geometry, weight, preferred))):
+            for k in scales:
+                consider(step*2.**-k, method, k)
+    return best
 
 
 def improve(head, weights, mean, std, examples):
@@ -147,6 +267,11 @@ def improve(head, weights, mean, std, examples):
                 changed=False, step_fraction=0., parameter_l2=0., logit_bound=0.,
                 max_retained_shift=0., mean_retained_shift=0., blocked_axes=[],
                 loss_before=None, loss_after=None, max_case_mass=0., max_bad_projection=0.)
+    adaptive = SPEC.get("adaptive_projection", False)
+    if adaptive:
+        info["solver"] = dict(status="no_informative_pairs", method="unchanged",
+                              attempts=0, feasible=0, chosen_sweep=0, path=[],
+                              legacy_changed=False, legacy_blocked_axes=[], legacy_loss=None)
     if not active:
         return before, info
 
@@ -180,18 +305,15 @@ def improve(head, weights, mean, std, examples):
         return float(np.sum(weight * (pred-preferred)**2))
 
     info["loss_before"] = info["loss_after"] = loss(start)
-    for k in range(SPEC["backtracks"]+1):
-        step, info["blocked_axes"] = _protect(
-            update*2.**-k, features, z, start, low, high, forbidden)
+
+    def score(step):
         trial = params[:-2] + [params[-2]+step[:-1], params[-1]+step[-1]]
         diff = np.vstack([trial[-2]-params[-2], trial[-1]-params[-1]])
         if not np.any(diff):
-            # Freezing columns at one scale need not freeze them at a smaller
-            # scale. Retry the original ridge direction, never a projected step.
-            if SPEC.get("retry_zero_projection") and np.any(update):
-                continue
-            break
-        candidate = _retain(pc.forward(trial, x)[0], low, high)
+            return None
+        logits = pc.forward(trial, x)[0]
+        check(np.isfinite(logits).all(), "nonfinite trial output")
+        candidate = _retain(logits, low, high)
         shift = candidate-start
         bound = float(np.abs(diff).sum(axis=0).max())
         bad_projection = float((forbidden*shift).sum(axis=1).max(initial=0.))
@@ -199,11 +321,31 @@ def improve(head, weights, mean, std, examples):
                 loss(candidate) < info["loss_before"] and
                 bad_projection <= SPEC["tolerance"] and
                 bound <= cap + SPEC["tolerance"]):
-            out = [p.tolist() for p in trial]
-            info.update(changed=True, after_sha256=c.digest(out), step_fraction=2.**-k,
-                        loss_after=loss(candidate), parameter_l2=float(np.linalg.norm(diff)),
-                        logit_bound=bound, max_retained_shift=float(np.abs(shift).max()),
-                        mean_retained_shift=float(np.abs(shift).mean()),
-                        max_bad_projection=bad_projection)
-            return out, info
-    return before, info
+            return trial, dict(loss_after=loss(candidate), parameter_l2=float(np.linalg.norm(diff)),
+                               logit_bound=bound, max_retained_shift=float(np.abs(shift).max()),
+                               mean_retained_shift=float(np.abs(shift).mean()),
+                               max_bad_projection=bad_projection)
+        return None
+
+    geometry = (features, z, start, low, high, forbidden)
+    if adaptive:
+        best = _solve(update, geometry, weight, preferred, score, info)
+    else:
+        best = None
+        for k in range(SPEC["backtracks"]+1):
+            step, info["blocked_axes"] = _protect(update*2.**-k, *geometry)
+            best = score(step)
+            if best:
+                info["step_fraction"] = 2.**-k
+                break
+            if not SPEC.get("retry_zero_projection") and all(
+                    np.array_equal(p, p+d) for p, d in zip(params[-2:], (step[:-1], step[-1]))):
+                break
+            if not np.any(update):
+                break
+    if best is None:
+        return before, info
+    trial, stats = best
+    out = [p.tolist() for p in trial]
+    info.update(changed=True, after_sha256=c.digest(out), **stats)
+    return out, info

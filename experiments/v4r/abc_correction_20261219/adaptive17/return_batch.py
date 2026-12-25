@@ -6,6 +6,7 @@ return. The independent NET replay is the paired reference, never the teacher.
 from collections import Counter
 import os
 from concurrent.futures import as_completed
+from functools import lru_cache
 import gzip
 import json
 import traceback
@@ -31,21 +32,148 @@ SPEC = dict(schema='adaptive17/return-batch/1', selection_seed=172403,
             training='different requests and nonzero advantage with a completed safe winner',
             reuse='current collector and round only; archive older policy-dependent comparisons')
 if OPEN:
-    SPEC.update(schema='adaptive17/return-batch/open/1',
-                cycle='8 initial, 4 early (48 to 144 s), 2 middle (192 to 576 s), '
-                      '2 late (624 to 1152 s); back off to a reached cycle after early termination')
+    SPEC.update(schema='adaptive17/return-batch/open/2',
+                periods=dict(initial=[0,0],early=[1,3],middle=[4,12],late=[13,24]),
+                period_quotas=dict(initial=8,early=4,middle=2,late=2),
+                rotation=dict(teacher_only=['early','middle','early','late'],
+                              student_hit=['early','late','early','middle']),
+                teacher_correction_joint=[False,True,True,False],
+                proposals='half axial and half joint per period, opposite moves for the two '
+                          'minority groups and their initial slots, invert moves every four rounds',
+                cycle='48 s, uniform hash within reached indices of the assigned period',
+                slot_order='latest first, independent SHA256 of [case rank, "slot"] within group',
+                assignment='honor available group quotas, maximize period matches, corrections, '
+                           'planned late both_miss matches, then group matches, in that order. '
+                           'Reserve latest clocks first and fall back to latest reached period')
 
 
-def _correction_index(n,slot,rank):
-    """Condition on available clocks only, without observing alternative rewards."""
-    check(0<n<=25 and 0<=slot<8,'wrong rollout stratum')
-    if n==1:
-        return 0
-    lo,hi=(1,3) if slot<4 else ((4,12) if slot<6 else (13,24))
-    hi=min(hi,n-1)
-    if lo>hi:
-        lo=1
-    return lo+int(digest([rank,'cycle']),16)%(hi-lo+1)
+def _open_slots(r):
+    """Cross group, clock and proposal family before consulting any fit outcomes."""
+    phase = (r-1)%4
+    invert = bool((r-1)//4%2)
+    teacher_joint = SPEC['teacher_correction_joint'][phase] ^ invert
+    minority = {}
+    for group,joint in [('teacher_only',teacher_joint),('student_hit',not teacher_joint)]:
+        minority['initial',not joint] = group
+        minority[SPEC['rotation'][group][phase],joint] = group
+    slots = []
+    for period,quota in SPEC['period_quotas'].items():
+        for i in range(quota):
+            joint = bool(i%2) ^ invert
+            group = minority.get((period,joint),'both_miss') if i<2 else 'both_miss'
+            slots.append((period,group,joint))
+    # In a tie, reserve the double-miss slot before a possible group swap.
+    return sorted(slots,key=lambda x:(-SPEC['periods'][x[0]][0],x[1]!='both_miss'))
+
+
+def _assign(slots, capacity):
+    """Match the 16 slots to groups. Reached periods form nested sets within each group."""
+    groups = SPEC['fill']
+    floor = [min(SPEC['quotas'][g],capacity['initial'][g]) for g in groups]
+
+    @lru_cache(None)
+    def best(i, totals, reserved):
+        if i==len(slots):
+            return 0,0,0,0,()
+        period,planned,_ = slots[i]
+        choices = []
+        for j,g in enumerate(groups):
+            if totals[j]>=capacity['initial'][g]:
+                continue
+            counts = list(totals)
+            counts[j] += 1
+            if sum(max(0,q-n) for q,n in zip(floor,counts))>len(slots)-i-1:
+                continue
+            # Later reservations also consume every earlier capacity. Defer
+            # misses so a fallback cannot displace another exact reservation.
+            matched = list(reserved)
+            reached = matched[j]<capacity[period][g]
+            matched[j] += int(reached)
+            misses,initial,late,swaps,path = best(i+1,tuple(counts),tuple(matched))
+            # Before the initial slots, totals count all correction requests,
+            # including deferred ones. Only the excess must lose that head.
+            loses_head = period!='initial' and totals[j]>=capacity['early'][g]
+            loses_late = period=='late' and planned=='both_miss' and (g!=planned or not reached)
+            # Resolve remaining ties by preserving a later slot, then fill order.
+            choices.append((misses+int(not reached),initial+int(loses_head),late+int(loses_late),
+                            swaps+int(g!=planned),((not reached,j),)+path))
+        return min(choices)
+
+    empty = (0,)*len(groups)
+    *_,path = best(0,empty,empty)
+    return [(groups[j],not deferred) for deferred,j in path]
+
+
+def _select_open(pending, rank, r):
+    periods = SPEC['periods']
+    capacity = {p:Counter() for p in periods}
+    lengths = {}
+    for k,(item,group) in pending.items():
+        n = len(item['student']['plans'])
+        check(0<n<=25 and n==len(item['student']['labels']), 'invalid student plan count')
+        lengths[k] = n
+        for p,(lo,_) in periods.items():
+            if n>lo:
+                capacity[p][group] += 1
+    slots = _open_slots(r)
+    assigned = _assign(slots,capacity)
+    taken = Counter()
+    by_group = {g:[] for g in SPEC['fill']}
+    # Reserve exact corrections first, deferred corrections next, and initial visits last.
+    for i in sorted(range(len(slots)),key=lambda i:(slots[i][0]=='initial',not assigned[i][1])):
+        planned,expected,_ = slots[i]
+        group,reached = assigned[i]
+        reasons = []
+        if group!=expected:
+            scarce = capacity['initial'][expected]<SPEC['quotas'][expected]
+            reasons.append('group_shortfall' if scarce else 'reach_swap')
+        actual = planned
+        if not reached:
+            actual = next(p for p in reversed(periods) if capacity[p][group]>taken[group])
+            reasons.append('period_unreached')
+        by_group[group].append((i,actual,reasons))
+        taken[group] += 1
+
+    # Keep the original group order, including top-ups, and regional ranks.
+    # A visit can take the latest slot it reaches without ever depriving a
+    # tighter slot of a candidate. Only skip a visit that reaches no slot.
+    order,topups,required = [],[],{}
+    for group,requests in by_group.items():
+        requests.sort(key=lambda x:periods[x[1]][0],reverse=True)
+        required[group] = [periods[p][0] for _,p,_ in requests]
+        quota = min(len(requests),SPEC['quotas'][group])
+        order.extend([group]*quota)
+        topups.extend([group]*(len(requests)-quota))
+    counts = Counter()
+    chosen = {}
+    for group in order+topups:
+        needs = required[group]
+        keys = (k for k,(_,g) in pending.items() if g==group and lengths[k]>needs[-1])
+        k = min(keys,key=lambda k:(counts[pending[k][0]['cell']],rank[k]))
+        chosen[k] = pending.pop(k)
+        counts[chosen[k][0]['cell']] += 1
+        needs.remove(next(lo for lo in needs if lengths[k]>lo))
+
+    # Decouple the regional selection order from clocks and proposal families.
+    selected = {}
+    for group,requests in by_group.items():
+        keys = sorted((k for k,(_,g) in chosen.items() if g==group),
+                      key=lambda k:digest([rank[k],'slot']))
+        for i,actual,reasons in requests:
+            planned,expected,joint = slots[i]
+            lo,hi = periods[actual]
+            k = next(k for k in keys if lengths[k]>lo)
+            keys.remove(k)
+            item = chosen[k][0]
+            hi = min(hi,lengths[k]-1)
+            j = lo+int(digest([rank[k],'cycle']),16)%(hi-lo+1)
+            selected[k] = dict(case=item['case'],cell=item['cell'],tile=item['tile'],
+                               group=group,index=j,joint=joint,planned_group=expected,
+                               planned_period=planned,actual_period=actual,fallback_reasons=reasons,
+                               teacher_hit=item['teacher']['row']['hit'],
+                               student_hit=item['student']['row']['hit'])
+    check(len(selected)==CASES,'insufficient distinct fit cases')
+    return [selected[k] for k in chosen]
 
 
 def _group(t, s):
@@ -75,6 +203,8 @@ def select(fit, actor, r):
               and type(t['hit']) is type(s['hit']) is bool, 'foreign fit task/collector')
         rank[k] = digest([SPEC['selection_seed'], r, k])
         pending[k] = (p, _group(t['hit'], s['hit']))
+    if OPEN:
+        return _select_open(pending,rank,r)
     selected = []
     def take(group, limit):
         for _ in range(limit):
@@ -88,8 +218,7 @@ def select(fit, actor, r):
             check(0<n<=25 and n==len(p['student']['labels']), 'invalid student plan count')
             j = 0
             if n>1 and (len(selected)+r)%2==0:
-                j = (_correction_index(n,len(selected)//2,rank[k]) if OPEN else
-                     1 + int(digest([rank[k],'cycle']),16) % (n-1))
+                j = 1 + int(digest([rank[k],'cycle']),16) % (n-1)
             # Each head sees both joint and single-coordinate trials.
             joint = (len(selected)//2+r)%2==0
             selected.append(dict(case=p['case'], cell=p['cell'], tile=p['tile'],
@@ -235,11 +364,38 @@ def compare(ref, branch, case, actor, intervention):
     return evidence,example
 
 
+def _schedule_summary(selected):
+    planned, actual = Counter(), Counter()
+    groups, reasons = Counter(), Counter()
+    expected, observed = Counter(), Counter()
+    for row in selected:
+        group,period = row['group'],row['actual_period']
+        lo,hi = SPEC['periods'][period]
+        check(lo<=row['index']<=hi,'return schedule clock mismatch')
+        moves = 'joint' if row['joint'] else 'axial'
+        expected[row['planned_group'],row['planned_period'],moves] += 1
+        observed[group,period,moves] += 1
+        planned[row['planned_period']] += 1
+        actual[period] += 1
+        groups[group] += 1
+        reasons.update(row['fallback_reasons'])
+    check(planned==SPEC['period_quotas'],'return schedule drift')
+    support = [dict(group=g,period=p,moves=m,planned=expected[g,p,m],actual=observed[g,p,m],
+                    shortfall=max(0,expected[g,p,m]-observed[g,p,m]))
+               for g in sorted(SPEC['quotas']) for p in sorted(SPEC['periods']) for m in ('axial','joint')]
+    return dict(planned=dict(planned),actual={p:actual[p] for p in planned},
+                shortfall={p:max(0,planned[p]-actual[p]) for p in planned},
+                group_shortfall={g:max(0,q-groups[g]) for g,q in SPEC['quotas'].items()},
+                fallback_reasons=dict(reasons),support=support)
+
+
 def _reduce(folder,key,selected,fit,actor):
     visits = {p['case']['case_id']:p['student'] for p in fit}
     pairs, examples = [], []
-    stats = Counter(references=len(selected),branches=0,skipped=0,positive=0,negative=0,
-                    zero=0,trainable=0,rescued=0,lost=0)
+    fields = dict(references=0,branches=0,skipped=0,positive=0,negative=0,zero=0,trainable=0)
+    stats = Counter(fields,rescued=0,lost=0)
+    # Independent smoke probes do not use the curriculum schedule.
+    by_period = {p:Counter(fields) for p in SPEC['periods']} if OPEN and len(selected)==CASES else {}
     failures, reasons, support = Counter(), Counter(), Counter()
     by_group = {}
     for i,row in enumerate(selected):
@@ -251,10 +407,11 @@ def _reduce(folder,key,selected,fit,actor):
         ref = _read(folder,key,f'{i:02d}_ref')
         _reference(ref,visits[case['case_id']],case,actor)
         outcomes = []
+        counts = Counter(references=1)
         for a,trial in enumerate(row['trials']):
             if trial['skipped'] is not None:
                 reasons[trial['skipped']] += 1
-                stats['skipped'] += 1
+                counts['skipped'] += 1
                 outcomes.append(dict(status=trial['skipped'],advantage=None))
                 continue
             branch = _read(folder,key,f'{i:02d}_{a}')
@@ -263,12 +420,16 @@ def _reduce(folder,key,selected,fit,actor):
             failures[value['outcome']['failure_category']] += 1
             reasons[value['status']] += 1
             adv = value['advantage']
-            stats['branches'] += 1
+            counts['branches'] += 1
             sign='positive' if adv>0 else 'negative' if adv<0 else 'zero'
-            stats[sign] += 1
+            counts[sign] += 1
             group[sign] += 1
             if ex is not None:
                 examples.append(ex)
+                counts['trainable'] += 1
+        stats.update(counts)
+        if by_period:
+            by_period[row['actual_period']].update(counts)
         # Independent cases with at least one rescue/loss, not a policy success rate.
         for flag in ('rescued','lost'):
             count=int(any(x.get(flag) for x in outcomes))
@@ -276,13 +437,15 @@ def _reduce(folder,key,selected,fit,actor):
             group[flag]+=count
         pairs.append(dict(case_id=case['case_id'],group=row['group'],index=j,
                           reference=_outcome(ref),trials=outcomes))
-    stats['trainable'] = len(examples)
     summary = dict(stats, branch_categories=dict(failures),statuses=dict(reasons),
                    selected=dict(Counter(x['group'] for x in selected)),
                    group_outcomes={k:dict(v) for k,v in by_group.items()},
                    support=[dict(group=g,head=h,moves=m,n=n) for (g,h,m),n in sorted(support.items())],
                    informative_tasks=len({x['case_id'] for x in examples}),
                    eligible_by_head=dict(Counter('correction' if x['index'] else 'plan' for x in examples)))
+    if by_period:
+        summary['schedule'] = _schedule_summary(selected)
+        summary['period_outcomes'] = {p:dict(counts) for p,counts in by_period.items()}
     return dict(summary=summary,pairs=pairs,examples=examples)
 
 

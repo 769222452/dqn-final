@@ -39,7 +39,9 @@ def verify():
         if j>=len(data['plans']):
             check(p.get('status')=='unreached' and 'trials' not in p,'invalid skipped case')
             continue
-        trials=list(batch.proposals(j,data['plans'][j-1][1] if j else None,data['plans'][j][1],False))
+        joint = return_smoke.joint_probe(j)
+        check(p.get('joint',False) is joint,'changed diagnostic proposal family')
+        trials=list(batch.proposals(j,data['plans'][j-1][1] if j else None,data['plans'][j][1],joint))
         check(p['trials']==trials,'changed interventions')
         i=len(selected)
         selected.append(p)
