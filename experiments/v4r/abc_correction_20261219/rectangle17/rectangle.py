@@ -16,7 +16,9 @@ from adaptive17.run import hashes
 HERE=Path(__file__).resolve().parent
 PARENT="5f5d39dfb63fa0909e2b0a84982312596d0f1ea20afdf837406e153f1a9f179d"
 REV="66d085e0f62610b3351ec9464d77d41482eb0152"
-JOB="39802687"
+TRAIN_JOB="39802687"
+FROZEN_SHA="52a3f88b835f70a289ee35f4a877878e1a645741ba5d6f973d992962107bba33"
+HISTORY_SHA="2dd239dec796c35a4491a772dc7d48fee2afad5006fe93e893f3352a21fe7f6d"
 TILES=tuple(f'x{i}y{j}' for i in range(-9,17) for j in range(-6,19))
 N,STRIDE,BASE,LAYERS=100,1000,62000000,5
 SPEC=dict(schema='rectangle17/1',workers=96,L2_base=BASE,stride=STRIDE,
@@ -57,13 +59,20 @@ def parent_data(src):
     check(src.resolve()!=ROOT and src.is_dir() and not ROOT.is_relative_to(src)
           and not src.is_relative_to(ROOT),'invalid roots')
     done=c.read(src/'complete.json')
-    check(done['job']==JOB and done['experiment']==PARENT,'parent not verified')
+    resume=(HERE.parent/('adaptive17_open_'+REV[:12])/'resume.id').read_text().strip().split(';')[0]
+    check(resume.isdecimal() and resume!=TRAIN_JOB and done['job']==resume and
+          done['experiment']==PARENT,'parent not verified')
     def get(name):
         p=src/name
         check(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(src)
               and file_sha256(p)==done['files'][name],'changed parent '+name)
         return c.read(p)
     ident,freeze,summary=map(get,('identity.json','frozen.json','summary.json'))
+    for job in (TRAIN_JOB,resume):
+        record=get(f'jobs/{job}.json')
+        check(record['job']==job and record['experiment']==PARENT,'wrong job identity')
+    check(done['files']['history.json']==HISTORY_SHA and done['files']['frozen.json']==FROZEN_SHA,
+          'training history or frozen model changed on resume')
     check(ident['id']==PARENT==digest({k:v for k,v in ident.items() if k!='id'})
           and ident['environment']['revision']==REV and ident['initial']==SPEC['initial']
           and ca.json_value(open_initial.nominal_reference())==ident['nominal_reference']

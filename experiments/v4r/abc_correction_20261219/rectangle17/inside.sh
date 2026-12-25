@@ -25,8 +25,13 @@ cd "$D"
 sha256sum --quiet -c adaptive.sha256
 sha256sum --quiet -c precheck.sha256
 test "$(cat DRIVER_COMMIT)" = 66d085e0f62610b3351ec9464d77d41482eb0152
-test "$(cat started-39802687/exit)" = 0
-grep -qx VERIFIED_ADAPTIVE17 slurm-39802687.out
+test "$(cat started-39802687/exit)" = 1
+grep -q 'Disk quota exceeded' slurm-39802687.err
+sha256sum --quiet -c resume.once/first.sha256
+resumed=$(cut -d';' -f1 resume.id)
+[[ "$resumed" =~ ^[0-9]+$ && "$resumed" != 39802687 ]]
+test "$(cat "started-$resumed/exit")" = 0
+grep -qx VERIFIED_ADAPTIVE17 "slurm-$resumed.out"
 if [ "$1" = check ]; then
   "$PY" -B "$Q/test_rectangle.py"
 fi
