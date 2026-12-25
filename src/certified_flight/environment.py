@@ -22,7 +22,7 @@ from .diagnostics import MARGIN_NAMES, constraint_evidence, interval_moments
 from .lookahead import LookaheadGuard
 from .ocp import OracleController
 from .reachability import CLReachability
-from .state import STATE_FIELDS
+from .state import STATE_FIELDS, install_state
 from .surrogate import (CheckedSurrogate, OOD_REASONS, OracleRequired, PhysicalBaseline,
                         PhysicsOnRefusal, SurrogateUnavailable)
 from .transition import Transition
@@ -131,17 +131,19 @@ class FlightEnvironment:
             exc.diagnostics['pre_context'] = pre_c
             raise
         post_wall = time.perf_counter()-stage
-        supported = bool(pre_diag.get('supported', True) and post_diag.get('supported', True))
+        # A usable physical or oracle prediction is not evidence of learned coverage.
+        supported = all(d.get('empirical_support', False) for d in (pre_diag, post_diag))
+        post_source = post_diag.get('source', 'INPUT')
         correction = None
-        network_alpha = np.asarray(alpha).copy()
         if self.post_corrector is not None:
-            corrected = self.post_corrector.correct(post_c, alpha)
+            alpha_key = 'network_alpha_rad' if post_source == 'NETWORK' else 'input_alpha_rad'
+            proposal = {alpha_key: np.asarray(alpha).tolist()}
+            corrected = self.post_corrector.correct(post_c, alpha, input_source=post_source)
             correction = corrected.diagnostics
             correction.update(empirical_support=supported)
             if not corrected.accepted:
                 raise OracleRequired(corrected.status, post_c, 'post', dict(
-                    correction=correction, pre_context=pre_c, CL_reachability=reachable, generator=choice,
-                    network_alpha_rad=network_alpha.tolist()))
+                    correction=correction, pre_context=pre_c, CL_reachability=reachable, generator=choice, **proposal))
             alpha = corrected.alpha
         future = None
         if self.lookahead_guard is not None:
@@ -177,6 +179,7 @@ class FlightEnvironment:
         t0 = self.t
         info = {'channel': 'FAST_APPROXIMATE', 'control_contract': self.control_contract,
                 'empirical_support': supported, 'action': int(action), 'CL_raw': raw, 'CL_cmd': cl, 'CL_des': cl,
+                'fixed_geometry_index': self.db.fixed,
                 't_start_s': t0, 'planned_mach': float(mach[0]), 'generator': choice, 'pre_surrogate': pre_diag,
                 'post_surrogate': post_diag, 'pre_context': pre_c, 'post_context': post_c,
                 'source_geometry': self.db.ids[z.source], 'target_geometry': self.db.ids[z.target],
@@ -189,8 +192,7 @@ class FlightEnvironment:
                           'q_start': actual['samples'][4:, ::5].T.tolist(), 'q_end': actual['samples'][4:, 4::5].T.tolist(),
                           'min_normalized_margin': actual['min_margin']}}
         if correction is not None:
-            info.update(post_correction=correction, network_alpha_rad=network_alpha.tolist(),
-                        safety_options=self.safety_options)
+            info.update(post_correction=correction, safety_options=self.safety_options, **proposal)
         if future is not None:
             info.update(lookahead=future, lookahead_qualification=self.lookahead_qualification)
         event = None
@@ -403,18 +405,24 @@ class CertifiedFlightEnvironment(FlightEnvironment):
                 if self.event_sink:
                     self.event_sink(event)
             raise OracleRequired('PRECOMMIT_AUDIT_REJECTED', info['post_context'], 'post', compact_audit(audit))
+        stages = '_THEN_CORRECTOR' if 'post_correction' in info else ''
+        if 'lookahead' in info:
+            stages += '_AND_LOOKAHEAD'
         if event is not None:
             event.update(accepted=True, committed=True, reason=None, wall_s=time.perf_counter()-started,
                          executed_alpha_rad=info['plant']['alpha'], execution_audit=compact_audit(audit))
-            info.update(channel='TRUE_DUAL_OCP_ON_DEMAND', executed_plan='TRUE_OCP_THEN_CORRECTOR_AND_LOOKAHEAD',
+            info.update(channel='TRUE_DUAL_OCP_ON_DEMAND', executed_plan='TRUE_OCP'+stages,
                         oracle_event=deepcopy(event), fallback_trigger_head=event['trigger_head'])
+            info['diagnostics'].update(fallback_type=info['channel'],
+                                       pre_ocp_status=info['pre_surrogate']['solver_status'],
+                                       final_ocp_status=info['post_surrogate']['solver_status'])
             if self.event_sink:
                 self.event_sink(event)
         elif physics is not None:
-            info.update(channel='PHYSICS_BASELINE_ON_OOD', executed_plan='PHYSICS_BASELINE_THEN_CORRECTOR_AND_LOOKAHEAD',
+            info.update(channel='PHYSICS_BASELINE_ON_OOD', executed_plan='PHYSICS_BASELINE'+stages,
                         ood_physics_fallback=deepcopy(physics), fallback_trigger_head=physics['trigger_head'])
-        for name in STATE_FIELDS:
-            setattr(self, name, deepcopy(getattr(candidate, name)))
+            info['diagnostics']['fallback_type'] = info['channel']
         info['measured_decision_wall_s'] = time.perf_counter()-started
         info['precommit_audit'] = compact_audit(audit)
+        install_state(self, candidate)
         return reward, done, info

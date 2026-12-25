@@ -180,10 +180,10 @@ class PostCorrector:
         self.build_times[dt] = time.perf_counter()-started
         return fn
 
-    def correct(self, context, network_alpha):
+    def correct(self, context, network_alpha, *, input_source='INPUT'):
         started = time.perf_counter()
         deadline = started+self.budget
-        diag = dict(method='six_alpha_slsqp', horizon_s=3., control_slots=6, control_dt_s=.5,
+        diag = dict(method='six_alpha_slsqp', input_source=input_source, horizon_s=3., control_slots=6, control_dt_s=.5,
                     independent_audit_dt_s=.1, attempts=[], optimizer_success=False, oracle_calls=0,
                     internal_margin=self.margin, universal_infeasibility_proven=False,
                     budget_s=self.budget, scope='Finite candidate witness only; no long-term feasibility certificate')
@@ -211,13 +211,14 @@ class PostCorrector:
             self.plant.quantities(context['x'], context['alpha_prev'], context['source'], context['target'],
                                   context['fraction'])
             original = audit_controls(self.plant, context, ref)
-            diag['network_audit'] = compact_audit(original)
+            diag['network_audit' if input_source == 'NETWORK' else 'input_audit'] = compact_audit(original)
         except DomainExit as exc:
             diag['error'] = str(exc)
             return finish('AERO_DOMAIN_EXIT')
         if original['valid']:
-            diag.update(selected_source='NETWORK', final_audit=compact_audit(original), correction_max_deg=0.)
-            return finish('NETWORK_PLAN_ALREADY_SAFE', ref)
+            diag.update(selected_source=input_source, correction_applied=False,
+                        final_audit=compact_audit(original), correction_max_deg=0.)
+            return finish(f'{input_source}_PLAN_ALREADY_SAFE', ref)
         if time.perf_counter() >= deadline:
             return finish('CORRECTION_NO_FEASIBLE_WITNESS')
         p = np.r_[context['x'], context['alpha_prev'], context['CL_des'], ref, context['fraction'], context['rate'],
@@ -289,7 +290,7 @@ class PostCorrector:
             status = 'DENSE_AUDIT_REJECTED' if diag['optimizer_success'] else 'CORRECTION_NO_FEASIBLE_WITNESS'
             return finish(status)
         alpha, source, a = best
-        diag.update(selected_source=source, final_audit=compact_audit(a), objective=best_objective,
+        diag.update(selected_source=source, correction_applied=True, final_audit=compact_audit(a), objective=best_objective,
                     correction_max_deg=float(np.rad2deg(np.max(abs(alpha-ref)))),
                     internal_margin_met=bool(min(a['dense']['margins']) >= self.margin-1e-7 and
                                              min(a['actual']['margins']) >= self.margin-1e-7))
