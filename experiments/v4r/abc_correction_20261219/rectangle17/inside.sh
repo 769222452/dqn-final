@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 Q=$(cd "$(dirname "$0")" && pwd)
-H="$HOME/v4r_cloud_20261203"
+H=$(cd "$Q/../.." && pwd)
 D="$H/deployment/adaptive17_open_66d085e0f626"
 P="$H/deployment/l2_region_20261216/source"
 PY=$H/repo/.venv/bin/python
