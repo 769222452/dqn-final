@@ -13,6 +13,9 @@ _FIELDS = ("fit", "teacher_hits", "student_hits", "both_hit", "labelled_tasks",
            "correction_labels", "correction_tasks")
 _PANELS = dict(historical="历史任务复测", fresh="新参考任务", extension="原网格外新任务")
 _STATUS = dict(seen="入选模型训练范围", later="入选后新增", unseen="未训练")
+_AREAS = dict(core="中心",short="短航程",long="长航程",slow="低末速",fast="高末速",
+              short_fast="短航程高末速",long_fast="长航程高末速",
+              short_slow="短航程低末速",long_slow="长航程低末速")
 
 
 def tile_counts(visits):
@@ -256,13 +259,13 @@ def render(points, rows, history, frozen):
              "| 评价集 | 分组 | 命中 | 命中率 | 95% 区间 | 平均回报 | 提前失败 | 物理越限 |",
              "|---|---|---:|---:|---:|---:|---:|---:|"]
     for panel, name in _PANELS.items():
-        for key, label in {"all":"合计", **_STATUS, "short_fast":"短航程高末速"}.items():
+        for key, label in {"all":"合计", **_STATUS, **_AREAS}.items():
             m = counts.get((panel,key))
             if m:
                 lines.append(f"| {name} | {label} | {m['hits']}/{m['n']} | {m['hit_rate']:.2%} | "
                              f"{m['low95']:.2%} 至 {m['high95']:.2%} | {m['mean_G']:.4f} | "
                              f"{m['failed']} | {m['physical']} |")
-    lines.extend(["", "短航程高末速为交叉分组，不能与覆盖分组相加。"
+    lines.extend(["", "中心与八个方向按目标位置划分，同一批任务另按训练覆盖分组，两种分组不能相加。"
                   "区间按组使用 Hoeffding 界，单种子不能说明训练重复性。历史复测结果仅作描述，"
                   "外圈结果取决于实际打开的格子，不能外推到全部未探索区域。", "",
                   "## 训练记录", "",

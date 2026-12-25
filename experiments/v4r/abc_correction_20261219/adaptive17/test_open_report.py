@@ -66,7 +66,13 @@ class OpenReportChecks(TestCase):
         self.assertEqual(counts["historical","all"]["hits"],"1199")
         self.assertEqual(counts["fresh","all"]["hits"],"1200")
         self.assertEqual(counts["fresh","x0y9"]["n"],"12")
-        self.assertEqual(counts["fresh","short_fast"]["n"],"108")
+        self.assertEqual(sum(int(counts["fresh",k]["n"]) for k in rep._AREAS),1200)
+        for side in plan.DIRECTIONS:
+            self.assertEqual(int(counts["fresh",side]["n"]),108 if "_" in side else 144)
+            self.assertIn(rep._AREAS[side],files["report_zh.md"].decode())
+        self.assertEqual(counts["fresh","core"]["n"],"192")
+        self.assertNotIn(("fresh","unseen"),counts)
+        self.assertEqual(len(self.panel),2832)
         self.assertEqual(counts["extension","all"]["n"],str(len(self.panel)-2400))
         self.assertEqual(len(read(files,"cases")),len(self.panel))
         tiles = [x for x in read(files,"tile_totals") if x["region"]==x["tile"]]

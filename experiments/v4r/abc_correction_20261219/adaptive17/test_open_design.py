@@ -14,7 +14,10 @@ class OpenDesignTests(TestCase):
             with self.assertRaises(ValueError):
                 g.indices(key)
         d=g.depths()
-        self.assertEqual(sum(g.direction(k)=='short_fast' for k in d['current']),9)
+        self.assertEqual(g.SPEC['schema'],'adaptive17/open100/2')
+        self.assertEqual(Counter(map(g.direction,d['current'])),
+                         {'short':3, 'long':3, 'fast':3, 'slow':3})
+        self.assertEqual(t.digest(g.panels()),'7c0d8b48eb38ad99019eba5c29814fa27bdb58e4ca018ce00575efab8aef7c60')
         for split in ['fit','hold']:
             a=g.sample(d,1,split,prior=g.PRIOR)
             self.assertEqual(a,g.sample(d,1,split,prior=g.PRIOR))
@@ -22,6 +25,50 @@ class OpenDesignTests(TestCase):
             g.sample(d,2,'fit',prior=g.PRIOR)
         with self.assertRaises(ValueError):
             g.sample(d,1,'fit',prior=dict(g.PRIOR,extra=25))
+
+    def test_fit_breaks_ties_but_cannot_skip_the_inner_ring(self):
+        d=g.depths()
+        for j in (4,5):
+            metrics={k:dict(hits=0,n=100) for k in g.active(d)}
+            metrics[f'x2y{j}']['hits']=70
+            second=g.frontier(d,metrics)
+            self.assertIn(f'x1y{j}',second['current'])
+            self.assertEqual(Counter(map(g._depth,second['current'])),{1:8,2:4})
+            self.assertEqual(second,g.frontier(d,dict(reversed(list(metrics.items())))))
+            second['current'][-1]='x-9y18'
+            prior={k:n+20 for k,n in g.PRIOR.items()}
+            prior.update(dict.fromkeys(d['current'],100))
+            with self.assertRaises(ValueError):
+                g.validate(second,5,prior)
+
+    def test_every_permitted_schedule_is_compact(self):
+        # Visit every distinct reachable footprint, including ties that would
+        # not occur for this study's actual retention metrics or random seed.
+        states={frozenset(g.CENTER_TILES)}
+        for b in range(1,11):
+            following=set()
+            for known in states:
+                for tiles in g._choices(known):
+                    self.assertEqual(len(set(tiles)),12)
+                    self.assertTrue(set(tiles).isdisjoint(known))
+                    before={g.indices(k) for k in known}
+                    for x,y in map(g.indices,tiles):
+                        self.assertTrue({(x+1,y),(x-1,y),(x,y+1),(x,y-1)} & before)
+                    activated=known.union(tiles)
+                    xy={g.indices(k) for k in activated}
+                    self.assertEqual(len(xy),16+12*b)
+                    self.assertEqual(xy,{(9-y,x) for x,y in xy})
+                    radius=max(max(abs(2*x-9),abs(2*y-9)) for x,y in xy)
+                    inner=range((11-radius)//2,(9+radius)//2)
+                    self.assertTrue({(i,j) for i in inner for j in inner}<=xy)
+                    for a in set(x for x,y in xy):
+                        line=[y for x,y in xy if x==a]
+                        self.assertEqual(max(line)-min(line)+1,len(line))
+                    if b==7:
+                        self.assertEqual(xy,{(i,j) for i in range(10) for j in range(10)})
+                    following.add(activated)
+            self.assertTrue(following)
+            states=following
 
     def test_no_success_is_not_a_veto_on_data(self):
         prior, d, history = g.PRIOR, g.depths(), []
@@ -60,7 +107,6 @@ class OpenDesignTests(TestCase):
             history.append(snap)
             d,prior=snap['next_depths'],snap['fit_totals']
             if r%4==0 and r<g.ROUNDS:
-                self.assertEqual({g.direction(k) for k in d['current']},set(g.DIRECTIONS))
                 self.assertFalse(set(prev['current'])&set(d['current']))
             else:
                 self.assertEqual(d,prev)
@@ -71,7 +117,7 @@ class OpenDesignTests(TestCase):
         self.assertTrue(any(g.indices(k)[0]<0 for k in outer))
         self.assertTrue(any(g.indices(k)[1]>9 for k in outer))
         extra=g.extension(d)
-        self.assertGreater(len(extra),0)
+        self.assertEqual(len(extra),36*12)
         t.claim(extra,seen)
         self.assertEqual(len(seen),2*(2400+12800+1280+33600+len(extra)))
         self.assertEqual(return_learning.SPEC['max_flights'],114880)

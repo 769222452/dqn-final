@@ -51,7 +51,7 @@ def seal(mode,*,expanded=False,hybrid=False):
         body.update(schema='adaptive17/coverage11-hybrid/2',hybrid=return_learning.SPEC)
     if OPEN:
         check(hybrid and expanded,'open training requires paired returns')
-        body.update(schema='adaptive17/open100/1',initial=ca.json_value(open_initial.SPEC),
+        body.update(schema=coverage.SPEC['schema'],initial=ca.json_value(open_initial.SPEC),
                     nominal_reference=ca.json_value(open_initial.nominal_reference()))
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
