@@ -42,9 +42,8 @@ def _check_source(read, current):
           and all(info[k] == current[k] for k in ("training_sha", "design", "panel_sha")),
           "center task or source drift")
     before, now = info["environment"], current["environment"]
-    check(all(before[k] == now[k] for k in ("fit", "teacher_sha", "initial_grid", "design"))
-          and all(before["runtime"][k] == now["runtime"][k]
-                  for k in ("physics", "config", "teacher", "actor_source", "code")),
+    sd.check_center_runtime(before["runtime"], now["runtime"])
+    check(all(before[k] == now[k] for k in ("fit", "teacher_sha", "initial_grid", "design")),
           "incompatible center execution contract")
     selected = read("selected.json")
     frozen = read("frozen.json")

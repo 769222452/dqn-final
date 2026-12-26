@@ -34,6 +34,10 @@ def bundle(events,actor,miss,r):
     batch=dict(actor=actor['sha256'],experiment=NEW,round=r,examples=examples,
                examples_sha256=digest(examples),summary=dict(trainable=2),
                evidence=digest([r,examples]))
+    if rl.return_batch.OPEN:
+        batch['memory']=dict(rows=[],added=[],before=digest([]),after=digest([]))
+        batch['summary']['memory']=dict(before=digest([]),after=digest([]),
+                                        sha256=digest(batch['memory']),trainable=0)
     return dict(batch=batch,actor=actor,decisions=events.copy())
 
 
@@ -102,7 +106,8 @@ class ReturnTraining(TestCase):
             events.append(dict(generation=r,lineage=parents,candidate=model['sha256'],
                                champion_before=source.MODEL,champion_after=source.MODEL,
                                gate=dict(accepted=False,reasons=['REJECT']),
-                               returns=dict(evidence=hybrid['batch']['evidence'])))
+                               returns=dict(evidence=hybrid['batch']['evidence'],
+                                            summary=hybrid['batch']['summary'])))
             ledger=model
 
     def test_do_not_accept_holdout_or_stale_pairs(self):
@@ -120,7 +125,8 @@ class ReturnTraining(TestCase):
         fit=fixture(40,'fit',self.root,12,False)
         self.data.extend([fit,fixture(41,'hold',self.root,12)])
         hybrid=bundle([],self.root,fit,1)
-        hybrid['batch'].update(examples=[],examples_sha256=digest([]),summary=dict(trainable=0))
+        hybrid['batch'].update(examples=[],examples_sha256=digest([]))
+        hybrid['batch']['summary']['trainable']=0
         opts=dict(import_center=(EXPERIMENT,source.MODEL),region_area=grid.AREA)
         before,_=learn.fit(self.data,self.root,12,NEW,**opts)
         model,d=learn.fit(self.data,self.root,12,NEW,hybrid=hybrid,**opts)

@@ -127,7 +127,9 @@ class Checks(TestCase):
                 t.save(root/'identity.json',fake)
                 inventory=run.hashes(root)
                 t.save(root/'complete.json',dict(experiment=fake['id'],flights=study.total,files=inventory))
-                run.main('verify')
+                # This synthetic pool emits rows only, without trajectories.
+                with patch.object(flights,'check_flight'):
+                    run.main('verify')
                 self.assertEqual(inventory,run.hashes(root))
                 frozen=t.c.read(root/'frozen.json')
                 frozen['models']['dagger']='e'*64

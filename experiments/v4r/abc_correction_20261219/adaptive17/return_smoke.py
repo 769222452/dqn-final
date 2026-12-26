@@ -23,16 +23,22 @@ def joint_probe(index):
     return OPEN and index >= batch.SPEC['periods']['late'][0]
 
 
+def _store_flight(name, data):
+    payload = gzip.compress(c.encode(data), mtime=0)
+    c.atom(ROOT/name, payload)
+    return c.sha(payload)
+
+
 def _probe(case, h, j):
     d = flights.simulate(case,h,c.LABEL)
     flights.check_flight(d,case,h,c.LABEL)
     k = case['case_id']
-    c.atom(ROOT/(k+'.json.gz'),gzip.compress(c.encode(d),mtime=0))
+    sha = _store_flight(k+'.json.gz', d)
     if j>=len(d['plans']):
-        return dict(case=case, index=j, status='unreached', outcome=d['row']['failure_category'])
+        return dict(case=case, index=j, status='unreached', outcome=d['row']['failure_category']), sha
     prev = d['plans'][j-1][1] if j else None
     return dict(case=case,index=j,group='diagnostic',trials=list(
-        batch.proposals(j,prev,d['plans'][j][1],joint_probe(j))),joint=joint_probe(j))
+        batch.proposals(j,prev,d['plans'][j][1],joint_probe(j))),joint=joint_probe(j)), sha
 
 
 def run(model):
@@ -53,14 +59,21 @@ def run(model):
     init_worker()
     with ProcessPoolExecutor(4 if OPEN else 3,mp_context=get_context('spawn'),initializer=init_worker) as pool:
         futures=[pool.submit(_probe,case,h,j) for case,j in cases]
-        attempts=[f.result() for f in futures]
+        attempts, probe_files = [], {}
+        for future in futures:
+            p, sha = future.result()
+            attempts.append(p)
+            probe_files[p['case']['case_id']+'.json.gz'] = sha
         save(ROOT/'attempts.json',attempts)
         selected=[p for p in attempts if 'trials' in p]
         jobs={}
         fit=[]
         for i,p in enumerate(selected):
             case=p['case']
-            data=json.loads(gzip.decompress((ROOT/(case['case_id']+'.json.gz')).read_bytes()))
+            name = case['case_id']+'.json.gz'
+            payload = (ROOT/name).read_bytes()
+            check(c.sha(payload) == probe_files[name], 'changed probe before fitting')
+            data=json.loads(gzip.decompress(payload),object_pairs_hook=flights._unique_keys)
             fit.append(dict(case=case,student=data,generation=0,split='fit'))
             jobs[f'{i:02d}_ref']=(case,None)
             for a,t in enumerate(p['trials']):
@@ -91,13 +104,14 @@ def run(model):
         case=p['case']
         new=flights.simulate(case,ph,c.NET)
         row=flights.check_flight(new,case,ph,c.NET)
-        c.atom(ROOT/(case['case_id']+'_after.json.gz'),gzip.compress(c.encode(new),mtime=0))
+        name = case['case_id']+'_after.json.gz'
+        probe_files[name] = _store_flight(name, new)
         before=comparison['reference']
         replay.append(dict(case=case['case_id'],g_before=before['G'],g_after=row['G'],
                            hit_before=before['hit'],hit_after=row['hit'],
                            outcome=row['failure_category']))
     summary=dict(key=key,diagnostic_only=True,attempts=len(attempts),reached=len(selected),
-                 files=files,stats=result['summary'],updates=updates,probe=ph,in_sample=replay)
+                 files=files,probe_files=probe_files,stats=result['summary'],updates=updates,probe=ph,in_sample=replay)
     save(ROOT/'smoke.json',summary)
     print('DIAGNOSTIC',summary['stats'],updates,flush=True)
 

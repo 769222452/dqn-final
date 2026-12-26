@@ -78,6 +78,8 @@ class Curriculum:
         self.verify=verify
         self.pool=None
         self.history=[]
+        # Rebuilt from sealed fresh receipts on every resume, independent of admission.
+        self.rescue_bank=[]
         self.depths=self.scheme.depths()
         self.total=0
         self.training=[]
@@ -139,14 +141,14 @@ class Curriculum:
         return snapshot,t.metrics([x['row'] for x in raw['student']])
 
     def explore(self,r):
-        # The only rows forwarded to autonomous exploration are this round's
-        # fresh fit visits in the exact order of the sealed sampling manifest.
+        # Preserve the sealed fresh manifest. Rescues have a separate, fit-only queue.
         start=len(self.trajectory)-coverage.FIT-coverage.HOLD
         fit=self.trajectory[start:start+coverage.FIT]
         manifest=coverage.sample(self.depths,r,'fit',**self.sampling_args())
         check([{k:v for k,v in p.items() if k not in ('teacher','student')} for p in fit]==manifest,
               'return selection does not match current fit manifest')
-        batch=return_batch.run(self.pool,self.key,r,self.behavior['sha256'],fit,verify=self.verify)
+        batch=return_batch.run(self.pool,self.key,r,self.behavior['sha256'],fit,verify=self.verify,
+                               **(dict(bank=self.rescue_bank) if OPEN else {}))
         self.charge(batch['flights'])
         self.improvement=dict(actor=self.behavior,decisions=self.history,batch=batch)
 

@@ -79,6 +79,21 @@ def training_panels(path,history):
     return out,new_panels(registry)
 
 
+def check_center_runtime(before, current):
+    """The legacy and current drivers differ only by the explicitly pinned source revision."""
+    check(before["source"]["commit"] == c.LEGACY_PIN and current["source"]["commit"] == c.PIN,
+          "center source revision drift")
+    for k in ("physics", "config", "teacher", "actor_source"):
+        check(current[k] == before[k], "changed training dependency " + k)
+    center = (t.BASE/"center17.py").read_bytes()
+    pins = f"LEGACY_PIN='{c.LEGACY_PIN}'\nPIN='{c.PIN}'".encode()
+    check(center.count(pins) == 1 and current["code"]["center17.py"] == c.sha(center),
+          "unbound center driver")
+    legacy = center.replace(pins, f"PIN='{c.LEGACY_PIN}'".encode())
+    check({**current["code"], "center17.py": c.sha(legacy)} == before["code"],
+          "changed center execution code")
+
+
 def prepare(path):
     from . import refine_design
     record=checkpoint.training_record(path,SOURCE,FREEZE)
@@ -91,10 +106,15 @@ def prepare(path):
         return pc.verify_policy(c.read(path/"models"/(sha+".json")),cfg=c.CFG)
     training,panels=training_panels(path,h)
     env=ca.json_value(t.identity(digest(panels['evaluation'])))
-    for k in ("physics","config","teacher","actor_source","code"):
-        check(env['runtime'][k]==old['runtime'][k],"changed training dependency "+k)
-    for f in ('flights.py','space.py'):
-        check(old["study_files"]["adaptive17/"+f]==file_sha256(t.SRC/f),"different execution or sampling")
+    check_center_runtime(old["runtime"], env["runtime"])
+    # Pin both versions across the addition of trajectory verification. The
+    # simulator, selector, and task sampling code are unchanged.
+    check(old["study_files"]["adaptive17/flights.py"] ==
+          "cf49b968d2a5887f1e98b231e30657512da3d91fca312b165128a1778f23a5aa"
+          and file_sha256(t.SRC/"flights.py") ==
+          "180d61fd608d3ecf988e4f8379361da884c06db638ef759eb23a50e89c52b7c2"
+          and old["study_files"]["adaptive17/space.py"] == file_sha256(t.SRC/"space.py"),
+          "different execution or sampling")
     body=ca.json_value(dict(design=DESIGN,environment=env,source_training=record,
                              original_revision=old["revision"],training_sha=digest(training),
                              panel_sha={k:digest(v) for k,v in panels.items()}))
@@ -103,6 +123,13 @@ def prepare(path):
 
 def archive(root,tag,key,points,roles,collect):
     """Read a complete batch, binding every trajectory to its original policy, panel and outcome."""
+    from .curriculum_source import SEQ_ID
+    # A center import can run inside an Open process. Resolve the initial CL
+    # from the sealed experiment, and the policy from the verified source.
+    legacy_center = key in (SOURCE, SEQ_ID)
+    policies = {m["sha256"]:pc.verify_policy(m,cfg=c.CFG) for m in roles.values() if m is not None}
+    check(all(m["seed"] == c.SEED and m["drag_model"] == c.teacher_model() for m in policies.values()),
+          "archive policy identity")
     actors={k:m['sha256'] if m else None for k,m in roles.items()}
     meta=dict(schema='adaptive17/jobs1',experiment=key,tag=tag,models=actors,collect=collect,
               teacher=c.teacher_model()['sha256'],points=points)
@@ -116,7 +143,8 @@ def archive(root,tag,key,points,roles,collect):
           receipt['blocks']==flights.manifest(folder),"changed sealed batch")
     result={}
     for block in receipt['blocks']:
-        flights.unpack((folder/block).read_bytes(),pk,jobs,result,collect,attested=True)
+        flights.unpack((folder/block).read_bytes(),pk,jobs,result,collect,attested=True,
+                       policies=policies,legacy_center=legacy_center)
     check(set(result)==set(jobs),"incomplete archive")
     rows={m:[result[f'{m}.{i}.json.gz'] for i in range(len(points))]for m in roles}
     check(digest({m:[d['row'] for d in arr]for m,arr in rows.items()})==receipt['rows'],

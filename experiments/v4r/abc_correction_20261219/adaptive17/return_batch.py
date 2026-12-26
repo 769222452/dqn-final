@@ -449,11 +449,16 @@ def _reduce(folder,key,selected,fit,actor):
     return dict(summary=summary,pairs=pairs,examples=examples)
 
 
-def run(pool, experiment, r, actor, fit, *, verify=False):
+def run(pool, experiment, r, actor, fit, *, verify=False, bank=None):
     """Strictly replay even incomplete receipts. Only genuinely absent jobs may run."""
     selected,jobs = design(fit,actor,r)
     folder = ROOT/'returns'/f'r{r:02d}'
     spec = dict(experiment=experiment,round=r,actor=actor,protocol=SPEC,selected=selected)
+    if bank is not None:
+        from . import return_memory as memory
+        check(OPEN,'retests require open profile')
+        chosen=memory.schedule(bank,r,selected,jobs,MAX_EXTRA)
+        spec.update(memory=dict(protocol=memory.SPEC,queue=digest(bank),chosen=chosen))
     key = digest(spec)
     def write(filename, value):
         path = folder/filename
@@ -465,19 +470,51 @@ def run(pool, experiment, r, actor, fit, *, verify=False):
     sealed = verify or (folder/'receipt.json').exists() or (ROOT/f'fits/r{r:02d}.json').exists()
     if sealed:
         receipt=c.read(folder/'receipt.json')
-        check(receipt['key']==key and receipt['n']==len(jobs)
+        check(receipt['key']==key and receipt['n']==len(jobs)+len(receipt.get('retest_files',{}))
               and receipt['files']=={k:file_sha256(folder/(k+'.json.gz')) for k in jobs
                                      if (folder/(k+'.json.gz')).is_file()}
               and len(receipt['files'])==len(jobs),'incomplete or changed return records')
     files = _dispatch(folder,pool,key,jobs,actor,sealed)
     batch = _reduce(folder,key,selected,fit,actor)
     summary = batch['summary']
-    check(len(jobs)==summary['references']+summary['branches']
+    n=len(jobs)
+    check(n==summary['references']+summary['branches']+(len(chosen) if bank is not None else 0)
           and summary['branches']+summary['skipped']==CASES*ATTEMPTS, 'missing return pair')
-    receipt = dict(key=key,n=len(jobs),summary=summary,files=files,
+    extra={}
+    if bank is not None:
+        refs, repeats = [], {}
+        for i,item in enumerate(chosen):
+            ref=_read(folder,key,f'm{i}_ref')
+            roll.verify(ref,item['case'],actor)
+            refs.append(ref)
+            action=memory.project(item,ref)
+            if 'intervention' in action:
+                repeats[f'm{i}']=(item['case'],action['intervention'])
+        subkey=digest([key,files,repeats])
+        write('retests.json',dict(key=subkey,flights=repeats))
+        extra['retest_files']=_dispatch(folder/'retest',pool,subkey,repeats,actor,sealed)
+        if sealed:
+            check(receipt.get('retest_files')==extra['retest_files'],'changed retest file')
+        n+=len(repeats)
+        trials={k:_read(folder/'retest',subkey,k) for k in repeats}
+        rows,examples,metrics=memory.evaluate(chosen,refs,trials,actor,compare)
+        for row,ref in zip(rows,refs,strict=True):
+            row['reference_G']=ref['data']['row']['G']
+            row['collector']=actor
+        added=memory.discoveries(r,selected,batch['pairs'])
+        next_bank=memory.advance(bank,r,chosen,added)
+        batch['memory']=dict(rows=rows,added=added,before=digest(bank),after=digest(next_bank))
+        summary['memory']=dict(metrics,sha256=digest(batch['memory']),added=len(added),
+                               size=len(next_bank),before=digest(bank),after=digest(next_bank))
+        batch['examples'].extend(examples)
+        check(n<=MAX_EXTRA,'excess retest flights')
+    receipt = dict(key=key,n=n,summary=summary,files=files,**extra,
                    batch=digest(batch),examples=digest(batch['examples']))
     write('advantages.json',batch)
     write('receipt.json',receipt)
     print('RETURN_CHECKED',r,summary,flush=True)
-    return dict(experiment=experiment,round=r,actor=actor,flights=len(jobs),evidence=digest(receipt),
+    if bank is not None:
+        bank[:]=next_bank
+    return dict(experiment=experiment,round=r,actor=actor,flights=n,evidence=digest(receipt),
+                **({'memory':batch['memory']} if bank is not None else {}),
                 summary=summary,examples=batch['examples'],examples_sha256=receipt['examples'])

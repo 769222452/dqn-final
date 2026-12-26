@@ -23,6 +23,14 @@ SPEC = dict(
 )
 if os.environ.get("ADAPTIVE17_OPEN") == "1":
     SPEC.update(schema="adaptive17/return-actor/3", retry_zero_projection=True,
+                mode_selection=dict(
+                    schema="adaptive17/return-modes/1", state=["case_id", "index"],
+                    rank=["highest uncapped advantage", "nearest squared retained distance "
+                          "to DAgger in normalized coordinates within tolerance",
+                          "lexicographic absolute action"],
+                    target="one measured positive plan per state, no coordinate mixing",
+                    mass="pool positive mass on union of positive intervention axes",
+                    negative="retain every negative baseline term and joint guard"),
                 adaptive_projection=True, projection_checkpoints=[32, 128, 512, 2048],
                 fallback=["null harmful observation rows per involved axis, keep others",
                           "feature-wise signed retained gradient, least norm, L1 bound per column"],
@@ -37,7 +45,7 @@ def _array(value, shape):
     return a.astype(float)
 
 
-def _pairs(head, examples):
+def _measured(head, examples):
     """Map absolute retained plans back to the head's fixed sigmoid coordinates.
 
     For corrections the representable interval shrinks at a physical boundary.
@@ -76,7 +84,48 @@ def _pairs(head, examples):
         upper = np.minimum(1., (hi-origin)/scale)
         base, action = np.clip((plans[1:]-origin)/scale, lower, upper)
         rows[token] = (key, obs, base, action, lower, upper, float(adv))
-    return [rows[k] for k in sorted(rows)]
+    return sorted(rows.items())
+
+
+def _pairs(head, examples):
+    """Keep the original seven-field normalized rows for archived evidence audits."""
+    return [row for _, row in _measured(head, examples)]
+
+
+def _select_modes(tokens, adv, action, start, mask, mass, weight):
+    """Assign positive supervision to one measured endpoint at each state.
+
+    Tokens are sorted by the validated absolute plan. Use that order to
+    break distance ties, including floating point noise in symmetric pairs.
+    On an axis explored only by a runner-up the chosen plan specifies a
+    hold at the collector value. A joint winner remains a single vector.
+    Negative terms and their separate forward guards remain intact.
+    """
+    groups = {}
+    for j, (case, index, _) in enumerate(tokens):
+        group = groups.setdefault((case, index), [])
+        if adv[j] > 0.:
+            group.append(j)
+    chosen = []
+    for (case, index), positive in groups.items():
+        if not positive:
+            continue
+        best = max(adv[positive])
+        tied = [j for j in positive if adv[j] == best]
+        distance = np.sum((action[tied]-start[tied])**2, axis=1)
+        winner = next(j for j, d in zip(tied, distance)
+                      if d <= distance.min()+SPEC["tolerance"])
+        axes = mask[positive].any(axis=0)
+        if len(positive) > 1:
+            weight[positive] = 0.
+            weight[winner, axes] = mass[positive].sum()/axes.sum()
+        chosen.append(dict(case_id=case, index=index, positive=len(positive),
+                           top_ties=len(tied), action=list(tokens[winner][2]),
+                           capped_advantage=float(min(best, SPEC["advantage_cap"])),
+                           axes=np.flatnonzero(axes).tolist()))
+    return dict(states=len(groups), positive_states=len(chosen),
+                multiple_positive=sum(row["positive"] > 1 for row in chosen),
+                discarded_positive=sum(row["positive"]-1 for row in chosen), chosen=chosen)
 
 
 def _step(features, desired, weight):
@@ -256,7 +305,8 @@ def improve(head, weights, mean, std, examples):
     params = [_array(p, shape) for p, shape in zip(weights, shapes)]
     mean, std = _array(mean, (n,)), _array(std, (n,))
     check((std > 0.).all(), "invalid actor scale")
-    rows = _pairs(head, examples)
+    measured = _measured(head, examples)
+    rows = [row for _, row in measured]
     active = [r for r in rows if r[-1] != 0.]
     counts = Counter(r[0] for r in active)
     before = [p.tolist() for p in params]
@@ -273,6 +323,9 @@ def improve(head, weights, mean, std, examples):
                               attempts=0, feasible=0, chosen_sweep=0, path=[],
                               legacy_changed=False, legacy_blocked_axes=[], legacy_loss=None)
     if not active:
+        if "mode_selection" in SPEC:
+            info["modes"] = dict(states=0, positive_states=0, multiple_positive=0,
+                                 discarded_positive=0, chosen=[])
         return before, info
 
     ids, obs, b, a, low, high, adv = zip(*active)
@@ -290,6 +343,9 @@ def improve(head, weights, mean, std, examples):
     mass = np.minimum(1., np.abs(adv)/SPEC["advantage_cap"])
     mass /= np.array([len(counts)*counts[key] for key in ids])
     weight = mask * (mass / mask.sum(axis=1))[:, None]
+    if "mode_selection" in SPEC:
+        tokens = [token for token, row in measured if row[-1] != 0.]
+        info["modes"] = _select_modes(tokens, adv, a, start, mask, mass, weight)
     by_case = Counter()
     for key, value in zip(ids, mass):
         by_case[key] += float(value)

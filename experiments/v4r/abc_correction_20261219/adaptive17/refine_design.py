@@ -75,7 +75,7 @@ def _verified_student(path, expected_id, done):
     check(re.fullmatch("[a-f0-9]{64}",expected_id) and expected_id==uid==done["experiment"]
           and uid==digest({k:v for k,v in info.items() if k!="id"}), "wrong parent identity")
     check(info["design"]==ca.json_value(t.SPEC) and space.CENTER_ONLY and info["fit"]==ca.json_value(learn.SPEC)
-          and info["runtime"]["config"]==c.CFG and info["runtime"]["source"]["commit"]==c.PIN
+          and info["runtime"]["config"]==c.CFG and info["runtime"]["source"]["commit"]==c.LEGACY_PIN
           and info["teacher_sha"]==c.teacher_model()["sha256"],"incompatible center training")
     history=source("history.json")
     frozen=source("frozen.json")

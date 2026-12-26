@@ -10,6 +10,7 @@ import zipfile
 import traceback
 from .contract import BASE, ROOT, c, ca, pc, prior, check, digest, save, file_sha256, SPEC, np
 from ars17 import verify_pairs as evidence
+from . import trajectory
 
 def init():
     ca.runtime()
@@ -28,14 +29,19 @@ def model(h):
     check(p['sha256']==h and p['seed']==17 and p['drag_model']==c.teacher_model(),'model identity')
     return p
 
-def check_flight(d,case,h,mode):
+def check_flight(d,case,h,mode,*,policies=None,legacy_center=False):
     r=ca.validate_record(d,case,mode,h,True)
     c.validate_outcome(r,cfg=c.CFG)
     check(r['level']=='L2' and r['seed']==case['scenario']['seed'] and r['scenario_id']==case['scenario_id'],
           'wrong L2 field')
     evidence.execution(d)
-    if h:evidence.requests(d,model(h),c.CFG['actions'])
+    policy = None
+    if h:
+        policy = model(h) if policies is None else policies[h]
+        check(policy['sha256']==h, 'archive policy mismatch')
+        evidence.requests(d,policy,c.CFG['actions'])
     evidence.outcome(d,case['target'])
+    trajectory.validate(d,case,policy,legacy_center=legacy_center)
     return r
 
 def simulate(case,h,mode):
@@ -85,7 +91,7 @@ def work(key,name,case,h,mode,collect):
         exc.add_note(f'failed {key} / {name}')
         raise
 
-def unpack(buf,key,jobs,result,collect,*,attested=False):
+def unpack(buf,key,jobs,result,collect,*,attested=False,policies=None,legacy_center=False):
     with zipfile.ZipFile(io.BytesIO(buf)) as z:
         for name in z.namelist():
             check(name in jobs and name not in result,'duplicate/foreign record')
@@ -95,10 +101,8 @@ def unpack(buf,key,jobs,result,collect,*,attested=False):
             d=rec.pop('data')
             check(rec==dict(key=key,name=name,case=case,actor=h,mode=mode,body_hash=digest(d)),
                   'archived job mismatched')
-            # Workers and resumptions always do the full trajectory check. A
-            # sealed report replay only needs the already attested raw rows.
-            if not attested:
-                check_flight(d,case,h,mode)
+            # A seal authenticates bytes. Recheck semantics before dropping the trajectory.
+            check_flight(d,case,h,mode,policies=policies,legacy_center=legacy_center)
             result[name]=compact(d,collect)
 
 def _unique_keys(pairs):

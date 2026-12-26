@@ -188,9 +188,16 @@ def _check_returns(record, r):
 
 def _return_tables(history, lines):
     support, periods, solver, fallbacks = [], [], [], []
+    retests = []
     for e in history:
         r, record = e["generation"], e["returns"]
         s = record["summary"]
+        if "memory" in s:
+            m=s["memory"]
+            retests.append(dict(round=r,**{k:m[k] for k in ("references","branches","added","size",
+                "positive","negative","zero","trainable","rescued","lost","sha256")},
+                reserved=s["statuses"].get("reserved_for_retest",0),
+                unreached=m["statuses"].get("unreached",0),unchanged=m["statuses"].get("unchanged",0)))
         reasons = s["schedule"]["fallback_reasons"]
         fallbacks.append(dict(round=r,**{k:reasons.get(k,0) for k in
                                         ("group_shortfall","reach_swap","period_unreached")}))
@@ -218,7 +225,14 @@ def _return_tables(history, lines):
                   "return_fallbacks.csv 记录缺组、换组及未到达原时段的次数，同一任务可有多个原因。"
                   "return_periods.csv 分列实际分支、跳过的请求及合格标签。"
                   "return_solver.csv 对照同一批标签上的旧求解结果与最终更新。", ""])
-    return {"return_schedule.csv":report._csv(support), "return_periods.csv":report._csv(periods),
+    files={}
+    if retests:
+        files["return_retests.csv"]=report._csv(retests)
+        lines.extend([f"历史训练任务另有 {sum(x['references'] for x in retests)} 次当轮基准复飞，"
+                      f"{sum(x['branches'] for x in retests)} 次候选复飞，"
+                      f"{sum(x['trainable'] for x in retests)} 条新标签参与训练。"
+                      "复测按次数统计，可能多次涉及同一任务，详见 return_retests.csv。",""])
+    return {**files,"return_schedule.csv":report._csv(support), "return_periods.csv":report._csv(periods),
             "return_solver.csv":report._csv(solver), "return_fallbacks.csv":report._csv(fallbacks)}
 
 
@@ -253,6 +267,14 @@ def validate_history(history, frozen):
             check(all(observed[k][f] == v for f, v in expected.items()), "coverage counts drift")
         n = _admission(e, r, prior)
         returns = _check_returns(e.get("returns"),r)
+        mem=e["returns"]["summary"].get("memory")
+        prev=history[r-2]["returns"]["summary"].get("memory") if r>1 else None
+        if mem is not None:
+            check((r==1 or prev is not None) and mem["before"]==(prev["after"] if prev else digest([]))
+                  and mem["size"]==(prev["size"] if prev else 0)+mem["added"]
+                  and mem["references"]<=(prev["size"] if prev else 0),"memory ledger mismatch")
+        else:
+            check(prev is None,"dropped rescue memory")
         receipt = e["returns"]["evidence"]
         check(receipt not in receipts and type(e["new_flights"]) is int
               and e["new_flights"] == 2*(plan.FIT+plan.HOLD+n)+returns

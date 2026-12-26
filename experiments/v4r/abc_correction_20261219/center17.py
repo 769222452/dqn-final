@@ -30,7 +30,8 @@ from app.weighting import Projection
 CFG=config.load()
 SEED=17
 ARMS=('fixed','morph')
-PIN='dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd'
+LEGACY_PIN='dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd'
+PIN='8a226cd23fa53c60ba52d5da9e06aae24ee915c4'
 DESIGN=dict(version='center17-v1',intervals_km_mps=[[2225,2275],[1400,1500]],outer_km_mps=[[2000,2500],[1200,1700]],
             distribution='independent continuous uniform',sample_seed=2026122201,fields=[45312000,45313000,45314000],
             n=[120,40,120],bootstrap_seed=2026122202,training_seed=SEED,stages=['round_00','development_v01'],

@@ -71,6 +71,8 @@ class ReturnRolloutTests(TestCase):
         sim = SimpleNamespace(start=1262, cl_actions=[.06], db=SimpleNamespace(ids=range(2091)))
         x0 = np.asarray(c.CFG["mission"]["initial_state"])
         for mod, name, replacement in (
+            # Fixed-state fixture with fake density and lift, no physical extrema.
+            (flights.trajectory, "validate", lambda *args, **kw: None),
             (c, "core", lambda _: dict(x0=x0)),
             (ca, "runtime", lambda: sim),
             (ca, "fly", _refusal),

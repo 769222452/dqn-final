@@ -86,7 +86,7 @@ class Pipeline(TestCase):
     def test_parent_is_frozen_selected_student_not_last_trial(self):
         from . import learn
         info=t.ca.json_value(dict(design=t.SPEC,fit=learn.SPEC,teacher_sha=t.c.teacher_model()["sha256"],
-                                  runtime=dict(config=t.c.CFG,source=dict(commit=t.c.PIN))))
+                                  runtime=dict(config=t.c.CFG,source=dict(commit=t.c.LEGACY_PIN))))
         uid=t.digest(info)
         info["id"]=uid
         p=deepcopy(self.p)

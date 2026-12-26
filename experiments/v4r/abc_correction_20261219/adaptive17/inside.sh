@@ -26,7 +26,7 @@ cd "$D"
 sha256sum --quiet -c adaptive.sha256
 test ! -e STOP
 cd "$P"
-test "$(git rev-parse HEAD)" = dc36edb1f952733b2d5584fbd69e3f8bfe08f6dd
+test "$(git rev-parse HEAD)" = 8a226cd23fa53c60ba52d5da9e06aae24ee915c4
 test -z "$(git status --porcelain -- src configs scripts tests experiments/v4r/paired_admission_20261216 experiments/v4r/full_dagger_convergence_20261210)"
 sha256sum --quiet -c "$D/adaptive17/baselines/source.sha256"
 sha256sum --quiet -c "$D/adaptive17/baselines/teacher_source.sha256"
@@ -44,7 +44,8 @@ if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hy
    export ADAPTIVE17_OPEN=1
    if [ "$1" = check ]; then
      "$PY" -B -m unittest discover -s adaptive17 -t . -p 'test_open*.py' -v
-     "$PY" -B -m unittest adaptive17.test_return_backtrack adaptive17.test_curriculum_return_actor \
+     "$PY" -B -m unittest adaptive17.test_trajectory -v
+     "$PY" -B -m unittest adaptive17.test_return_backtrack adaptive17.test_return_modes adaptive17.test_curriculum_return_actor \
        adaptive17.test_curriculum_return_batch adaptive17.test_curriculum_return_learning \
        adaptive17.test_curriculum_return_lineage adaptive17.test_curriculum_return_rollout -v
    fi

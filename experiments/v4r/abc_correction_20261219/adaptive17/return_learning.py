@@ -4,15 +4,17 @@ import os
 from . import coverage_design as grid, curriculum_source as source
 if os.environ.get("ADAPTIVE17_OPEN") == "1":
     from . import open_design as grid
-from . import return_lineage, return_batch, return_actor
+from . import return_lineage, return_batch, return_actor, return_memory
 from .contract import c, check, digest, np, pc
 from target_rl.joint_plan import nearest_index
 
-SPEC = dict(schema='adaptive17/hybrid/open/2' if return_batch.OPEN else 'adaptive17/hybrid/1',
+SPEC = dict(schema='adaptive17/hybrid/open/3' if return_batch.OPEN else 'adaptive17/hybrid/1',
             selection=return_batch.SPEC,
             lineage=return_lineage.SPEC, update=return_actor.SPEC,
             order=['collect','paired_return','dagger_hold_selection','actor_update','paired_admission'],
             max_flights=grid.MAX_FLIGHTS+grid.ROUNDS*return_batch.MAX_EXTRA)
+if return_batch.OPEN:
+    SPEC.update(rescue_retests=return_memory.SPEC)
 
 
 def binding(parent, experiment, g, hybrid):
@@ -43,18 +45,33 @@ def binding(parent, experiment, g, hybrid):
     pc.verify_policy(actor,cfg=c.CFG)
     check(all(actor[k]==parent[k] for k in ('schema','seed','drag_model','certifier_q_margin',
           'obs_mean','obs_std','delta','bounds','phases','cycle_s')),'incompatible weight parent')
+    m=batch['summary'].get('memory')
+    check((m is not None)==return_batch.OPEN and ('memory' in batch)==return_batch.OPEN,
+          'wrong retest protocol')
+    if m is not None:
+        prev=decisions[-1]['returns']['summary']['memory']['after'] if decisions else digest([])
+        check(digest(batch['memory'])==m['sha256']
+              and prev==m['before']==batch['memory']['before']
+              and m['after']==batch['memory']['after'], 'broken memory lineage')
     check(re.fullmatch('[0-9a-f]{64}',batch['evidence']) and batch['evidence'] not in receipts
           and digest(batch['examples'])==batch['examples_sha256']
-          and len(batch['examples'])==batch['summary']['trainable'],'wrong advantage evidence')
+          and len(batch['examples'])==batch['summary']['trainable']+(m['trainable'] if m else 0),
+          'wrong advantage evidence')
     return dict(protocol=digest(SPEC),lineage=lineage,receipts=receipts+[batch['evidence']],
                 examples=batch['examples_sha256'],summary=digest(batch['summary']))
 
 
 def validate_visits(history, generation, batch):
-    """Bind every update to the actual pre-action observation of this round's fit visit."""
+    """Bind fresh visits and current-actor retests separately; both must be fit-only."""
     visits = {x['case']['case_id']:x for x in history
               if x['generation']==generation and x['split']=='fit' and x['case']['split']=='fit'}
-    for ex in batch['examples']:
+    examples=batch['examples']
+    if 'memory' in batch:
+        prior={x['case']['case_id']:x for x in history
+               if grid.ORIGIN<x['generation']<generation and x['split']=='fit'}
+        return_memory.validate_sources(prior,batch,generation)
+        examples=examples[:batch['summary']['trainable']]
+    for ex in examples:
         p = visits.get(ex['case_id'])
         j = ex['index']
         check(p is not None and type(j) is int and 0<=j<len(p['student']['plans']),

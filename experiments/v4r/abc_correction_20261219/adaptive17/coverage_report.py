@@ -98,13 +98,33 @@ def _return_count(record):
           and all(isinstance(record['updates'].get(k),dict) for k in ('plan','correction'))
           and isinstance(record.get('summary'),dict),'missing return evidence')
     s=record['summary']
+    m=s.get('memory')
+    extra=0
+    if m is not None:
+        from .return_memory import LIMIT
+        check(isinstance(m,dict) and all(type(m.get(k)) is int and m[k]>=0
+              for k in (*RETURN_COUNTS[:2],*RETURN_COUNTS[3:],'added','size'))
+              and all(sequential_report._sha(m.get(k)) for k in ('before','after','sha256'))
+              and m['branches']<=m['references']<=LIMIT
+              and m['branches']==m['positive']+m['negative']+m['zero']
+              and m['rescued']<=m['positive'] and m['lost']<=m['negative']
+              and m['added']==s['rescued'] and m['trainable']<=m['positive']+m['negative'],
+              'wrong memory counts')
+        a,h=m['statuses'],m['eligible_by_head']
+        check(all(type(v) is int and v>0 for v in (*a.values(),*h.values()))
+              and set(h)<={'plan','correction'} and sum(h.values())==m['trainable']
+              and set(a)<={'unreached','unchanged','used','zero','unsafe_winner','unchanged_request'}
+              and sum(a.values())==m['references'] and a.get('used',0)==m['trainable']
+              and a.get('unreached',0)+a.get('unchanged',0)==m['references']-m['branches'],
+              'wrong memory actions')
+        extra=m['references']+m['branches']
     check(all(type(s.get(k)) is int and s[k]>=0 for k in RETURN_COUNTS)
           and s['references']==16 and s['branches']+s['skipped']==4*s['references']
           and s['branches']==s['positive']+s['negative']+s['zero']
           and s['trainable']<=s['positive']+s['negative']
           and s['rescued']+s['lost']<=min(s['references'],s['branches'])
           and type(record.get('flights')) is int
-          and record['flights']==s['references']+s['branches']<=80,'invalid return flight counts')
+          and record['flights']==s['references']+s['branches']+extra<=80,'invalid return flight counts')
     for key,total in [('selected',s['references']),('statuses',64),('branch_categories',s['branches']),
                       ('eligible_by_head',s['trainable'])]:
         if key in s:
@@ -113,7 +133,8 @@ def _return_count(record):
                   and sum(counts.values())==total,'invalid return breakdown '+key)
     if 'statuses' in s:
         check(s['statuses'].get('used',0)==s['trainable']
-              and sum(s['statuses'].get(k,0) for k in ('duplicate','unchanged'))==s['skipped'],
+              and sum(s['statuses'].get(k,0) for k in ('duplicate','unchanged','reserved_for_retest'))==s['skipped']
+              and s['statuses'].get('reserved_for_retest',0)<=2*(m['references'] if m else 0),
               'return status discrepancy')
     if 'selected' in s:
         hits=s['selected'].get('student_hit',0)
@@ -124,6 +145,7 @@ def _return_count(record):
             update=record['updates'][head]
             check(isinstance(update,dict) and update.get('head')==head
                   and type(update.get('n')) is int and update['n']==s['eligible_by_head'].get(head,0)
+                  +(m['eligible_by_head'].get(head,0) if m else 0)
                   and type(update.get('changed')) is bool and (update['n']>0 or not update['changed'])
                   and sequential_report._sha(update.get('before_sha256'))
                   and sequential_report._sha(update.get('after_sha256'))
@@ -246,7 +268,7 @@ def _return_report(history,lines):
     totals={k:sum(r[k] for r in rows) for k in RETURN_COUNTS}
     lines.extend(['','## 反事实回报学习','',
                   f"连续 {return_lineage.REJECT_LIMIT} 次拒绝后，下一轮改用保留模型采集状态并初始化两个网络头，保留历史数据。回退轮次为 {rolled}。",
-                  f"本阶段共新增 {totals['references']+totals['branches']} 架次，包含基准重放 {totals['references']} 次和候选飞行 {totals['branches']} 次。跳过 {totals['skipped']} 次候选请求。",
+                  f"本阶段反事实计算共 {sum(r['flights'] for r in rows)} 架次。新任务基准重放 {totals['references']} 次，候选飞行 {totals['branches']} 次，跳过 {totals['skipped']} 次候选请求。",
                   f"正优势 {totals['positive']} 条，负优势 {totals['negative']} 条，零优势 {totals['zero']} 条，满足训练条件 {totals['trainable']} 条。",
                   f"有 {totals['rescued']} 个原失败任务至少有一个候选命中，有 {totals['lost']} 个原成功任务至少有一个候选未命中。每个任务仅计一次。",
                   'return_learning.csv 逐轮列出采集模型、回退、分支、更新和证据摘要。',
