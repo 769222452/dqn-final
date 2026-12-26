@@ -3,6 +3,7 @@ set -euo pipefail
 D=$(cd "$(dirname "$0")/.." && pwd)
 H=$(cd "$D/../.." && pwd)
 P=$H/deployment/l2_region_20261216/source
+if [ "${2:-}" = pilot48 ]; then P=$H/deployment/pair48_cert_8a226cd; fi
 PY=$H/repo/.venv/bin/python
 export LABEL_SRC="$P" PYTHONPATH="$D:$P/src:$P" TARGET_RL_CONFIG="$D/inputs/center17.yaml"
 export ADAPTIVE17_ROOT="${D}_results"
