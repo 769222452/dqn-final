@@ -107,8 +107,27 @@ def write_report(d):
     for h in summary:
         print(h['phase'],h['role'],h['method'],h['hits'],h['interventions'],h['rescues'],h['losses'],
               round(h['mean_G'],6),round(h['range_abs'],4),round(h['speed_abs'],4),h['counts'] if 'counts' in h else h['categories'])
-    print('Total new flights',len(fit['evidence'])+primary['flights']+shadow['added'])
+    print('Flights before conditional supplement',len(fit['evidence'])+primary['flights']+shadow['added'])
     print('Reused',shadow['reused'],'same alternate actions between experiments')
+    if (d/'failure_results.json').exists():
+        challenge=load(d/'failure_results.json')
+        done={g['scene'] for g in fit['groups']}|{a['task']['case']['scenario']['seed'] for a in primary['records']}
+        additional={a['task']['case']['scenario']['seed'] for a in challenge['records']}
+        check(len(additional)==len(challenge['records'])==4 and not done.intersection(additional),
+              'supplement overlap')
+        all_rows=[]
+        for rec in challenge['records']:
+            ref=rec['results']['base']['row']
+            check(not ref['hit'],'expected historical miss')
+            for name,res in rec['results'].items():
+                row=res['row']
+                all_rows.append(dict(seed=rec['task']['case']['scenario']['seed'],method=name,
+                    reference=ref['hit'],hit=row['hit'],G=row['G'],range_error_km=row['dD_km'],
+                    speed_error_mps=row['dV_mps'],t_s=row['t_end'],intervention=json.dumps(res['intervention']),
+                    reason=row['failure_category'],flight=res['flight']))
+        write(d/'hard.csv',all_rows)
+        print('Total distinct new flights including supplement',
+              len(fit['evidence'])+primary['flights']+shadow['added']+challenge['flights'])
 
 
 if __name__=='__main__':

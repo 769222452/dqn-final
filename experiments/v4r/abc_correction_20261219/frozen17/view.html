@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>冻结学生 · 逐例配对结果</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.6 "Microsoft YaHei",sans-serif;color:#18374e;background:#f1f5f7;margin:0;padding:3vh 4vw;font-variant-numeric:tabular-nums}
+main{max-width:1380px;margin:auto}header{border-bottom:2px solid #175371;margin-bottom:20px}h1{font-size:clamp(24px,3.2vw,34px);margin:5px 0}h2{font-size:20px;margin:4px 0 8px}p{margin:.4em 0 1em}small,.note{color:#50667a;font-size:14px}section{background:#fff;border:1px solid #d8e2eb;border-radius:10px;padding:18px;margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1.13fr;gap:20px}button,select{appearance:auto;font:inherit;color:#1a4d6a;padding:7px 14px;border:1px solid #a6bac9;background:white;border-radius:5px;cursor:pointer;margin:3px}button.on,button:hover{background:#135674;color:white}button:focus-visible,select:focus-visible{outline:3px solid #d18421}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:15px}th,td{padding:10px 8px;border-bottom:1px solid #dee9ef}th{font-size:14px;color:#496078;font-weight:500;background:#eff5f8}th:first-child,td:first-child{text-align:left}tr.pick{background:#e8f5f4}tr[data-i]{cursor:pointer}tr[data-i]:hover{background:#f3f9fc}.hit{color:#007969}.miss{color:#ae4f20}.scroll{overflow:auto}svg{width:100%;display:block}#caseInfo{margin:8px 0;color:#335872}.compact{margin:0;font-size:14px;color:#527083}
+@media(max-width:1050px){.grid{display:block}body{padding:12px}section{padding:12px}}
+</style>
+<main><header><small>V4R　/　种子 17　/　开发验证</small><h1>一次计划干预如何改变终点</h1>
+<p>每条连线比较同一目标、同一扰动下的两次飞行。绿色框表示航程误差 ±5 km、末速误差 ±25 m/s。命中标记沿用原任务判据。</p></header>
+<nav id="roles"></nav><section style="margin-top:12px"><h2 id="panel"></h2><p id="desc" class="compact"></p>
+<div id="buttons"></div><div class="scroll"><table><thead><tr><th>方法</th><th>命中</th><th>干预</th><th>救回</th><th>丢失</th><th>平均回报</th><th>平均绝对航程误差 / km</th><th>平均绝对末速误差 / (m/s)</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p class="compact">保护版网络与岭回归未通过内部筛选，全程复用冻结学生。诊断组只把触发门槛暂设为零，用于检查实际动作效果，未获采纳。方向均值为简单统计对照。</p></section>
+<div class="grid"><section><h2>终点误差对比</h2><label>场景 <select id="case"></select></label>
+<div id="caseInfo"></div><div id="plot"></div><p id="detail"></p></section>
+<section><h2>单例飞行记录</h2><div class="scroll"><table><thead><tr><th>方法</th><th>命中</th><th>航程 / km</th><th>末速 / (m/s)</th><th>干预 / s</th><th>回报</th></tr></thead><tbody id="rows"></tbody></table></div><p class="compact">航程和末速列均为实际值减目标值。“—”表示未干预，0 表示飞行开始即干预。点击方法行可以切换对比。</p></section></div>
+<footer class="note">三组任务分别报告。历史案例与补充失败案例均为定向诊断，不能合并计算总体成功率。未开启最终测试集。</footer>
+</main><script>
+const data=__RECORDS__,el=x=>document.getElementById(x),fmt=(n,d=3)=>n.toFixed(d);
+const names=['冻结学生','方向均值','保护版网络','保护版岭回归','诊断网络','诊断岭回归'];
+const panels={historical:['历史困难任务','4 个已知的原学生失败案例，观察不同干预各能救回哪些任务。'],development:['新开发任务','中心 4 格与外围 12 格各抽 1 例，全部在冻结学生下命中。'],conditional_misses:['补充失败任务','在查看新任务的基准结果后，从历史拟合集按原失败条件抽取，未参与本次选择器拟合。']};
+let role='historical',idx=1,cur=0,items=[];
+function render(){
+items=data.filter(z=>z.role===role).sort((a,b)=>a.seed-b.seed);let n=items.length;
+el('roles').innerHTML=Object.keys(panels).map(k=>'<button class="'+(role===k?'on':'')+'" data-r="'+k+'">'+panels[k][0]+'　'+data.filter(z=>z.role===k).length+' 例</button>').join('');
+el('panel').textContent=panels[role][0];el('desc').textContent=panels[role][1];
+el('case').innerHTML=items.map((x,i)=>'<option value="'+i+'">'+x.seed+'</option>').join('');el('case').value=cur;
+el('summary').innerHTML=names.map((name,i)=>{let v=items.map(x=>x.v[i]),count=f=>v.filter(f).length,avg=f=>fmt(v.reduce((a,b)=>a+f(b),0)/n);
+return row(i,[name,count(y=>y[2])+'/'+n,count(y=>y[5]!=null),count((y,j)=>y[2]&&!items[j].v[0][2]),count((y,j)=>!y[2]&&items[j].v[0][2]),avg(y=>y[3]),avg(y=>Math.abs(y[0])),avg(y=>Math.abs(y[1]))])}).join('');
+const s=items[cur],b=s.v[0],p=s.v[idx];el('caseInfo').textContent='目标航程 '+fmt(s.target[0])+' km　目标末速 '+fmt(s.target[1])+' m/s';
+el('rows').innerHTML=names.map((k,i)=>{let a=s.v[i];return row(i,[k,a[2]?'<b class="hit">是</b>':'<b class="miss">否</b>',fmt(a[0]),fmt(a[1]),a[5]==null?'—':a[5],fmt(a[3])])}).join('');
+el('detail').textContent='冻结学生 → '+names[idx]+'　'+(b[2]===p[2]?(b[2]?'均命中':'均未命中'):(b[2]?'丢失命中':'成功救回'))+'，回报变化 '+fmt(p[3]-b[3]);
+let rx=Math.max(10,Math.ceil(Math.max(...s.v.map(a=>Math.abs(a[0])))/5)*5),ry=Math.max(50,Math.ceil(Math.max(...s.v.map(a=>Math.abs(a[1])))/25)*25);
+const x=t=>310+t*225/rx,y=t=>212-t*165/ry;
+let a='<svg viewBox="0 0 570 445" role="img" aria-label="冻结学生与所选方法的终点误差"><g font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#244b64"><rect fill="#e0f4ee" stroke="#218b76" x="'+x(-5)+'" y="'+y(25)+'" width="'+(x(5)-x(-5))+'" height="'+(y(-25)-y(25))+'"/>';
+for(let i=-2;i<=2;i++){const h=x(i*rx/2),v=y(i*ry/2);a+='<path stroke="'+(i===0?'#91adbf':'#d1dfe7')+'" fill="none" d="M'+h+' 47V377 M85 '+v+'H535"/><text x="'+h+'" y="399" text-anchor="middle">'+i*rx/2+'</text><text x="71" y="'+(v+5)+'" text-anchor="end">'+i*ry/2+'</text>'}
+a+='<text x="310" y="433" text-anchor="middle">航程误差 / km</text><text x="20" y="210" text-anchor="middle" transform="rotate(-90 20 210)">末速误差 / (m/s)</text><circle cx="105" cy="17" r="6" fill="white" stroke="#183c62" stroke-width="2.5"/><text x="119" y="22">冻结学生</text><circle cx="294" cy="17" r="5" fill="#c35b22"/><text x="307" y="22">'+names[idx]+'</text>';
+a+='<path d="M'+x(b[0])+' '+y(b[1])+'L'+x(p[0])+' '+y(p[1])+'" stroke="#8398aa" stroke-width="2"/><circle cx="'+x(b[0])+'" cy="'+y(b[1])+'" r="8" fill="#fff" stroke="#183c62" stroke-width="3"/><circle cx="'+x(p[0])+'" cy="'+y(p[1])+'" r="5" fill="#c35b22"/></g></svg>';el('plot').innerHTML=a;
+}
+function row(i,v){return '<tr data-i="'+i+'" class="'+(i===idx?'pick':'')+'">'+v.map(c=>'<td>'+c+'</td>').join('')+'</tr>'}
+document.addEventListener('click',e=>{let b=e.target.closest('[data-r]'),r=e.target.closest('[data-i]');if(b){role=b.dataset.r;cur=0;render()}if(r){idx=Number(r.dataset.i);render()}});
+el('case').onchange=e=>{cur=Number(e.target.value);render()};render();
+</script></html>
