@@ -32,7 +32,7 @@ def init_worker():
 def study_design(expanded,hybrid):
     """Keep the original profiles at 48 workers and bind the new run separately."""
     if hybrid:
-        check(expanded and t.WORKERS==96,'hybrid requires 96-worker coverage')
+        check(expanded and (t.WORKERS==96 or (PAIRED and OPEN and t.WORKERS==48)), 'invalid coverage allocation')
         return dict(coverage.SPEC,workers=t.WORKERS)
     return (coverage if expanded else plan).SPEC
 

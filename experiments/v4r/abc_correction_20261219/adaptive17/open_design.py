@@ -114,7 +114,7 @@ class AreaRule(dict):
         return self[k]
 
 AREA=AreaRule(dict.fromkeys(CENTER,4),noncentral_tile=1)
-SPEC=ca.json_value(dict(schema='adaptive17/open100/2',seed=17,coordinate_seed=SEED,workers=96,
+SPEC=ca.json_value(dict(schema='adaptive17/open100/2',seed=17,coordinate_seed=SEED,workers=t.WORKERS,
     start_generation=ORIGIN,rounds=ROUNDS,block_size=REPEATS,tiles_per_block=WIDTH,
     batch=BATCH,attempts_per_new_tile=BATCH*REPEATS,first=SEED_TILES,fields=OFFSET,step=STEP,anchor=ANCHOR,
     fit=FIT,hold=HOLD,prior_fit=PRIOR,weight_rule=AREA,admit_per_cell=MIN_ADMIT,

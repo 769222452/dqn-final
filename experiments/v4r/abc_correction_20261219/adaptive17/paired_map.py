@@ -410,7 +410,7 @@ def main(args):
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("check", "run", "verify"))
-    parser.add_argument("--workers", type=int, default=96)
+    parser.add_argument("--workers", type=int, default=t.WORKERS)
     parser.add_argument("--layers", type=int, default=N, help="100 for survey, 1..99 for pilot")
     parser.add_argument("--smoke-cases", type=int, default=0, help="small separate panel, never for plots")
     parser.add_argument("--smoke-model", type=Path, help="optionally supply a validated paired smoke policy")

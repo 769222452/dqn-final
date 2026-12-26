@@ -17,7 +17,7 @@ R=$HOME/v4r_cloud_20261203/deployment/rootless_exec_v2.sh
 cd "$D"
 test "$#" = 1
 case "$1" in fixed|morph) ;; *) exit 2 ;; esac
-test "$SLURM_CPUS_PER_TASK" = 96
+case "$SLURM_CPUS_PER_TASK" in 48|96) ;; *) exit 2 ;; esac
 cmp -s "$0" adaptive17/paired_job.sbatch
 sha256sum --quiet -c adaptive.sha256
 test "$(sha256sum "$R" | cut -c1-64)" = 17a5bcdfeef67df2ce9d98f961c49e5496964717fa4b01093a0ec24cda6281ae
@@ -34,5 +34,5 @@ finish(){
     exit "$rc"
 }
 trap finish EXIT
-srun --ntasks=1 --kill-on-bad-exit=1 --cpus-per-task="$SLURM_CPUS_PER_TASK" --cpu-bind=cores bash "$R" bash "$D/adaptive17/paired_inside.sh" run "$1"
+srun --ntasks=1 --kill-on-bad-exit=1 --cpus-per-task="$SLURM_CPUS_PER_TASK" --cpu-bind=cores bash "$R" bash "$D/adaptive17/paired_inside.sh" run "$1" "$SLURM_CPUS_PER_TASK"
 test -s "$D"_"$1"_map/complete.json

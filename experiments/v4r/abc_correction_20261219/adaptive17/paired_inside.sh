@@ -5,7 +5,10 @@ D=$(cd "$(dirname "$0")/.." && pwd)
 H=$(cd "$D/../.." && pwd)
 P=$H/deployment/pair48_cert_8a226cd
 PY=$H/repo/.venv/bin/python
-test "$#" = 2
+test "$#" = 3
+case "$3" in 48|96) ;; *) exit 2 ;; esac
+export ADAPTIVE17_PAIRED_WORKERS="$3"
+if [ "$1" = run ]; then test "$SLURM_CPUS_PER_TASK" = "$3"; fi
 case "$2" in morph|fixed) ;; *) exit 2 ;; esac
 case "$1" in check|run) ;; *) exit 2 ;; esac
 A="$D"_"$2"

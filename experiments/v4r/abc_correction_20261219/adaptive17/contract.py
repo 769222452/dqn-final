@@ -19,7 +19,9 @@ from early17 import policy as prior
 
 HIST = {'v15': 'f1c24494561f89f02b7e07a1021c3c64147506c5950ebfd86c8dd311b89bcb4a',
         'prior_ars': '10754cbb311303702c06fe6c425e426f0c3b81f382b92a29e05259b47ec3dd47'}
-WORKERS = 96
+WORKERS = int(os.environ.get("ADAPTIVE17_PAIRED_WORKERS", "96")) if PAIRED else 96
+if WORKERS not in (48, 96):
+    raise ValueError("paired execution requires a sealed 48- or 96-core allocation")
 START = dict(fit=47100000, hold=47200000, admit=47300000, search=47400000,
              refresh=47600000, final=47700000)
 SPEC = dict(schema='adaptive17/2', training_seed=17, round_limit=12, no_growth=3, workers=WORKERS,
@@ -65,7 +67,7 @@ def templates():
 def identity(final_sha, *, workers=WORKERS):
     from . import learn, space
     # The immutable physical checkout is distinct from the current study revision.
-    check(workers in (48,WORKERS),'unknown worker count')
+    check(workers in (48,96) and (not PAIRED or workers==WORKERS),'worker count differs from sealed runtime')
     old = c.identity({}, workers, False)
     sim = ca.runtime()
     cfg = c.CFG
