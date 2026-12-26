@@ -501,6 +501,11 @@ def run(pool, experiment, r, actor, fit, *, verify=False, bank=None):
         for row,ref in zip(rows,refs,strict=True):
             row['reference_G']=ref['data']['row']['G']
             row['collector']=actor
+            # Keep current-policy successes even for a zero/unused intervention.
+            # These never enter the proposal queue or become advantage labels.
+            if row['reference_hit']:
+                row['protected_visit']=dict(source=ref['sha256'],
+                    observations=[d['obs'] for d in ref['decisions']])
         added=memory.discoveries(r,selected,batch['pairs'])
         next_bank=memory.advance(bank,r,chosen,added)
         batch['memory']=dict(rows=rows,added=added,before=digest(bank),after=digest(next_bank))

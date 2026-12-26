@@ -110,6 +110,23 @@ class ReturnTraining(TestCase):
                                             summary=hybrid['batch']['summary'])))
             ledger=model
 
+    @skipUnless(rl.return_batch.OPEN, 'requires OPEN')
+    def test_retention_fit_replay_and_tampered_unblended_weights(self):
+        fit=fixture(40,'fit',self.root,12,False)
+        hit=fixture(41,'fit',self.root,12)
+        hit['student']=visit(41,'fit',False,parent=self.root,generation=12)['student']
+        self.data.extend([fit,hit,fixture(42,'hold',self.root,12)])
+        hybrid=bundle([],self.root,fit,1)
+        model,d=learn.fit(self.data,self.root,12,NEW,import_center=(EXPERIMENT,source.MODEL),
+                          hybrid=hybrid,region_area=grid.AREA)
+        self.assertEqual(d['retention']['cases'],1)
+        rl.audit(self.root,NEW,12,hybrid,model,d,self.data)
+        for key in ('raw_imitation_heads','imitation_heads'):
+            altered=deepcopy(d)
+            altered[key]['plan'][-1][0]+=.01
+            with self.assertRaises(ValueError):
+                rl.audit(self.root,NEW,12,hybrid,model,altered,self.data)
+
     def test_do_not_accept_holdout_or_stale_pairs(self):
         fit=fixture(40,'fit',self.root,12,False)
         hold=fixture(41,'hold',self.root,12)

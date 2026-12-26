@@ -35,7 +35,7 @@ if os.environ.get("ADAPTIVE17_OPEN") == "1":
                 fallback=["null harmful observation rows per involved axis, keep others",
                           "feature-wise signed retained gradient, least norm, L1 bound per column"],
                 selection="lowest retained preference loss among verified steps incl. v2 incumbent",
-                guard_origin="DAgger hold-selected head before the return step")
+                guard_origin="pre-return head, after joint imitation protection when configured")
 
 
 def _array(value, shape):
@@ -297,7 +297,7 @@ def _solve(update, geometry, weight, preferred, score, info):
     return best
 
 
-def improve(head, weights, mean, std, examples):
+def improve(head, weights, mean, std, examples, *, retention=None, joint=None):
     """Return a new single head and audit diagnostics without touching the input."""
     check(head in ("plan", "correction") and len(weights) == 6, "invalid student head")
     h, n = pc.HIDDEN, pc.OBS_DIM
@@ -318,6 +318,11 @@ def improve(head, weights, mean, std, examples):
                 max_retained_shift=0., mean_retained_shift=0., blocked_axes=[],
                 loss_before=None, loss_after=None, max_case_mass=0., max_bad_projection=0.)
     adaptive = SPEC.get("adaptive_projection", False)
+    guard = None
+    if retention is not None:
+        from .return_guard import Guard
+        guard = Guard(retention, head, params, mean, std, joint)
+        info["retention"] = guard.record
     if adaptive:
         info["solver"] = dict(status="no_informative_pairs", method="unchanged",
                               attempts=0, feasible=0, chosen_sweep=0, path=[],
@@ -334,6 +339,9 @@ def improve(head, weights, mean, std, examples):
     z, acts = pc.forward(params, x)
     check(np.isfinite(x).all() and np.isfinite(z).all(), "nonfinite policy outputs")
     features = np.column_stack((acts[-2], np.ones(len(active))))
+    if guard is not None:
+        # The solver must see the same restricted geometry as the final candidate.
+        features = features @ guard.P
 
     start = _retain(z, low, high)
     mask = np.abs(a-b) > SPEC["tolerance"]
@@ -356,6 +364,8 @@ def improve(head, weights, mean, std, examples):
     desired = np.clip(4.*(preferred-start), -cap, cap)
     desired[np.abs(preferred-start) <= SPEC["tolerance"]] = 0.
     update = _step(features, desired, weight)
+    if guard is not None:
+        update = guard.restrict(update)
 
     def loss(pred):
         return float(np.sum(weight * (pred-preferred)**2))
@@ -363,6 +373,8 @@ def improve(head, weights, mean, std, examples):
     info["loss_before"] = info["loss_after"] = loss(start)
 
     def score(step):
+        if guard is not None:
+            step = guard.restrict(step)
         trial = params[:-2] + [params[-2]+step[:-1], params[-1]+step[-1]]
         diff = np.vstack([trial[-2]-params[-2], trial[-1]-params[-1]])
         if not np.any(diff):
@@ -377,7 +389,13 @@ def improve(head, weights, mean, std, examples):
                 loss(candidate) < info["loss_before"] and
                 bad_projection <= SPEC["tolerance"] and
                 bound <= cap + SPEC["tolerance"]):
-            return trial, dict(loss_after=loss(candidate), parameter_l2=float(np.linalg.norm(diff)),
+            extra = {}
+            if guard is not None:
+                proof = guard.measure(diff, trial)
+                if proof is None:
+                    return None
+                extra["verified_retention"] = proof
+            return trial, dict(**extra, loss_after=loss(candidate), parameter_l2=float(np.linalg.norm(diff)),
                                logit_bound=bound, max_retained_shift=float(np.abs(shift).max()),
                                mean_retained_shift=float(np.abs(shift).mean()),
                                max_bad_projection=bad_projection)
@@ -402,6 +420,8 @@ def improve(head, weights, mean, std, examples):
     if best is None:
         return before, info
     trial, stats = best
+    if guard is not None:
+        info["retention"].update(stats.pop("verified_retention"))
     out = [p.tolist() for p in trial]
     info.update(changed=True, after_sha256=c.digest(out), **stats)
     return out, info

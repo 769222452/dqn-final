@@ -19,6 +19,7 @@ from .sequential_design import archive
 OPEN = os.environ.get('ADAPTIVE17_OPEN') == '1'
 if OPEN:
     from . import open_design as coverage, open_report as coverage_report, open_initial
+    from . import return_checkpoint, return_panel
 
 
 def init_worker():
@@ -194,6 +195,28 @@ class Curriculum:
             check('return_learning' not in meta,'unexpected return policy')
         return candidate
 
+    def screen(self,r,proposal,diag):
+        """Choose one full model for admission and the next round's data lineage."""
+        baseline=return_checkpoint.imitation(proposal,diag)
+        carried=return_checkpoint.carry(baseline,self.behavior)
+        models=dict(collector=self.behavior,imitation=baseline,proposal=proposal)
+        if self.verify:
+            check(all(flights.model(p['sha256'])==p for p in models.values()),
+                  'screen checkpoint archive mismatch')
+        points=return_panel.sample(self.depths,r)
+        t.claim(points,self.registry)
+        tag=f'r{r:02d}_screen'
+        self.save(f'targets/{tag}.json',points)
+        rows=outcome(self.fly(tag,points,models))
+        screen=return_checkpoint.decision(points,rows,{k:p['sha256'] for k,p in models.items()},
+                                          file_sha256(ROOT/'packets'/tag/'receipt.json'),carried['sha256'])
+        selected=carried if screen['choice']=='collector' else models[screen['choice']]
+        check(selected['sha256']==screen['selected'],'wrong screened candidate')
+        if self.verify and screen['choice']=='collector':
+            check(flights.model(selected['sha256'])==selected,'collector carry archive mismatch')
+        print('SCREEN',r,screen['choice'],{k:v['reasons'] for k,v in screen.items() if '_vs_' in k},flush=True)
+        return selected,screen
+
     def advance(self,r):
         n=self.total
         before=self.champion['sha256']
@@ -209,19 +232,28 @@ class Curriculum:
         admission=self.scheme.admission(snapshot,r,points,**self.sampling_args())
         self.save(f'targets/r{r:02d}_assignment.json',admission)
         candidate=self.fit(r)
+        if self.expanded:
+            diag=c.read(ROOT/f'fits/r{r:02d}.json')['diagnostics']
+        if OPEN:
+            # The fit receipt continues to describe the proposal, even on veto.
+            # Only the selected model can advance as latest, collector or champion.
+            candidate,screen=self.screen(r,candidate,diag)
         rows=outcome(self.fly(f'r{r:02d}_admit',points,dict(parent=self.champion,candidate=candidate)))
         gate=t._paired_gate(points,rows['parent'],rows['candidate'],admission)
         self.latest,self.champion=update(self.champion,candidate,gate)
         item=dict(snapshot,generation=r,fit_generation=plan.ORIGIN+r,collector=collector,
                   champion_before=before,candidate=candidate['sha256'],champion_after=self.champion['sha256'],
                   gate=gate,collector_metrics=stats,new_flights=self.total-n)
+        if OPEN:
+            item['screen']=screen
         if self.expanded:
-            diag=c.read(ROOT/f'fits/r{r:02d}.json')['diagnostics']
             if self.hybrid:
                 batch=self.improvement['batch']
                 item['lineage']=lineage
                 item['returns']=dict(flights=batch['flights'],evidence=batch['evidence'],
                                      summary=batch['summary'],updates=diag['return_updates'])
+                if OPEN:
+                    item['returns']['retention']=diag['retention']
             item['coverage']=coverage_report.summarize(diag,r,snapshot)
             item['tiles']=coverage_report.tile_counts(diag['visits'])
             self.save(f'coverage/r{r:02d}.json',item['coverage'])

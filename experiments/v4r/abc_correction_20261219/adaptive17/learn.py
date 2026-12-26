@@ -295,6 +295,7 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
               "return learning requires the coverage curriculum")
         return_id = return_learning.binding(parent, experiment, generation, hybrid)
         return_learning.validate_visits(history, generation, hybrid["batch"])
+        retention = return_learning.protection(history, generation, hybrid["batch"])
         actor = hybrid["actor"]
     elif parent is not None:
         check("return_learning" not in old, "cannot silently disable return learning")
@@ -362,16 +363,28 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
             inputs.append(((x-mu)/sd, y, w))
         weights, info = _optimize(*inputs, actor, head, generation, cfg)
         if hybrid is not None:
-            # Hold chooses the imitation checkpoint only. It cannot veto or tune
-            # a subsequent return update. The combined student is admitted once.
             diag["imitation_heads"][head] = weights
-            weights, update = return_learning.improve(head, weights, mu, sd, hybrid["batch"])
-            update["fit_probes"] = return_learning.effect(
-                head, diag["imitation_heads"][head], weights, mu, sd, history, generation)
-            diag["return_updates"][head] = update
             info["scope"] = "imitation_before_return_update"
         out[head+"_head"], out[head+"_diagnostics"] = weights, info
         diag[head] = info
+    if hybrid is not None:
+        joint = None
+        if retention is not None:
+            from . import return_guard
+            raw = diag["raw_imitation_heads"] = diag["imitation_heads"]
+            diag["imitation_heads"], diag["retention"] = return_guard.blend(actor, raw, retention)
+            identity["retention"] = c.digest(diag["retention"])
+            joint = return_guard.Joint(retention, actor, diag["imitation_heads"])
+            for head in HEADS:
+                diag[head]["scope"] = "hold_selected_raw_imitation_before_retention"
+        for head in HEADS:
+            weights = diag["imitation_heads"][head]
+            weights, update = return_learning.improve(head, weights, mu, sd, hybrid["batch"],
+                                                       protection=retention, joint=joint)
+            update["fit_probes"] = return_learning.effect(
+                head, diag["imitation_heads"][head], weights, mu, sd, history, generation)
+            diag["return_updates"][head] = update
+            out[head+"_head"] = weights
     policy = ca.json_value(out)
     policy["sha256"] = c.digest(policy)
     pc.verify_policy(policy, cfg=c.CFG)

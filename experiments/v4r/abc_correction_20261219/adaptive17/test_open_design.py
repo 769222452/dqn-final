@@ -1,7 +1,7 @@
 """Independent accounting checks including a deliberately unsuccessful frontier."""
 from collections import Counter
 from unittest import TestCase, skipUnless
-from . import contract as t, open_design as g, space, return_batch as rb, return_learning
+from . import contract as t, open_design as g, space, return_batch as rb, return_learning, return_panel
 from .test_runner import record
 
 
@@ -92,6 +92,9 @@ class OpenDesignTests(TestCase):
             self.assertFalse(snap['witnessed'])
             pts=g.sample(d,r,'admit',snap['groups'],prior=prior)
             t.claim(pts,seen)
+            screen=return_panel.sample(d,r)
+            self.assertEqual(len(screen),12)
+            t.claim(screen,seen)
             self.assertEqual(len(pts),g.admit_n(r))
             self.assertEqual(set(Counter(p['cell'] for p in pts).values()),{12})
             if r==g.ROUNDS:
@@ -119,5 +122,6 @@ class OpenDesignTests(TestCase):
         extra=g.extension(d)
         self.assertEqual(len(extra),36*12)
         t.claim(extra,seen)
-        self.assertEqual(len(seen),2*(2400+12800+1280+33600+len(extra)))
-        self.assertEqual(return_learning.SPEC['max_flights'],114880)
+        self.assertEqual(len(seen),2*(2400+12800+1280+33600+480+len(extra)))
+        self.assertEqual(return_learning.SPEC['screen'],return_panel.SPEC)
+        self.assertEqual(return_learning.SPEC['max_flights'],116320)

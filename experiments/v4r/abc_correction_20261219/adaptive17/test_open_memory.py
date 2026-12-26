@@ -33,7 +33,8 @@ class Memory(TestCase):
                 row.update(hit=True,G=1.,failure_category='COMPLETED_HIT')
             dec=[dict(obs=x[0],prev=None if not i else data['plans'][i-1][1],action=data['plans'][i][1])
                  for i,x in enumerate(data['labels'])]
-            return dict(data=data,decisions=dec)
+            result=dict(data=data,decisions=dec)
+            return dict(result,sha256=digest(result))
         def delta(x,y,*_):
             return dict(advantage=y['data']['row']['G']-x['data']['row']['G'],
                         request_changed=True,execution_changed=True)

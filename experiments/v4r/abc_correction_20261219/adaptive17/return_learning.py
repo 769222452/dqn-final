@@ -8,13 +8,17 @@ from . import return_lineage, return_batch, return_actor, return_memory
 from .contract import c, check, digest, np, pc
 from target_rl.joint_plan import nearest_index
 
-SPEC = dict(schema='adaptive17/hybrid/open/3' if return_batch.OPEN else 'adaptive17/hybrid/1',
+SPEC = dict(schema='adaptive17/hybrid/open/4' if return_batch.OPEN else 'adaptive17/hybrid/1',
             selection=return_batch.SPEC,
             lineage=return_lineage.SPEC, update=return_actor.SPEC,
             order=['collect','paired_return','dagger_hold_selection','actor_update','paired_admission'],
             max_flights=grid.MAX_FLIGHTS+grid.ROUNDS*return_batch.MAX_EXTRA)
 if return_batch.OPEN:
-    SPEC.update(rescue_retests=return_memory.SPEC)
+    from . import return_guard, return_panel
+    SPEC.update(rescue_retests=return_memory.SPEC,
+                retention=return_guard.SPEC, screen=return_panel.SPEC,
+                max_flights=SPEC['max_flights']+3*return_panel.N*grid.ROUNDS)
+    SPEC['order'].insert(-1,'paired_imitation_screen')
 
 
 def binding(parent, experiment, g, hybrid):
@@ -83,9 +87,19 @@ def validate_visits(history, generation, batch):
               0<abs(ex['advantage'])<=5,'stale advantage state or reward')
 
 
-def improve(head, weights, mu, sd, batch):
+def protection(history, generation, batch):
+    if return_batch.OPEN:
+        return return_guard.materialize(history, generation, batch)
+    return None
+
+
+def improve(head, weights, mu, sd, batch, *, protection=None, joint=None):
     pairs = [e for e in batch['examples'] if (e['index']==0)==(head=='plan')]
-    return return_actor.improve(head,weights,mu,sd,pairs)
+    check((protection is None)==(joint is None), 'incomplete retention context')
+    w,trace=return_actor.improve(head,weights,mu,sd,pairs,retention=protection,joint=joint)
+    if joint is not None:
+        joint.commit(head,w)
+    return w,trace
 
 
 def effect(head, before, after, mu, sd, history, generation):
@@ -121,10 +135,17 @@ def audit(parent, experiment, g, hybrid, candidate, diag, history):
                      p['teacher']['row']['hit'],p['student']['row']['hit'],
                      p['student']['plans'],p['student']['labels']]) for p in current]
     check(digest(records)==candidate['fit_identity']['plan_data'][-1],'changed latest training data')
+    retention=protection(current,g,hybrid['batch'])
+    joint=None
+    if retention is not None:
+        baseline, proof=return_guard.blend(hybrid['actor'],diag['raw_imitation_heads'],retention)
+        check(baseline==diag['imitation_heads'] and proof==diag['retention'] and
+              digest(proof)==candidate['fit_identity']['retention'], 'imitation retention mismatch')
+        joint=return_guard.Joint(retention,hybrid['actor'],baseline)
     for head in ('plan','correction'):
         before = diag['imitation_heads'][head]
         mu,sd = pc.feature_scale(candidate,initial=head=='plan')
-        new,info = improve(head,before,mu,sd,hybrid['batch'])
+        new,info = improve(head,before,mu,sd,hybrid['batch'],protection=retention,joint=joint)
         info['fit_probes']=effect(head,before,new,mu,sd,current,g)
         check(candidate[head+'_diagnostics']==diag[head] and
               diag[head]['initialized_from']==digest(hybrid['actor'][head+'_head'])

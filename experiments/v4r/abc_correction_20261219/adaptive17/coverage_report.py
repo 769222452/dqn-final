@@ -255,6 +255,14 @@ def _return_report(history,lines):
         rec=event['returns']
         parent=event['lineage']
         heads={head+'_changed':rec['updates'][head].get('changed') for head in ('plan','correction')}
+        if 'screen' in event:
+            screen=event['screen']
+            heads.update(imitation=screen['imitation'],proposal=screen['proposal'],
+                         screen_passed=screen['passed'],screen_flights=screen['flights'],
+                         screen_choice=screen['choice'])
+            for head in ('plan','correction'):
+                heads[head+'_proposed']=heads[head+'_changed']
+                heads[head+'_changed']=heads[head+'_proposed'] and screen['passed']
         for head,update in rec['updates'].items():
             for name,val in update.get('fit_probes',{}).items():
                 heads[head+'_'+name]=val
@@ -276,7 +284,15 @@ def _return_report(history,lines):
                   '训练分支的回报差不能替代独立采纳评价或冻结策略的全域评价。'])
     for key,label in [('plan_changed','初始计划头'),('correction_changed','后续修正头')]:
         if all(type(row.get(key)) is bool for row in rows):
-            lines.append(f"{label}实际接受回报更新 {sum(row[key] for row in rows)} 轮，其中候选策略通过采纳 {sum(row[key] and row['accepted'] for row in rows)} 轮。")
+            if 'screen_passed' in rows[0]:
+                proposed=sum(row[key.replace('_changed','_proposed')] for row in rows)
+                lines.append(f"{label}提出权重更新 {proposed} 轮，筛查后保留 {sum(row[key] for row in rows)} 轮，"
+                             f"其中通过采纳 {sum(row[key] and row['accepted'] for row in rows)} 轮。")
+            else:
+                lines.append(f"{label}实际接受回报更新 {sum(row[key] for row in rows)} 轮，其中候选策略通过采纳 {sum(row[key] and row['accepted'] for row in rows)} 轮。")
+    if 'screen_passed' in rows[0]:
+        lines.append("return_learning.csv 中 proposed 表示筛查前的权重变化，changed 表示筛查后保留的变化。"
+                     "跨档次数与 updates 均按筛查前的提案计算。")
     return report._csv(rows)
 
 
