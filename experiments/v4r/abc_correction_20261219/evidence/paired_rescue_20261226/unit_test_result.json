@@ -1,0 +1,803 @@
+{
+  "center": {
+    "args": [
+      "adaptive17.test_center",
+      "adaptive17.test_runner.Checks.test_full_schedule_synthetic",
+      "adaptive17.test_curriculum_coverage",
+      "adaptive17.test_curriculum_design",
+      "adaptive17.test_curriculum_report",
+      "adaptive17.test_curriculum_return_actor",
+      "adaptive17.test_curriculum_return_batch",
+      "adaptive17.test_curriculum_return_learning",
+      "adaptive17.test_curriculum_return_lineage",
+      "adaptive17.test_curriculum_return_rollout",
+      "adaptive17.test_curriculum_source",
+      "adaptive17.test_refine",
+      "adaptive17.test_refine_actor",
+      "adaptive17.test_refine_report",
+      "adaptive17.test_refine_timing",
+      "adaptive17.test_sequential",
+      "adaptive17.test_sequential_heads",
+      "adaptive17.test_sequential_report"
+    ],
+    "passed": 95,
+    "returncode": 0,
+    "skips": 9
+  },
+  "map": {
+    "args": [
+      "rectangle17.test_rectangle"
+    ],
+    "passed": 4,
+    "returncode": 0,
+    "skips": 0
+  },
+  "not_run": [],
+  "open": {
+    "args": [
+      "adaptive17.test_curriculum_return_actor",
+      "adaptive17.test_curriculum_return_batch",
+      "adaptive17.test_curriculum_return_learning",
+      "adaptive17.test_curriculum_return_lineage",
+      "adaptive17.test_curriculum_return_rollout",
+      "adaptive17.test_open_checkpoint",
+      "adaptive17.test_open_design",
+      "adaptive17.test_open_initial",
+      "adaptive17.test_open_memory",
+      "adaptive17.test_open_panel",
+      "adaptive17.test_open_report",
+      "adaptive17.test_open_retention",
+      "adaptive17.test_open_veto",
+      "adaptive17.test_return_backtrack",
+      "adaptive17.test_return_modes",
+      "adaptive17.test_trajectory"
+    ],
+    "passed": 100,
+    "returncode": 0,
+    "skips": 0
+  },
+  "paired": {
+    "args": [
+      "adaptive17.test_open_rescue",
+      "-v"
+    ],
+    "passed": 5,
+    "returncode": 0,
+    "skips": 0
+  },
+  "passed_unique": 209,
+  "tests": {
+    "adaptive17.test_admission.AdmissionTests.test_improvement_elsewhere_cannot_mask_new_region_loss": [
+      "wide"
+    ],
+    "adaptive17.test_admission.AdmissionTests.test_overflow_rotates_and_vetoes_small_cell_loss": [
+      "wide"
+    ],
+    "adaptive17.test_admission.AdmissionTests.test_preassigned_groups_and_quotas": [
+      "wide"
+    ],
+    "adaptive17.test_admission.AdmissionTests.test_reward_search_is_not_fit_evidence": [
+      "wide"
+    ],
+    "adaptive17.test_center.CenterTests.test_full_schedule_is_balanced_fresh_and_repeatable": [
+      "center"
+    ],
+    "adaptive17.test_center.CenterTests.test_no_search_or_external_proposal": [
+      "center"
+    ],
+    "adaptive17.test_center.CenterTests.test_paired_gate_vetoes_a_loss_in_any_cell": [
+      "center"
+    ],
+    "adaptive17.test_center.CenterTests.test_protected_grid_without_priors": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_adjacent_bands_and_corner_chain": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_all_geometrically_valid_frontiers": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_area_scaling_and_no_match_for_unlabelled_tasks": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_cumulative_deficit_and_bounded_oversampling": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_full_hybrid_schedule_including_three_resets": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_full_single_policy_schedule_and_report": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_geometry_is_exact_and_preserves_existing_strata": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_hybrid96_uses_same_coverage_tasks_and_pins_all_worker_counts": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_quotas_and_determinism": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_resume_and_reject_mixed_label_evidence": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_coverage.CoverageSpec.test_stalled_high_speed_must_not_drop_corners_from_evaluation": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_design.CourseTests.test_arm_protection_and_preassigned_gate": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_design.CourseTests.test_equal_area_and_no_overlap": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_design.CourseTests.test_full_schedule_when_every_candidate_rejected": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_design.CourseTests.test_retained_actor_controls_expansion": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_report.CurriculumReportTests.test_no_empty_extrapolation_group": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_report.CurriculumReportTests.test_pairing_denominators_and_same_sha": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_report.CurriculumReportTests.test_reject_drift_and_relabeling": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_report.CurriculumReportTests.test_reject_duplicate_missing_or_foreign_outcome": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_correction_uses_prior_and_box_not_absolute_target": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_duplicate_guard_and_equal_case_budget": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_empty_zero_and_negative_at_baseline_take_no_step": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_joint_intervention_is_one_evidence_unit": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_negative_guard_rechecks_after_physical_clipping": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_nonzero_features_and_global_trust_bound": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_opposite_actions_at_one_state_do_not_cancel_sign_information": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_protocol_drift_is_an_error": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_return_magnitude_and_saturation": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_actor.ReturnActorTests.test_sign_reversal_handles_both_heads_and_unchanged_axes": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.Batch.test_archive_resume_refuses_lost_or_corrupt_flights": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.Batch.test_blind_stratification_and_empty_stratum": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.Batch.test_fold_round_and_collector_guards": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.Batch.test_proposals_use_executed_box_and_deduplicate_joint_moves": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.Batch.test_zero_absent_and_failure_are_distinct": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_eight_round_cross_and_uniform_reached_index": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_fallback_preserves_corrections_and_prioritizes_planned_late_double_miss": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_group_swap_saves_late_slots_before_falling_back": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_no_hold_or_admission_seed_or_malformed_visit_can_enter_capacity": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_original_regional_order_is_independent_of_clock_and_move_rank": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_partial_group_and_unavoidable_clock_shortfalls": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_preserve_rare_clocks_even_when_all_cases_belong_to_one_group": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_batch.OpenSchedule.test_skips_are_neither_executed_branches_nor_zero_advantages": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_learning.ReturnTraining.test_do_not_accept_holdout_or_stale_pairs": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_learning.ReturnTraining.test_rejected_iterates_do_not_erase_valid_samples": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_learning.ReturnTraining.test_retention_fit_replay_and_tampered_unblended_weights": [
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_learning.ReturnTraining.test_zero_signal_equals_same_dagger_checkpoint": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_acceptance_resets_streak_and_resume_from_accepted_model": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_receipts_and_protocol": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_reject_mixed_modes_or_incomplete_receipts": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_return_denominator_counts_zero_advantages_and_skips": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_return_updates_match_eligible_pairs_and_weight_changes": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_rollback_uses_retained_weights_and_all_data": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_lineage.ReturnLineageTests.test_validator_detects_forged_reset_independently": [
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_rollout.ReturnRolloutTests.test_integrity_before_and_after_intervention": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_rollout.ReturnRolloutTests.test_never_reached_is_not_a_zero_reward_label": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_rollout.ReturnRolloutTests.test_no_heldout_or_invalid_actions_and_hook_cleanup": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_return_rollout.ReturnRolloutTests.test_retained_memory_and_true_zero": [
+      "wide",
+      "center",
+      "open"
+    ],
+    "adaptive17.test_curriculum_source.CenterImport.test_only_pinned_center_can_start_g12": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_source.CenterImport.test_preflight_never_fits_or_reads_labels": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_source.CenterImport.test_signed_manifest_and_selection": [
+      "center"
+    ],
+    "adaptive17.test_curriculum_source.CenterImport.test_use_previous_candidate_for_collection": [
+      "center"
+    ],
+    "adaptive17.test_evidence.IndependentEvidenceTests.test_reject_contradictory_or_nonfinite_terminal": [
+      "wide"
+    ],
+    "adaptive17.test_evidence.IndependentEvidenceTests.test_reject_impossible_execution_counts": [
+      "wide"
+    ],
+    "adaptive17.test_evidence.IndependentEvidenceTests.test_reject_omitted_or_unpaired_row_and_panel_drift": [
+      "wide"
+    ],
+    "adaptive17.test_evidence.IndependentEvidenceTests.test_reject_wrong_freeze": [
+      "wide"
+    ],
+    "adaptive17.test_evidence.IndependentEvidenceTests.test_scientific_outcomes_and_shared_weights": [
+      "wide"
+    ],
+    "adaptive17.test_evidence.IndependentEvidenceTests.test_swapping_same_case_controller_or_policy_is_rejected": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_clipped_targets_and_provenance": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_hold_cannot_change_scale_or_cross_folds": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_invalid_labels_excluded_in_both_folds": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_student_success_excluded_and_duplicates_counted": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_tamper_and_history_continuity": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_two_full_heads_warm_start_and_frozen_scale": [
+      "wide"
+    ],
+    "adaptive17.test_learn.LearnTests.test_weighting": [
+      "wide"
+    ],
+    "adaptive17.test_observation.ObservationTests.test_no_observation_and_small_sample_do_not_imply_loss_or_gain": [
+      "wide"
+    ],
+    "adaptive17.test_observation.ObservationTests.test_refresh_uses_only_frozen_actor_retests": [
+      "wide"
+    ],
+    "adaptive17.test_observation.ObservationTests.test_repeated_below_threshold_and_actor_replay_do_not_repeat_events": [
+      "wide"
+    ],
+    "adaptive17.test_open_checkpoint.ScreenCheckpoints.test_imitation_keeps_ledger_and_rejects_altered_heads": [
+      "open"
+    ],
+    "adaptive17.test_open_checkpoint.ScreenCheckpoints.test_screened_parent_and_archive": [
+      "open"
+    ],
+    "adaptive17.test_open_design.OpenDesignTests.test_every_permitted_schedule_is_compact": [
+      "open"
+    ],
+    "adaptive17.test_open_design.OpenDesignTests.test_fit_breaks_ties_but_cannot_skip_the_inner_ring": [
+      "open"
+    ],
+    "adaptive17.test_open_design.OpenDesignTests.test_no_success_is_not_a_veto_on_data": [
+      "open"
+    ],
+    "adaptive17.test_open_design.OpenDesignTests.test_unbounded_indices_and_restart": [
+      "open"
+    ],
+    "adaptive17.test_open_initial.OpenInitialHookTests.test_disabled_keeps_legacy_behavior": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_open_initial.OpenInitialHookTests.test_install_once_predict_once_only_target": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_open_initial.OpenInitialProjectionTests.test_adjacent_grid_only": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_open_initial.OpenInitialProjectionTests.test_bounded_and_clipped": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_open_initial.OpenInitialProjectionTests.test_flat_and_nonmonotonic_segments": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_open_initial.OpenInitialProjectionTests.test_normalized_orthogonal_projection": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_open_memory.Memory.test_legacy_donor_reconstruction_requires_explicit_shared_cap": [
+      "open"
+    ],
+    "adaptive17.test_open_memory.Memory.test_memory_flight_ledger": [
+      "open"
+    ],
+    "adaptive17.test_open_memory.Memory.test_queue_does_not_forget_and_rotates": [
+      "open"
+    ],
+    "adaptive17.test_open_memory.Memory.test_relabel_across_rollback_and_sealed_replay": [
+      "open"
+    ],
+    "adaptive17.test_open_memory.Memory.test_sentinels_follow_available_fresh_hits_only": [
+      "open"
+    ],
+    "adaptive17.test_open_memory.Memory.test_skip_and_project_on_current_state": [
+      "open"
+    ],
+    "adaptive17.test_open_panel.PanelTests.test_local_diagnostics_are_reproducible_and_do_not_reuse_screen_tasks": [
+      "open"
+    ],
+    "adaptive17.test_open_panel.PanelTests.test_relocated_failure_or_refusal_is_a_new_event": [
+      "open"
+    ],
+    "adaptive17.test_open_panel.PanelTests.test_rescues_cannot_hide_a_lost_parent_success": [
+      "open"
+    ],
+    "adaptive17.test_open_panel.PanelTests.test_stratification_and_disjoint_fields_over_the_whole_schedule": [
+      "open"
+    ],
+    "adaptive17.test_open_panel.PanelTests.test_strict_manifest_and_ordered_actor_binding": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_archived_records_publish_identical_return_tables": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_missing_or_misreported_late_visits_and_solver_rejected": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_per_tile_attempts_and_distinct_panels": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_protection_denominators_and_limits": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_reject_bad_first_batch_and_return_counts": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_reject_duplicate_or_incomplete_records": [
+      "open"
+    ],
+    "adaptive17.test_open_report.OpenReportChecks.test_reject_forged_screen_even_if_history_is_resealed": [
+      "open"
+    ],
+    "adaptive17.test_open_rescue.FitRescue.test_challenger_and_real_packet_resume": [
+      "paired"
+    ],
+    "adaptive17.test_open_rescue.FitRescue.test_formal_gate_retains_each_parent_hit": [
+      "paired"
+    ],
+    "adaptive17.test_open_rescue.FitRescue.test_replay_and_hit_loss": [
+      "paired"
+    ],
+    "adaptive17.test_open_rescue.FitRescue.test_tie_and_no_rescue": [
+      "paired"
+    ],
+    "adaptive17.test_open_rescue.FitRescue.test_unchecked_fallback_cannot_override_fit_veto": [
+      "paired"
+    ],
+    "adaptive17.test_open_retention.RetentionTests.test_masked_conflict_cannot_unlock_untouched_outputs": [
+      "open"
+    ],
+    "adaptive17.test_open_retention.RetentionTests.test_no_hold_or_stale_visits_or_failed_teacher": [
+      "open"
+    ],
+    "adaptive17.test_open_retention.RetentionTests.test_recursive_combined_drift_rejects_small_repeated_deltas": [
+      "open"
+    ],
+    "adaptive17.test_open_retention.RetentionTests.test_same_observation_blocks_move_but_other_state_can_improve": [
+      "open"
+    ],
+    "adaptive17.test_open_retention.RetentionTests.test_teacher_opposition_cannot_be_overridden_by_nonzero_reward": [
+      "open"
+    ],
+    "adaptive17.test_open_retention.RetentionTests.test_zero_advantage_hit_must_be_protected": [
+      "open"
+    ],
+    "adaptive17.test_open_veto.FreshVeto.test_joint_veto_cannot_recruit_unexplored_correction_columns": [
+      "open"
+    ],
+    "adaptive17.test_open_veto.FreshVeto.test_reject_overlap_nonnegative_wrong_source_and_invalid_slices": [
+      "open"
+    ],
+    "adaptive17.test_open_veto.FreshVeto.test_same_direction_at_same_observation_is_blocked_for_both_heads": [
+      "open"
+    ],
+    "adaptive17.test_open_veto.FreshVeto.test_shared_bias_can_be_repaired_without_losing_fresh_descent": [
+      "open"
+    ],
+    "adaptive17.test_open_veto.FreshVeto.test_weights_use_fresh_slice_and_route_only_negative_retests": [
+      "open"
+    ],
+    "adaptive17.test_refine.Pipeline.test_actual_ledger_resume_mismatch_and_incomplete_verification": [
+      "center"
+    ],
+    "adaptive17.test_refine.Pipeline.test_all_stages_freeze_before_evaluation_and_strict_rollback": [
+      "center"
+    ],
+    "adaptive17.test_refine.Pipeline.test_only_explicit_and_verified_training_stage_can_skip_evaluation": [
+      "center"
+    ],
+    "adaptive17.test_refine.Pipeline.test_parent_is_frozen_selected_student_not_last_trial": [
+      "center"
+    ],
+    "adaptive17.test_refine.Pipeline.test_policy_and_parent_binding": [
+      "center"
+    ],
+    "adaptive17.test_refine.Pipeline.test_training_packet_missing_wrong_job_or_corrupt": [
+      "center"
+    ],
+    "adaptive17.test_refine_actor.RefineActorTests.test_eight_second_blend": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_actor.RefineActorTests.test_forced_vs_learned": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_actor.RefineActorTests.test_fresh_backbone_and_unreached_clock": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_actor.RefineActorTests.test_hook_cleanup_and_identity": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_actor.RefineActorTests.test_reject_corrupt_evidence": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_report.RefinementReportTests.test_fallback_with_no_window": [
+      "center"
+    ],
+    "adaptive17.test_refine_report.RefinementReportTests.test_frozen_choice_and_paired_contrasts": [
+      "center"
+    ],
+    "adaptive17.test_refine_report.RefinementReportTests.test_no_completions_and_accepted_candidate": [
+      "center"
+    ],
+    "adaptive17.test_refine_report.RefinementReportTests.test_reject_wrong_denominators_pairing_and_outcomes": [
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_coverage_case_pairing_and_invalid_terminals": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_failed_baselines_and_invalid_clocks_stay_in_denominator": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_legacy_fit_scope_remains_separate": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_no_safe_selector_uses_base_and_preserves_oof_evidence": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_no_training_support_keeps_all_failures_and_breaks_ties_by_order": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_reject_swapped_traces": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_validate_whole_trace_even_outside_intervention_times": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_refine_timing.TimingTests.test_wait_for_higher_return_and_refit": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_report.ReportTests.test_end_to_end_resume": [
+      "wide"
+    ],
+    "adaptive17.test_report.ReportTests.test_missing_duplicate_or_unpaired": [
+      "wide"
+    ],
+    "adaptive17.test_report.ReportTests.test_mutated_history_is_rejected": [
+      "wide"
+    ],
+    "adaptive17.test_report.ReportTests.test_no_mastered_and_accepted_ars": [
+      "wide"
+    ],
+    "adaptive17.test_report.ReportTests.test_small_denominator": [
+      "wide"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_all_steps_blocked_preserves_original_weights": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_cutoff_does_not_freeze_a_useful_feature": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_even_unsettled_path_can_use_neutral_component": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_extended_path_keeps_v2_incumbent_and_can_improve_it": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_fallback_cannot_bypass_guard": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_gradient_and_neutral_share_the_actual_output_checks": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_guarded_gradient_can_move_away_from_bad_actions_at_distinct_states": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_no_safe_movement_at_identical_inputs": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_protocol_is_bound_at_import": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_zero_at_full_scale_does_not_exclude_a_smaller_safe_update": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_zero_proposal_does_not_retry": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_backtrack.ReturnBacktrackTests.test_zero_signal_skips_solve": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_return_modes.MeasuredModes.test_disjoint_positives_do_not_splice_axes_or_copy_imitation_drift": [
+      "open"
+    ],
+    "adaptive17.test_return_modes.MeasuredModes.test_four_equal_axial_wins_pick_one_measured_plan": [
+      "open"
+    ],
+    "adaptive17.test_return_modes.MeasuredModes.test_guard_cannot_be_bypassed_by_alternate_winners": [
+      "open"
+    ],
+    "adaptive17.test_return_modes.MeasuredModes.test_nearest_tied_plan_uses_clipped_correction_and_separate_indices": [
+      "open"
+    ],
+    "adaptive17.test_return_modes.MeasuredModes.test_one_joint_target_and_all_negative_guards": [
+      "open"
+    ],
+    "adaptive17.test_return_modes.MeasuredModes.test_uncontested_states_reproduce_previous_weights_and_solver_trace": [
+      "open"
+    ],
+    "adaptive17.test_runner.Checks.test_adopted_student_gets_a_collection_before_soft_stop": [
+      "wide"
+    ],
+    "adaptive17.test_runner.Checks.test_block_integrity": [
+      "wide"
+    ],
+    "adaptive17.test_runner.Checks.test_disjoint_seeds": [
+      "wide"
+    ],
+    "adaptive17.test_runner.Checks.test_full_schedule_synthetic": [
+      "wide",
+      "center"
+    ],
+    "adaptive17.test_runner.Checks.test_gate_and_denominator": [
+      "wide"
+    ],
+    "adaptive17.test_runner.Checks.test_hard_limit_still_applies_after_acceptance": [
+      "wide"
+    ],
+    "adaptive17.test_runner.Checks.test_no_duplicate_or_bad_record": [
+      "wide"
+    ],
+    "adaptive17.test_sequential.Sequential.test_exact_first_import": [
+      "center"
+    ],
+    "adaptive17.test_sequential.Sequential.test_panel_registry_and_budget": [
+      "center"
+    ],
+    "adaptive17.test_sequential.Sequential.test_rejections_and_later_acceptance": [
+      "center"
+    ],
+    "adaptive17.test_sequential.Sequential.test_seals_are_immutable": [
+      "center"
+    ],
+    "adaptive17.test_sequential.Sequential.test_weights": [
+      "center"
+    ],
+    "adaptive17.test_sequential_heads.HeadContrasts.test_reject_mutation_even_with_valid_policy_hash": [
+      "center"
+    ],
+    "adaptive17.test_sequential_heads.HeadContrasts.test_reject_untrusted_lineage": [
+      "center"
+    ],
+    "adaptive17.test_sequential_heads.HeadContrasts.test_same_input_forward_and_provenance": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_full_counts_and_task_pairing": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_identical_policy_evaluations_keep_both_roles": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_reject_consistently_misidentified_old_candidate": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_reject_missing_or_repeated_rows_and_wrong_panel": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_scientific_inconsistency_or_foreign_policy": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_wrong_lineage_or_gate": [
+      "center"
+    ],
+    "adaptive17.test_sequential_report.SequentialReportTests.test_zero_adoptions_keeps_bc_but_trains_latest": [
+      "center"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_bound_sources_overlap_and_no_historical_mastery": [
+      "wide"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_course_training_archive_if_local": [
+      "wide"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_coverage_before_stopping_and_no_infeasibility_inference": [
+      "wide"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_full_synthetic_schedule_is_disjoint_and_resumable": [
+      "wide"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_independent_edges_and_conflicting_outcomes": [
+      "wide"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_mastery_by_policy_only_and_post_freeze_refresh": [
+      "wide"
+    ],
+    "adaptive17.test_space.TaskSpaceTests.test_reject_validation_leakage_duplicate_cases_and_actor_drift": [
+      "wide"
+    ],
+    "adaptive17.test_trajectory.TrajectoryTests.test_diagnostic_files_and_resealed_first_request": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_trajectory.TrajectoryTests.test_request_state_and_extrema": [
+      "wide",
+      "open"
+    ],
+    "adaptive17.test_trajectory.TrajectoryTests.test_resealed_locked_target_and_boundary": [
+      "wide",
+      "open"
+    ],
+    "rectangle17.test_rectangle.Grid.test_first_batch_consistency": [
+      "map"
+    ],
+    "rectangle17.test_rectangle.Grid.test_signed_and_distinct": [
+      "map"
+    ],
+    "rectangle17.test_rectangle.Grid.test_strict_summary": [
+      "map"
+    ],
+    "rectangle17.test_rectangle.Grid.test_wilson": [
+      "map"
+    ]
+  },
+  "total_unique_with_map": 213,
+  "wide": {
+    "args": [
+      "discover",
+      "-s",
+      "adaptive17",
+      "-t",
+      ".",
+      "-p",
+      "test_*.py"
+    ],
+    "passed": 87,
+    "returncode": 0,
+    "skips": 117
+  }
+}
