@@ -17,6 +17,8 @@ from .sequential import publish, outcome, update
 from .sequential_design import archive
 
 OPEN = os.environ.get('ADAPTIVE17_OPEN') == '1'
+PILOT = os.environ.get('ADAPTIVE17_PILOT48') == '1'
+PILOT_ROUNDS = 3
 if OPEN:
     from . import open_design as coverage, open_report as coverage_report, open_initial
     from . import return_checkpoint, return_panel, return_rescue
@@ -30,6 +32,10 @@ def init_worker():
 
 def study_design(expanded,hybrid):
     """Keep the original profiles at 48 workers and bind the new run separately."""
+    if PILOT:
+        check(OPEN and expanded and hybrid, 'pilot requires open paired returns')
+        return dict(coverage.SPEC, workers=48, pilot_rounds=PILOT_ROUNDS,
+                    pilot_max_flights=4292, final_evaluation=False)
     if hybrid:
         check(expanded and t.WORKERS==96,'hybrid requires 96-worker coverage')
         return dict(coverage.SPEC,workers=t.WORKERS)
@@ -54,6 +60,8 @@ def seal(mode,*,expanded=False,hybrid=False):
         check(hybrid and expanded,'open training requires paired returns')
         body.update(schema=coverage.SPEC['schema'],initial=ca.json_value(open_initial.SPEC),
                     nominal_reference=ca.json_value(open_initial.nominal_reference()))
+        if PILOT:
+            body.update(schema='adaptive17/paired-pilot48/1')
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
     publish('panels.json',panel,mode!='check')
@@ -295,6 +303,8 @@ class Curriculum:
 
     def execute(self):
         rounds=self.scheme.ROUNDS if OPEN else plan.ROUNDS
+        if PILOT:
+            rounds=PILOT_ROUNDS
         for r in range(1,rounds+1):
             self.advance(r)
         self.trajectory.clear()
@@ -307,6 +317,20 @@ class Curriculum:
         if self.hybrid:
             selected.update(hybrid=True,return_protocol=digest(return_learning.SPEC))
         self.save('selected.json',selected)
+        if PILOT:
+            frozen=dict(selected,models={'champion':self.champion['sha256']},
+                        teacher_sha=c.teacher_model()['sha256'])
+            metrics,_=coverage_report.validate_pilot(self.history,frozen)
+            packets=list((ROOT/'packets').glob('*/receipt.json'))
+            paired=list((ROOT/'returns').glob('*/receipt.json'))
+            check(len(paired)==rounds and not (ROOT/'packets/evaluation').exists()
+                  and self.total==sum(c.read(p)['n'] for p in packets+paired)
+                  ==sum(h['new_flights'] for h in self.history)
+                  <=study_design(True,True)['pilot_max_flights'],'pilot inventory')
+            self.save('summary.json',dict(selected,new_flights=self.total,metrics=metrics,
+                                          pilot_rounds=rounds,final_evaluation=False))
+            print('PILOT_VALIDATED',rounds,self.total,selected['accepted'],flush=True)
+            return
         if OPEN:
             # Reserve the conditional evaluation only after the champion has been sealed.
             extra=coverage.extension(self.depths)
@@ -344,10 +368,11 @@ class Curriculum:
 
 
 def main(mode,original,seqroot,profile='curriculum'):
-    check(profile in ('curriculum','coverage','hybrid','open') and OPEN==(profile=='open'),
+    check(profile in ('curriculum','coverage','hybrid','open','pilot48')
+          and PILOT==(profile=='pilot48') and OPEN==(profile in ('open','pilot48')),
           'invalid or inconsistent study profile')
     expanded=profile!='curriculum'
-    hybrid=profile in ('hybrid','open')
+    hybrid=profile in ('hybrid','open','pilot48')
     if expanded:
         check(ROOT.name.endswith('_'+profile), 'need a dedicated coverage or hybrid directory')
     check(mode in ('check','run','verify') and all(p!=ROOT and not p.is_relative_to(ROOT)
@@ -356,7 +381,8 @@ def main(mode,original,seqroot,profile='curriculum'):
         model=source.preflight(original,seqroot)
         info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
         cap=return_learning.SPEC['max_flights'] if hybrid else (coverage if expanded else plan).MAX_FLIGHTS
-        print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),cap,flush=True)
+        print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),
+              info['design'].get('pilot_max_flights',cap),flush=True)
         return
     info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
     workers=info['design']['workers']

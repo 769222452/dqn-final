@@ -423,7 +423,15 @@ def _return_tables(history, lines):
 
 
 def validate_history(history, frozen):
-    check(len(history) == plan.ROUNDS and digest(history) == frozen["history_sha"]
+    return _validate(history, frozen, plan.ROUNDS)
+
+
+def validate_pilot(history, frozen):
+    return _validate(history, frozen, 3)
+
+
+def _validate(history, frozen, rounds_expected):
+    check(len(history) == rounds_expected and digest(history) == frozen["history_sha"]
           and frozen.get("hybrid") is True and frozen["return_protocol"] == digest(return_learning.SPEC),
           "incomplete history or protocol drift")
     latest = retained = curriculum_source.MODEL
@@ -500,8 +508,14 @@ def validate_history(history, frozen):
                            candidate_hits=gate["candidate_metrics"]["hits"],
                            rescued=gate["rescued"], lost=gate["lost"], accepted=gate["accepted"],
                            retained=retained, reasons="|".join(gate["reasons"])))
-    check(len(set(new)-set(_CENTER)) == plan.ROUNDS*12//4
-          and all(new[k] == 100 for k in set(new)-set(_CENTER)), "unfinished training tiles")
+    if rounds_expected == plan.ROUNDS:
+        check(len(set(new)-set(_CENTER)) == plan.ROUNDS*12//4
+              and all(new[k] == 100 for k in set(new)-set(_CENTER)), "unfinished training tiles")
+    else:
+        outer=set(new)-set(_CENTER)
+        check(rounds_expected==3 and outer==set(history[0]['depths']['current'])
+              and len(outer)==plan.WIDTH and all(new[k]==3*plan.BATCH for k in outer),
+              "incomplete pilot tiles")
     check(frozen["accepted"] == accepted and frozen["models"] == {"champion": retained}
           and frozen["applied"] == retained and frozen["depths"] == history[-1]["next_depths"]
           and frozen["teacher_sha"] == c.teacher_model()["sha256"], "wrong frozen model")

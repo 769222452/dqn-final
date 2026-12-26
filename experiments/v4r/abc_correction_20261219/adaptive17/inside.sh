@@ -7,7 +7,7 @@ PY=$H/repo/.venv/bin/python
 export LABEL_SRC="$P" PYTHONPATH="$D:$P/src:$P" TARGET_RL_CONFIG="$D/inputs/center17.yaml"
 export ADAPTIVE17_ROOT="${D}_results"
 profile=${2:-wide}
-unset ADAPTIVE17_OPEN
+unset ADAPTIVE17_OPEN ADAPTIVE17_PILOT48
 case "$profile" in
  wide) export ADAPTIVE17_PROFILE=wide ;;
  sequential) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_sequential" ;;
@@ -15,6 +15,7 @@ case "$profile" in
  coverage) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_coverage" ;;
  hybrid) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_hybrid" ;;
  open) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_open" ;;
+ pilot48) export ADAPTIVE17_PROFILE=center ADAPTIVE17_ROOT="${D}_pilot48"; profile=open ;;
  center|full|refine|checkpoint) export ADAPTIVE17_PROFILE=center ;;
  *) exit 2 ;;
 esac
@@ -49,6 +50,10 @@ if [ "$profile" = curriculum ] || [ "$profile" = coverage ] || [ "$profile" = hy
        adaptive17.test_curriculum_return_batch adaptive17.test_curriculum_return_learning \
        adaptive17.test_curriculum_return_lineage adaptive17.test_curriculum_return_rollout -v
    fi
+ fi
+ if [ "$2" = pilot48 ]; then
+   export ADAPTIVE17_PILOT48=1
+   profile=pilot48
  fi
  "$PY" -B -m adaptive17.curriculum "$1" "$parent" "$sequential" "$profile"
  if [ "$1" = run ]; then "$PY" -B -m adaptive17.curriculum verify "$parent" "$sequential" "$profile"; fi

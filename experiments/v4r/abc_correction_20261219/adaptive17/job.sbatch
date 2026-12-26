@@ -22,6 +22,7 @@ case "$profile" in
  coverage) test "$#" = 1; test "$SLURM_CPUS_PER_TASK" = 48; pre="${D}_coverage"; panel=panels.json ;;
  hybrid) test "$#" = 1; test "$SLURM_CPUS_PER_TASK" = 96; pre="${D}_hybrid"; panel=panels.json ;;
  open) test "$#" = 1; test "$SLURM_CPUS_PER_TASK" = 96; pre="${D}_open"; panel=panels.json ;;
+ pilot48) test "$#" = 1; test "$SLURM_CPUS_PER_TASK" = 48; pre="${D}_pilot48"; panel=panels.json ;;
  center|wide|full) pre="${D}_results"; panel=sealed.json ;;
  refine) test "$#" = 3; pre="${D}_refined"; panel=panels.json ;;
  checkpoint) test "$#" = 4; pre="${D}_refined"; panel=panels.json ;;
