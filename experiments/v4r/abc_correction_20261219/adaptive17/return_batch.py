@@ -16,9 +16,11 @@ from .contract import ROOT, c, check, digest, file_sha256, np, pc, save
 OPEN = os.environ.get("ADAPTIVE17_OPEN") == "1"
 if OPEN:
     from . import open_design as grid
+    from . import return_memory as memory
 
 CASES, ATTEMPTS = 16, 4
-MAX_EXTRA = CASES * (1 + ATTEMPTS)
+MAX_FRESH = CASES * (1 + ATTEMPTS)
+MAX_EXTRA = MAX_FRESH + (2 * memory.LIMIT if OPEN else 0)
 SPEC = dict(schema='adaptive17/return-batch/1', selection_seed=172403,
             quotas=dict(both_miss=12, teacher_only=2, student_hit=2),
             fill=['both_miss', 'teacher_only', 'student_hit'],
@@ -32,7 +34,7 @@ SPEC = dict(schema='adaptive17/return-batch/1', selection_seed=172403,
             training='different requests and nonzero advantage with a completed safe winner',
             reuse='current collector and round only; archive older policy-dependent comparisons')
 if OPEN:
-    SPEC.update(schema='adaptive17/return-batch/open/2',
+    SPEC.update(schema='adaptive17/return-batch/open/3', max_fresh=MAX_FRESH,
                 periods=dict(initial=[0,0],early=[1,3],middle=[4,12],late=[13,24]),
                 period_quotas=dict(initial=8,early=4,middle=2,late=2),
                 rotation=dict(teacher_only=['early','middle','early','late'],
@@ -268,7 +270,7 @@ def design(fit, actor, r):
         for a,trial in enumerate(row['trials']):
             if trial['skipped'] is None:
                 jobs[f'{i:02d}_{a}'] = (case,dict(index=j,action=trial['action']))
-    check(CASES<=len(jobs)<=MAX_EXTRA, 'return budget')
+    check(CASES<=len(jobs)<=MAX_FRESH, 'fresh return budget')
     return selected,jobs
 
 
@@ -331,10 +333,13 @@ def _reference(ref, student, case, actor):
           'NET reference differs from labelled student visit')
 
 
+OUTCOME_FIELDS = ('G','hit','failure_category','physical_violation','t_end',
+                  'dD_km','dV_mps','min_margin','n_switches','wall_s')
+
+
 def _outcome(record):
     row = record['data']['row']
-    return {k:row[k] for k in ('G','hit','failure_category','physical_violation','t_end',
-                                'dD_km','dV_mps','min_margin','n_switches','wall_s')}
+    return {k:row[k] for k in OUTCOME_FIELDS}
 
 
 def compare(ref, branch, case, actor, intervention):
@@ -455,7 +460,6 @@ def run(pool, experiment, r, actor, fit, *, verify=False, bank=None):
     folder = ROOT/'returns'/f'r{r:02d}'
     spec = dict(experiment=experiment,round=r,actor=actor,protocol=SPEC,selected=selected)
     if bank is not None:
-        from . import return_memory as memory
         check(OPEN,'retests require open profile')
         chosen=memory.schedule(bank,r,selected,jobs,MAX_EXTRA)
         spec.update(memory=dict(protocol=memory.SPEC,queue=digest(bank),chosen=chosen))
@@ -499,7 +503,8 @@ def run(pool, experiment, r, actor, fit, *, verify=False, bank=None):
         trials={k:_read(folder/'retest',subkey,k) for k in repeats}
         rows,examples,metrics=memory.evaluate(chosen,refs,trials,actor,compare)
         for row,ref in zip(rows,refs,strict=True):
-            row['reference_G']=ref['data']['row']['G']
+            row['reference']=_outcome(ref)
+            row['reference_G']=row['reference']['G']
             row['collector']=actor
             # Keep current-policy successes even for a zero/unused intervention.
             # These never enter the proposal queue or become advantage labels.
@@ -508,7 +513,11 @@ def run(pool, experiment, r, actor, fit, *, verify=False, bank=None):
                     observations=[d['obs'] for d in ref['decisions']])
         added=memory.discoveries(r,selected,batch['pairs'])
         next_bank=memory.advance(bank,r,chosen,added)
-        batch['memory']=dict(rows=rows,added=added,before=digest(bank),after=digest(next_bank))
+        sentinels=[dict(case=slot['case'],collector=actor,reference=pair['reference'])
+                   for slot,pair in zip(selected,batch['pairs'],strict=True)
+                   if slot['student_hit']][:memory.SENTINELS]
+        batch['memory']=dict(rows=rows,sentinels=sentinels,added=added,
+                             before=digest(bank),after=digest(next_bank))
         summary['memory']=dict(metrics,sha256=digest(batch['memory']),added=len(added),
                                size=len(next_bank),before=digest(bank),after=digest(next_bank))
         batch['examples'].extend(examples)

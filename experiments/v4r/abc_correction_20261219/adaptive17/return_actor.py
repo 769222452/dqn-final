@@ -297,7 +297,7 @@ def _solve(update, geometry, weight, preferred, score, info):
     return best
 
 
-def improve(head, weights, mean, std, examples, *, retention=None, joint=None):
+def improve(head, weights, mean, std, examples, *, retention=None, joint=None, veto_only=()):
     """Return a new single head and audit diagnostics without touching the input."""
     check(head in ("plan", "correction") and len(weights) == 6, "invalid student head")
     h, n = pc.HIDDEN, pc.OBS_DIM
@@ -318,6 +318,12 @@ def improve(head, weights, mean, std, examples, *, retention=None, joint=None):
                 max_retained_shift=0., mean_retained_shift=0., blocked_axes=[],
                 loss_before=None, loss_after=None, max_case_mass=0., max_bad_projection=0.)
     adaptive = SPEC.get("adaptive_projection", False)
+    veto = _pairs(head, veto_only)
+    if veto:
+        check(adaptive and retention is None and joint is None and
+              all(v[-1] < 0 and v[0] not in counts for v in veto),
+              "only disjoint negative retests may guard a fresh proposal")
+        info["veto_only"] = len(veto)
     guard = None
     if retention is not None:
         from .return_guard import Guard
@@ -358,6 +364,26 @@ def improve(head, weights, mean, std, examples, *, retention=None, joint=None):
     for key, value in zip(ids, mass):
         by_case[key] += float(value)
     info["max_case_mass"] = max(by_case.values())
+    # Retests do not enter the ridge objective, case masses or positive-mode selection.
+    # They contribute half-spaces and a final nonlinear check in retained coordinates.
+    if veto:
+        _, vx, vb, va, vl, vh, _ = zip(*veto)
+        extra_x = (np.asarray(vx)-mean)/std
+        extra_z, hidden = pc.forward(params, extra_x)
+        check(np.isfinite(extra_z).all(), "invalid retest logits")
+        extra_start = _retain(extra_z, vl, vh)
+        direction = np.subtract(va, vb)
+        norm = np.linalg.norm(direction, axis=1, keepdims=True)
+        check((norm > 0).all(), "empty retest direction")
+        x = np.vstack([x, extra_x])
+        z = np.vstack([z, extra_z])
+        features = np.vstack([features, np.column_stack([hidden[-2], np.ones(len(veto))])])
+        start = np.vstack([start, extra_start])
+        low, high = np.vstack([low, vl]), np.vstack([high, vh])
+        forbidden = np.vstack([forbidden, direction/norm])
+        weight = np.vstack([weight, np.zeros_like(direction)])
+        mask = np.vstack([mask, np.zeros_like(direction, dtype=bool)])
+        preferred = np.vstack([preferred, extra_start])
     # A sigmoid moves at most one quarter of the logit step. Aim for a
     # conservative move towards the better endpoint, even in saturation.
     cap = SPEC["max_logit_change"]
@@ -375,6 +401,8 @@ def improve(head, weights, mean, std, examples, *, retention=None, joint=None):
     def score(step):
         if guard is not None:
             step = guard.restrict(step)
+        if veto:
+            step = step * np.any(weight > 0., axis=0)
         trial = params[:-2] + [params[-2]+step[:-1], params[-1]+step[-1]]
         diff = np.vstack([trial[-2]-params[-2], trial[-1]-params[-1]])
         if not np.any(diff):

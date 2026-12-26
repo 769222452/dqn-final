@@ -49,7 +49,8 @@ def _compact(row):
 ROLES = ("collector", "imitation", "proposal")
 
 
-def decision(points, rows, actors, receipt, carry_sha):
+def decision(points, rows, actors, receipt, carry_sha, *, fit_choice=None):
+    check(fit_choice in (None,"collector","protected","fresh"), "unknown rescue choice")
     check(isinstance(rows, dict) and set(rows) == set(actors) == set(ROLES)
           and all(isinstance(k, str) and re.fullmatch("[a-f0-9]{64}", k)
                   for k in (*actors.values(), receipt)) and len(set(actors.values())) == 3
@@ -60,9 +61,9 @@ def decision(points, rows, actors, receipt, carry_sha):
     imitation_check = return_panel.assess(points, rows["collector"], rows["imitation"])
     for role, sha in actors.items():
         check(rows[role][0]["controller"]["policy_sha256"] == sha, "wrong screen actor")
-    if vs_imitation["passed"] and vs_collector["passed"]:
+    if fit_choice!="collector" and vs_imitation["passed"] and vs_collector["passed"]:
         choice = "proposal"
-    elif imitation_check["passed"]:
+    elif fit_choice is None and imitation_check["passed"]:
         choice = "imitation"
     else:
         choice = "collector"
@@ -76,10 +77,12 @@ def decision(points, rows, actors, receipt, carry_sha):
 
 
 def validate(event, r):
+    from . import return_rescue
     screen = event.get("screen")
     check(isinstance(screen, dict), "missing paired screen")
     expected = decision(return_panel.sample(event["depths"], r), screen.get("rows"),
-                        {k: screen.get(k) for k in ROLES}, screen.get("receipt"), event["candidate"])
+                        {k: screen.get(k) for k in ROLES}, screen.get("receipt"), event["candidate"],
+                        fit_choice=return_rescue.validate(event))
     check(digest(screen) == digest(expected) and event["candidate"] == expected["selected"]
           and event["collector"] == expected["collector"],
           "screen decision or admission candidate drift")

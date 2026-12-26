@@ -100,8 +100,10 @@ def _return_count(record):
     s=record['summary']
     m=s.get('memory')
     extra=0
+    cap=80
     if m is not None:
         from .return_memory import LIMIT
+        cap+=2*LIMIT
         check(isinstance(m,dict) and all(type(m.get(k)) is int and m[k]>=0
               for k in (*RETURN_COUNTS[:2],*RETURN_COUNTS[3:],'added','size'))
               and all(sequential_report._sha(m.get(k)) for k in ('before','after','sha256'))
@@ -124,7 +126,7 @@ def _return_count(record):
           and s['trainable']<=s['positive']+s['negative']
           and s['rescued']+s['lost']<=min(s['references'],s['branches'])
           and type(record.get('flights')) is int
-          and record['flights']==s['references']+s['branches']+extra<=80,'invalid return flight counts')
+          and record['flights']==s['references']+s['branches']+extra<=cap,'invalid return flight counts')
     for key,total in [('selected',s['references']),('statuses',64),('branch_categories',s['branches']),
                       ('eligible_by_head',s['trainable'])]:
         if key in s:
@@ -133,8 +135,8 @@ def _return_count(record):
                   and sum(counts.values())==total,'invalid return breakdown '+key)
     if 'statuses' in s:
         check(s['statuses'].get('used',0)==s['trainable']
-              and sum(s['statuses'].get(k,0) for k in ('duplicate','unchanged','reserved_for_retest'))==s['skipped']
-              and s['statuses'].get('reserved_for_retest',0)<=2*(m['references'] if m else 0),
+              and sum(s['statuses'].get(k,0) for k in ('duplicate','unchanged'))==s['skipped']
+              and s['statuses'].get('reserved_for_retest',0)==0,
               'return status discrepancy')
     if 'selected' in s:
         hits=s['selected'].get('student_hit',0)
@@ -254,16 +256,23 @@ def _return_report(history,lines):
     for event in history:
         rec=event['returns']
         parent=event['lineage']
-        heads={head+'_changed':rec['updates'][head].get('changed') for head in ('plan','correction')}
+        challenge=event.get('challenge')
+        fresh=bool(challenge and challenge['chosen']=='fresh')
+        # Report the weights actually sent to the screen, even if the fit check vetoed both.
+        updates=challenge['updates'] if fresh else rec['updates']
+        heads={head+'_changed':updates[head].get('changed') for head in ('plan','correction')}
         if 'screen' in event:
             screen=event['screen']
             heads.update(imitation=screen['imitation'],proposal=screen['proposal'],
+                         proposal_source='fresh' if fresh else 'protected',
+                         fit_choice=challenge['chosen'] if challenge else 'not_run',
+                         fit_check_flights=challenge['flights'] if challenge else 0,
                          screen_passed=screen['passed'],screen_flights=screen['flights'],
                          screen_choice=screen['choice'])
             for head in ('plan','correction'):
                 heads[head+'_proposed']=heads[head+'_changed']
                 heads[head+'_changed']=heads[head+'_proposed'] and screen['passed']
-        for head,update in rec['updates'].items():
+        for head,update in updates.items():
             for name,val in update.get('fit_probes',{}).items():
                 heads[head+'_'+name]=val
         rows.append(dict(round=event['generation'],ledger_parent=parent['ledger_parent'],
@@ -271,7 +280,7 @@ def _return_report(history,lines):
                          rollback=parent['rollback'],rejected_before=parent['rejected_before'],
                          candidate=event['candidate'],accepted=event['gate']['accepted'],
                          flights=rec['flights'],**{k:rec['summary'][k] for k in RETURN_COUNTS},
-                         evidence=rec['evidence'],**heads,updates=report._json(rec['updates']).decode('utf8')))
+                         evidence=rec['evidence'],**heads,updates=report._json(updates).decode('utf8')))
     rolled='、'.join(str(r['round']) for r in rows if r['rollback']) or '无'
     totals={k:sum(r[k] for r in rows) for k in RETURN_COUNTS}
     lines.extend(['','## 反事实回报学习','',
@@ -292,7 +301,8 @@ def _return_report(history,lines):
                 lines.append(f"{label}实际接受回报更新 {sum(row[key] for row in rows)} 轮，其中候选策略通过采纳 {sum(row[key] and row['accepted'] for row in rows)} 轮。")
     if 'screen_passed' in rows[0]:
         lines.append("return_learning.csv 中 proposed 表示筛查前的权重变化，changed 表示筛查后保留的变化。"
-                     "跨档次数与 updates 均按筛查前的提案计算。")
+                     "跨档次数与 updates 均按实际送入筛查的提案计算。"
+                     "fit_choice 记录拟合任务复飞的预选结果，若两者均被否决，保护提案只作筛查对比。")
     return report._csv(rows)
 
 

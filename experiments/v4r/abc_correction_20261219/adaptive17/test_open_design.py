@@ -124,4 +124,5 @@ class OpenDesignTests(TestCase):
         t.claim(extra,seen)
         self.assertEqual(len(seen),2*(2400+12800+1280+33600+480+len(extra)))
         self.assertEqual(return_learning.SPEC['screen'],return_panel.SPEC)
-        self.assertEqual(return_learning.SPEC['max_flights'],116320)
+        self.assertEqual((rb.MAX_FRESH,rb.MAX_EXTRA),(80,88))
+        self.assertEqual(return_learning.SPEC['max_flights'],117120)

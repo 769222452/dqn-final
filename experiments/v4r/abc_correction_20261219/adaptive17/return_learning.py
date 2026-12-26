@@ -8,16 +8,19 @@ from . import return_lineage, return_batch, return_actor, return_memory
 from .contract import c, check, digest, np, pc
 from target_rl.joint_plan import nearest_index
 
-SPEC = dict(schema='adaptive17/hybrid/open/4' if return_batch.OPEN else 'adaptive17/hybrid/1',
+SPEC = dict(schema='adaptive17/hybrid/open/5' if return_batch.OPEN else 'adaptive17/hybrid/1',
             selection=return_batch.SPEC,
             lineage=return_lineage.SPEC, update=return_actor.SPEC,
             order=['collect','paired_return','dagger_hold_selection','actor_update','paired_admission'],
             max_flights=grid.MAX_FLIGHTS+grid.ROUNDS*return_batch.MAX_EXTRA)
 if return_batch.OPEN:
-    from . import return_guard, return_panel
+    from . import return_guard, return_panel, return_rescue
     SPEC.update(rescue_retests=return_memory.SPEC,
                 retention=return_guard.SPEC, screen=return_panel.SPEC,
-                max_flights=SPEC['max_flights']+3*return_panel.N*grid.ROUNDS)
+                paired_rescue=return_rescue.SPEC,
+                max_flights=SPEC['max_flights']+
+                (3*return_panel.N+return_rescue.SPEC['max_flights'])*grid.ROUNDS)
+    SPEC['order'].insert(-1,'paired_fit_rescue')
     SPEC['order'].insert(-1,'paired_imitation_screen')
 
 
@@ -73,7 +76,7 @@ def validate_visits(history, generation, batch):
     if 'memory' in batch:
         prior={x['case']['case_id']:x for x in history
                if grid.ORIGIN<x['generation']<generation and x['split']=='fit'}
-        return_memory.validate_sources(prior,batch,generation)
+        return_memory.validate_sources(prior,batch,generation,current=visits)
         examples=examples[:batch['summary']['trainable']]
     for ex in examples:
         p = visits.get(ex['case_id'])

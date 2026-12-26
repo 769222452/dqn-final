@@ -159,7 +159,7 @@ class OpenSchedule(TestCase):
             del item['student'][field][n:]
 
     def test_eight_round_cross_and_uniform_reached_index(self):
-        self.assertEqual(b.SPEC['schema'],'adaptive17/return-batch/open/2')
+        self.assertEqual(b.SPEC['schema'],'adaptive17/return-batch/open/3')
         cross = Counter()
         for r in range(1,9):
             f = mock_fit(r,25)

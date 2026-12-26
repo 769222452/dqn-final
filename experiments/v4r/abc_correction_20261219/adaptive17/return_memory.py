@@ -8,12 +8,13 @@ from . import return_rollout as roll
 from .contract import c, check, digest, np, pc
 
 LIMIT = 4
-SPEC = dict(schema='adaptive17/rescue-retest/1', limit=LIMIT, cap_includes_retests=True,
+SENTINELS = 2
+SPEC = dict(schema='adaptive17/rescue-retest/2', limit=LIMIT, cap_includes_retests=True,
             source='completed safe rescue on fresh fit only; no labels in memory',
             order='least recently tried, oldest discovery, both miss first within round, digest',
             action='cycle complete successes; replace active q,w only in current feasible box',
-            reserve='free first, then at most one fresh alternative per nonlate both-miss '
-                    'reference with >=3 alternatives, keep minority groups and late slots intact',
+            reserve='independent reference and branch allowance per retest, never subtract fresh jobs',
+            sentinels=SENTINELS, sentinel_order='first current student hits in fresh selection order',
             feedback='new collector, current state and terminal returns; no imputation')
 
 
@@ -38,18 +39,22 @@ def schedule(bank, r, selected, jobs, cap):
     """Reserve both legs before results are known. Never borrow from admission."""
     queue = sorted(bank,key=lambda x:(x['last'],x['origin'],x['group']!='both_miss',
                                       digest(x['case'])))
-    donors = []
-    for i,s in enumerate(selected):
-        keys = [k for k in range(len(s['trials'])) if f'{i:02d}_{k}' in jobs]
-        if s['group']=='both_miss' and s['actual_period']!='late' and len(keys)>=3:
-            rank = digest([r,s['case']['case_id'],'reserve'])
-            donors.append((-len(keys),rank,i,keys[int(rank,16)%len(keys)]))
     free = cap-len(jobs)
     check(free>=0,'overspent before memory')
-    n = min(LIMIT,len(queue),(free+len(donors))//2)
-    for _,_,i,k in sorted(donors)[:max(0,2*n-free)]:
-        del jobs[f'{i:02d}_{k}']
-        selected[i]['trials'][k]['skipped']='reserved_for_retest'
+    n = min(LIMIT,len(queue))
+    if cap == 80 and free < 2*n:
+        # Frozen diagnostics explicitly request the old shared 80-flight budget.
+        donors = []
+        for i,s in enumerate(selected):
+            keys = [k for k in range(len(s['trials'])) if f'{i:02d}_{k}' in jobs]
+            if s['group']=='both_miss' and s['actual_period']!='late' and len(keys)>=3:
+                rank = digest([r,s['case']['case_id'],'reserve'])
+                donors.append((-len(keys),rank,i,keys[int(rank,16)%len(keys)]))
+        n = min(n,(free+len(donors))//2)
+        for _,_,i,k in sorted(donors)[:max(0,2*n-free)]:
+            del jobs[f'{i:02d}_{k}']
+            selected[i]['trials'][k]['skipped']='reserved_for_retest'
+    check(len(jobs)+2*n<=cap,'insufficient retest allowance')
     chosen = []
     for i,entry in enumerate(queue[:n]):
         case = entry['case']
@@ -121,17 +126,51 @@ def evaluate(chosen, refs, trials, actor, compare):
     return rows,examples,summary
 
 
-def validate_sources(visits, batch, generation):
+def _check_reference(ref, hit, reward):
+    from .return_batch import OUTCOME_FIELDS
+    from .return_panel import FAILURES
+    check(isinstance(ref,dict) and set(ref)==set(OUTCOME_FIELDS)
+          and all(type(ref[k]) in (int,float) and np.isfinite(ref[k])
+                  for k in ('G','t_end','dD_km','dV_mps','min_margin','wall_s'))
+          and type(ref['n_switches']) is int and ref['n_switches']>=0
+          and ref['wall_s']>=0 and -4<=ref['G']<=1 and ref['G']==reward and 0<=ref['t_end']<=1200
+          and ref['failure_category'] in ('COMPLETED_HIT','COMPLETED_MISS')+FAILURES
+          and ref['hit'] is hit and hit is (ref['failure_category']=='COMPLETED_HIT')
+          and ref['physical_violation'] is (ref['failure_category']=='PHYSICAL_CONSTRAINT_VIOLATION'),
+          'invalid collector reference')
+
+
+def validate_sources(visits, batch, generation, *, current):
     """No historical reward is consulted, including when an intervention failed."""
+    from . import return_batch
     memory=batch['memory']
     check(digest(memory)==batch['summary']['memory']['sha256'], 'changed memory record')
+    # Reconstruct the ordered manifest from the fit ledger. Labelled and NET
+    # visits share all physical outcomes, but their run times are independent.
+    if len(current)==return_batch.grid.FIT or 'references' in batch['summary'] or 'sentinels' in memory:
+        selected=return_batch.select(list(current.values()),batch['actor'],batch['round'])
+        expected=[s['case'] for s in selected if s['student_hit']][:SENTINELS]
+        sentinels=memory.get('sentinels')
+        check(isinstance(sentinels,list) and len(sentinels)==len(expected),
+              'wrong current fit sentinel count')
+        for item,case in zip(sentinels,expected,strict=True):
+            check(isinstance(item,dict) and set(item)=={'case','collector','reference'}
+                  and item['case']==case and item['collector']==batch['actor'],
+                  'wrong current fit sentinel')
+            row=current[case['case_id']]['student']['row']
+            ref=item['reference']
+            _check_reference(ref,True,row['G'])
+            check(all(v==row[k] for k,v in ref.items() if k!='wall_s'),
+                  'sentinel differs from current fit visit')
     count=batch['summary']['trainable']
     pairs=batch['examples'][count:]
     rows=memory['rows']
     used=[row for row in rows if row['status']=='used']
-    check(len(used)==len(pairs) and len({x['case']['case_id'] for x in rows})==len(rows),
+    check(len(used)==len(pairs) and len({x['case']['case_id'] for x in rows})==len(rows)<=LIMIT
+          and len(rows)==batch['summary']['memory'].get('references',0),
           'retest inventory')
     for row in rows:
+        _check_reference(row.get('reference'),row['reference_hit'],row['reference_G'])
         case=row['case']
         p=visits.get(case['case_id'])
         check(p is not None and p['case']==case and p['split']==case['split']=='fit'

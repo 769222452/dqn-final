@@ -19,7 +19,7 @@ from .sequential_design import archive
 OPEN = os.environ.get('ADAPTIVE17_OPEN') == '1'
 if OPEN:
     from . import open_design as coverage, open_report as coverage_report, open_initial
-    from . import return_checkpoint, return_panel
+    from . import return_checkpoint, return_panel, return_rescue
 
 
 def init_worker():
@@ -195,10 +195,34 @@ class Curriculum:
             check('return_learning' not in meta,'unexpected return policy')
         return candidate
 
+    def challenge(self,r,protected,diag):
+        """Only current fit references can pick the checkpoint sent to the independent screen."""
+        batch=self.improvement['batch']
+        count=batch['summary'].get('memory',{}).get('references',0)
+        if not count:
+            return protected,None
+        points=return_rescue.manifest(batch)
+        fresh=return_rescue.challenger(protected,diag,batch,self.trajectory)
+        models=dict(protected=protected,fresh=fresh)
+        if self.verify:
+            check(all(flights.model(p['sha256'])==p for p in models.values()),
+                  'challenge model archive mismatch')
+        tag=f'r{r:02d}_challenge'
+        self.save(f'targets/{tag}.json',points)
+        # These cases already belong to the fit ledger. Do not draw or re-register them.
+        raw=outcome(self.fly(tag,points,models))
+        hashes={name:p['sha256'] for name,p in models.items()}
+        rows=return_rescue.compress(points,hashes,raw)
+        result=return_rescue.decide(points,hashes,rows,self.behavior['sha256'],
+                    file_sha256(ROOT/'packets'/tag/'receipt.json'),fresh['return_updates'],batch['evidence'])
+        print('FIT_RESCUE',r,result['chosen'],result['outcomes'],flush=True)
+        return (fresh if result['chosen']=='fresh' else protected),result
+
     def screen(self,r,proposal,diag):
         """Choose one full model for admission and the next round's data lineage."""
         baseline=return_checkpoint.imitation(proposal,diag)
         carried=return_checkpoint.carry(baseline,self.behavior)
+        proposal,attempt=self.challenge(r,proposal,diag)
         models=dict(collector=self.behavior,imitation=baseline,proposal=proposal)
         if self.verify:
             check(all(flights.model(p['sha256'])==p for p in models.values()),
@@ -209,13 +233,14 @@ class Curriculum:
         self.save(f'targets/{tag}.json',points)
         rows=outcome(self.fly(tag,points,models))
         screen=return_checkpoint.decision(points,rows,{k:p['sha256'] for k,p in models.items()},
-                                          file_sha256(ROOT/'packets'/tag/'receipt.json'),carried['sha256'])
+                                          file_sha256(ROOT/'packets'/tag/'receipt.json'),carried['sha256'],
+                                          fit_choice=attempt['chosen'] if attempt else None)
         selected=carried if screen['choice']=='collector' else models[screen['choice']]
         check(selected['sha256']==screen['selected'],'wrong screened candidate')
         if self.verify and screen['choice']=='collector':
             check(flights.model(selected['sha256'])==selected,'collector carry archive mismatch')
         print('SCREEN',r,screen['choice'],{k:v['reasons'] for k,v in screen.items() if '_vs_' in k},flush=True)
-        return selected,screen
+        return selected,screen,attempt
 
     def advance(self,r):
         n=self.total
@@ -237,15 +262,19 @@ class Curriculum:
         if OPEN:
             # The fit receipt continues to describe the proposal, even on veto.
             # Only the selected model can advance as latest, collector or champion.
-            candidate,screen=self.screen(r,candidate,diag)
+            candidate,screen,attempt=self.screen(r,candidate,diag)
         rows=outcome(self.fly(f'r{r:02d}_admit',points,dict(parent=self.champion,candidate=candidate)))
         gate=t._paired_gate(points,rows['parent'],rows['candidate'],admission)
+        if OPEN:
+            gate=return_panel.protect_admission(gate)
         self.latest,self.champion=update(self.champion,candidate,gate)
         item=dict(snapshot,generation=r,fit_generation=plan.ORIGIN+r,collector=collector,
                   champion_before=before,candidate=candidate['sha256'],champion_after=self.champion['sha256'],
                   gate=gate,collector_metrics=stats,new_flights=self.total-n)
         if OPEN:
             item['screen']=screen
+            if attempt:
+                item['challenge']=attempt
         if self.expanded:
             if self.hybrid:
                 batch=self.improvement['batch']

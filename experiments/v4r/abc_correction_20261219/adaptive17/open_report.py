@@ -107,7 +107,8 @@ def _admission(event, r, prior):
     rescued, lost = gate["rescued"], gate["lost"]
     check(type(rescued) is int and type(lost) is int and 0 <= rescued <= n-a["hits"]
           and 0 <= lost <= a["hits"] and rescued-lost == b["hits"]-a["hits"]
-          and isinstance(gate["reasons"], list) and gate["accepted"] is (not gate["reasons"]),
+          and isinstance(gate["reasons"], list) and gate["accepted"] is (not gate["reasons"])
+          and gate["reasons"].count("PARENT_HIT_LOSS")==int(lost>0),
           "invalid paired gate counts")
     if gate["accepted"]:
         check(b["hits"] >= a["hits"] and b["mean_G"] > a["mean_G"]
@@ -167,9 +168,14 @@ def _check_returns(record, r):
     check(all(totals[k]==s[k] for k in _PERIOD_FIELDS)
           and results["initial"]["trainable"]==s["eligible_by_head"].get("plan",0),
           "return period totals disagree")
+    _check_solver(record["updates"])
+    return n
+
+
+def _check_solver(updates):
     cfg = return_learning.return_actor.SPEC
     for head in ("plan","correction"):
-        update = record["updates"][head]
+        update = updates[head]
         sol = update.get("solver")
         check(isinstance(sol,dict) and type(sol.get("legacy_changed")) is bool and
               type(sol.get("attempts")) is int and type(sol.get("feasible")) is int and
@@ -185,7 +191,51 @@ def _check_returns(record, r):
                    else update["loss_after"]==update["loss_before"])
               and (changed and update["loss_after"]<=sol["legacy_loss"] if sol["legacy_changed"]
                    else sol["legacy_loss"] is None), "inconsistent return solver result")
-    return n
+
+
+def _check_challenge(event, screen, candidates, receipts):
+    """Bind both training proposals even when neither one survives the paired screen."""
+    from .return_memory import SENTINELS
+    summary = event["returns"]["summary"]
+    memory = summary.get("memory")
+    check_run = event.get("challenge")
+    if not memory or not memory["references"]:
+        check(check_run is None, "unexpected training challenge")
+        return 0
+    check(isinstance(check_run, dict), "missing training challenge")
+    choice = check_run.get("chosen")
+    proposal = "fresh" if choice == "fresh" else "protected"
+    controls = min(SENTINELS, summary["selected"].get("student_hit",0))
+    count = 2*(memory["references"]+controls)
+    check(choice in ("fresh","protected","collector") and check_run.get("collector")==event["collector"]
+          and type(check_run.get("flights")) is int and check_run["flights"]==count
+          and check_run.get(proposal)==screen["proposal"] and screen["choice"]!="imitation"
+          and (choice!="collector" or screen["choice"]=="collector"),
+          "wrong proposal or training challenge ledger")
+    other = check_run.get("protected" if proposal=="fresh" else "fresh")
+    receipt = check_run.get("receipt")
+    check(sequential_report._sha(other) and other not in candidates
+          and sequential_report._sha(receipt) and receipt not in receipts,
+          "reused training challenge checkpoint or receipt")
+    candidates.add(other)
+    receipts.add(receipt)
+    updates = check_run.get("updates")
+    check(isinstance(updates,dict) and set(updates)=={"plan","correction"},
+          "missing fresh training updates")
+    vetoes = 0
+    for head, u in updates.items():
+        check(isinstance(u,dict) and u.get("head")==head and "retention" not in u
+              and type(u.get("n")) is int and u["n"]==summary["eligible_by_head"].get(head,0)
+              and type(u.get("changed")) is bool and (u["n"] or not u["changed"])
+              and sequential_report._sha(u.get("before_sha256")) and sequential_report._sha(u.get("after_sha256"))
+              and u["changed"]==(u["before_sha256"]!=u["after_sha256"])
+              and type(u.get("veto_only",0)) is int
+              and 0<=u.get("veto_only",0)<=memory["eligible_by_head"].get(head,0),
+              "invalid fresh update "+head)
+        vetoes += u.get("veto_only",0)
+    check(vetoes<=memory["negative"], "more negative guards than measured negatives")
+    _check_solver(updates)
+    return count
 
 
 _GUARD_COUNTS = ("success_states","hard","rank","teacher_states","conflict_repairs","rejected")
@@ -245,10 +295,24 @@ def _check_retention(record, by_cell):
 def _return_tables(history, lines):
     support, periods, solver, fallbacks = [], [], [], []
     retests, screens, cases, guards = [], [], [], []
+    challenges = []
     for e in history:
         r, record = e["generation"], e["returns"]
         screen = e["screen"]
+        challenge = e.get("challenge")
+        proposal = "fresh" if challenge and challenge["chosen"]=="fresh" else "protected"
+        if challenge:
+            for arm in ("protected","fresh"):
+                result = challenge["outcomes"][arm]
+                kept = screen["passed"] and proposal==arm
+                challenges.append(dict(round=r,arm=arm,collector=challenge["collector"],
+                    model=challenge[arm],receipt=challenge["receipt"],flights=challenge["flights"]//2,
+                    mean_G=result["mean_G"],rescued=len(result["rescued_ids"]),lost=len(result["lost_ids"]),
+                    rescued_ids="|".join(result["rescued_ids"]),lost_ids="|".join(result["lost_ids"]),
+                    reasons="|".join(result["reasons"]),choice=challenge["chosen"],screened=proposal==arm,
+                    retained=kept,admitted=kept and e["gate"]["accepted"]))
         summary = dict(round=r, flights=screen["flights"], choice=screen["choice"],
+                       proposal_source=proposal, fit_choice=challenge["chosen"] if challenge else "not_run",
                        selected=screen["selected"], passed=screen["passed"], admitted=e["gate"]["accepted"],
                        plan_digest=screen["proposal_vs_imitation"]["plan_digest"], receipt=screen["receipt"])
         metrics = dict(collector=screen["proposal_vs_collector"]["parent_metrics"],
@@ -289,15 +353,19 @@ def _return_tables(history, lines):
                                 **{k:data[k] for k in _PERIOD_FIELDS}))
         for head in ("plan","correction"):
             u = record["updates"][head]
-            d = u["solver"]
             blend = record["retention"]
+            kept = proposal=="protected" and u["changed"] and screen["passed"]
             guards.append(dict(round=r,head=head,**{k:blend.get(k) for k in (
                 "context","raw","cases","retests","fraction","raw_fit_drift","fit_drift",
                 "raw_retest_drift","retest_drift")},
                 **{k:u["retention"][k] for k in _GUARD_COUNTS+_GUARD_METRICS},
-                proposed=u["changed"], retained=u["changed"] and screen["passed"],
-                admitted=u["changed"] and screen["passed"] and e["gate"]["accepted"]))
-            solver.append(dict(round=r,head=head,n=u["n"],changed=u["changed"],status=d["status"],
+                proposed=u["changed"], screened=proposal=="protected", retained=kept,
+                admitted=kept and e["gate"]["accepted"]))
+            if proposal=="fresh":
+                u = challenge["updates"][head]
+            d = u["solver"]
+            solver.append(dict(round=r,head=head,proposal_source=proposal,veto_only=u.get("veto_only",0),
+                               n=u["n"],changed=u["changed"],status=d["status"],
                                method=d["method"],attempts=d["attempts"],feasible=d["feasible"],
                                last_sweep=d["path"][-1]["sweep"] if d["path"] else 0,
                                chosen_sweep=d["chosen_sweep"],legacy_changed=d["legacy_changed"],
@@ -315,11 +383,11 @@ def _return_tables(history, lines):
     choices = Counter(s["choice"] for s in screens)
     reduced = sum(e["returns"]["retention"]["fraction"]<1 for e in history)
     lines.extend(["### 训练成功轨迹保护", "",
-                  f"共 {reduced} 轮缩小了模仿学习的更新幅度。两个头使用相同的混合比例，"
+                  f"保护提案有 {reduced} 轮缩小了模仿学习的更新幅度。两个头使用相同的混合比例，"
                   "在当轮拟合命中和历史任务复测命中的观测上递推前一计划，限制计划偏移。"
                   "回报更新另检查教师标签误差、成功观测上的输出变化和投影约束。"
                   "每个头更新后再联合回放两个头，修正头一行记录最后的联合偏移。",
-                  "return_retention.csv 按轮和网络头列出混合比例、偏移、教师误差和约束检查。"
+                  "return_retention.csv 仅记录保护提案，按轮和网络头列出混合比例、偏移、教师误差和约束检查。"
                   "观测固定时的计划回放不能证明闭环飞行仍会命中。", "",
                   "### 回报更新配对筛查", "",
                   f"每轮用 {return_panel.N} 个独立新任务配对比较采集模型、保护后的模仿模型与回报更新提案，"
@@ -328,18 +396,27 @@ def _return_tables(history, lines):
                   f"沿用采集权重有 {choices['collector']} 轮。",
                   "任一命中丢失、平均回报下降，或任一任务新增物理越限、提前失败或指定拒绝类别，"
                   "均判该组比较未通过。回报提案须同时通过与模仿模型和采集模型的比较。"
-                  "否则，仅当模仿模型通过与采集模型的比较时使用模仿模型，其余轮次沿用采集权重并保留本轮训练记录。"
-                  "筛查选出的模型再与保留模型按原规则独立配对采纳。"
+                  "有训练复飞预选时，仅预选通过且独立筛查合格的回报提案可以替换采集权重。"
+                  "无预选时，若回报提案未通过，可使用通过采集模型对照的模仿模型。其余情况沿用采集权重并保留训练记录。"
+                  "独立采纳时保留原有规则，另要求逐例保住保留策略在该批任务中的所有命中。"
                   "筛查任务不参与拟合、课程推进和冻结评价。",
                   "return_screen.csv 记录逐轮模型、筛查结果与后续采纳。"
                   "return_screen_cases.csv 记录逐任务结果。return_solver.csv 描述筛查前的更新提案。", ""])
     files={"return_screen.csv":report._csv(screens), "return_screen_cases.csv":report._csv(cases),
            "return_retention.csv":report._csv(guards)}
+    if challenges:
+        files["return_challenge.csv"]=report._csv(challenges)
+        lines.extend(["### 训练任务配对预选", "",
+                      f"有 {len(challenges)//2} 轮复用采集模型的历史任务复测与当轮成功样本作为对照，"
+                      f"为两个回报提案新增 {sum(a['flights'] for a in challenges)} 架次。"
+                      "新样本提案使用未缩步的模仿模型和当轮新任务标签，历史复测负样本只约束有害方向。"
+                      "return_challenge.csv 按轮和提案记录挽回、损失、回报、否决原因与后续筛查和采纳。"
+                      "同一任务可能跨轮出现，训练复飞结果仅用于预选。",""])
     if retests:
         files["return_retests.csv"]=report._csv(retests)
         lines.extend([f"历史训练任务另有 {sum(x['references'] for x in retests)} 次当轮基准复飞，"
                       f"{sum(x['branches'] for x in retests)} 次候选复飞，"
-                      f"{sum(x['trainable'] for x in retests)} 条新标签参与训练。"
+                      f"{sum(x['trainable'] for x in retests)} 条新标签用于保护提案训练。"
                       "复测按次数统计，可能多次涉及同一任务，详见 return_retests.csv。",""])
     return {**files,"return_schedule.csv":report._csv(support), "return_periods.csv":report._csv(periods),
             "return_solver.csv":report._csv(solver), "return_fallbacks.csv":report._csv(fallbacks)}
@@ -391,9 +468,10 @@ def validate_history(history, frozen):
                   and mem["references"]<=(prev["size"] if prev else 0),"memory ledger mismatch")
         else:
             check(prev is None,"dropped rescue memory")
+        challenge_flights = _check_challenge(e,screen,candidates,receipts)
         receipt = e["returns"]["evidence"]
         check(receipt not in receipts and type(e["new_flights"]) is int
-              and e["new_flights"] == 2*(plan.FIT+plan.HOLD+n)+returns+screen["flights"]
+              and e["new_flights"] == 2*(plan.FIT+plan.HOLD+n)+returns+screen["flights"]+challenge_flights
               + plan.FIT*int(e["collector"] != retained), "flight ledger mismatch")
         receipts.add(receipt)
         for k, counts in by_cell.items():
@@ -415,6 +493,7 @@ def validate_history(history, frozen):
         check(retained == e["champion_after"], "retention drift")
         rounds.append(dict(round=r, block=d["block"], fit=plan.FIT, hold=plan.HOLD,
                            admission=n, flights=e["new_flights"], open_tiles=len(new),
+                           fit_check_flights=challenge_flights,
                            screen_flights=screen["flights"], screen_passed=screen["passed"],
                            screen_choice=screen["choice"],
                            parent_hits=gate["parent_metrics"]["hits"],

@@ -9,9 +9,11 @@ N = 12
 OFFSET = dict(screen=58600000, diagnostic=58700000)
 REFUSALS = ('CERTIFICATION_REJECTED', 'EXECUTION_REJECTED', 'AERODYNAMIC_MODEL_DOMAIN_EXIT')
 FAILURES = REFUSALS + ('PHYSICAL_CONSTRAINT_VIOLATION',)
-SPEC = dict(schema='adaptive17/return-panel/2', n=N, fields=OFFSET, stride=grid.REGISTRY_LIMIT,
+SPEC = dict(schema='adaptive17/return-panel/3', n=N, fields=OFFSET, stride=grid.REGISTRY_LIMIT,
+            admission='preserve every observed hit of the retained parent in addition to the original gate',
             arms=['collector','imitation','proposal'], imitation='jointly protected imitation heads',
-            choose='proposal must pass vs both, else imitation must pass vs collector, else carry collector',
+            choose='proposal must pass vs both and any fit veto; imitation fallback only '
+                   'without a fit challenge; otherwise carry collector',
             coordinate_seed=grid.SEED, mode=c.NET, test_access=False,
             first=dict(current=8, center=4), later=dict(current=6, center=2, past=4),
             rotation='cover current and preceding block in four rounds, revisit older tiles separately',
@@ -116,9 +118,23 @@ def _paired(points, reference, updated):
                   'invalid screen outcome')
 
 
+def protect_admission(gate):
+    """Keep all existing rejection reasons. A net gain cannot offset a lost parent hit."""
+    check(type(gate["lost"]) is int and gate["lost"] >= 0 and
+          gate["accepted"] is (not gate["reasons"]), "inconsistent admission gate")
+    if gate["lost"] and "PARENT_HIT_LOSS" not in gate["reasons"]:
+        return dict(gate, accepted=False, reasons=gate["reasons"]+["PARENT_HIT_LOSS"])
+    return gate
+
+
 def assess(points, reference, updated):
     """Compare sequential.outcome rows. A rescue never compensates for a lost hit."""
     _paired(points, reference, updated)
+    return paired_result(reference, updated, digest(points))
+
+
+def paired_result(reference, updated, plan_digest):
+    """Common loss and safety vetoes after each split's own identity checks."""
     parent, candidate = t.metrics(reference), t.metrics(updated)
     pairs = list(zip(reference, updated, strict=True))
     lost = [a['case_id'] for a, b in pairs if a['hit'] and not b['hit']]
@@ -137,6 +153,6 @@ def assess(points, reference, updated):
     for category in REFUSALS:
         if any(b['failure_category'] == category != a['failure_category'] for a, b in pairs):
             reasons.append(category)
-    return dict(passed=not reasons, reasons=reasons, plan_digest=digest(points),
+    return dict(passed=not reasons, reasons=reasons, plan_digest=plan_digest,
                 parent_metrics=parent, candidate_metrics=candidate,
                 lost=len(lost), rescued=len(rescued), lost_ids=lost, rescued_ids=rescued)

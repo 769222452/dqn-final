@@ -45,33 +45,91 @@ class Memory(TestCase):
             queue=[]
             one=b.run(pool,'c'*64,1,H,a,bank=queue)
             self.assertEqual((one['flights'],len(queue)),(80,14))
+            self.assertEqual(one['memory']['rows'],[])
+            rl.validate_visits(a,12,one)
             saved=deepcopy(queue)
             args=(pool,'c'*64,2,other,second)
             two=b.run(*args,bank=queue)
             metrics=two['summary']['memory']
             self.assertEqual((metrics['lost'],metrics['trainable'],metrics['negative']),(4,4,4))
-            self.assertEqual((two['flights'],sim.call_count),(80,160))
+            self.assertEqual((two['flights'],sim.call_count),(88,168))
             self.assertEqual(metrics['before'],one['summary']['memory']['after'])
             rl.validate_visits(a+second,13,two)
             self.assertTrue(all(x['advantage']==-1.75 for x in two['examples'][-4:]))
             fresh=c.read(Path(root)/'returns/r02/jobs.json')['selected']
-            for x in fresh:
-                n=sum(t['skipped']=='reserved_for_retest' for t in x['trials'])
-                self.assertLessEqual(n,1)
-                if n:
-                    self.assertEqual(x['group'],'both_miss')
-                    self.assertNotEqual(x['actual_period'],'late')
+            self.assertEqual(fresh,b.design(second,other,2)[0])
+            self.assertEqual(two['summary']['branches'],64)
+            self.assertEqual(two['summary']['skipped'],0)
+            expected=[dict(case=s['case'],collector=other,
+                           reference=b._outcome(dict(data=lookup[s['case']['case_id']])))
+                      for s in fresh if s['student_hit']][:2]
+            self.assertEqual(two['memory']['sentinels'],expected)
+            self.assertEqual(len(expected),2)
+            for row in two['memory']['rows']:
+                self.assertEqual(row['collector'],other)
+                self.assertTrue(row['reference']['hit'])
+                self.assertEqual(row['reference']['G'],1.)
+                self.assertFalse(lookup[row['case']['case_id']]['row']['hit'])
             self.assertEqual(two,b.run(*args,bank=deepcopy(saved),verify=True))
-            self.assertEqual(160,sim.call_count)
+            self.assertEqual(168,sim.call_count)
             bad=deepcopy(two)
             bad['examples'][-1]['advantage']=1.75
             with self.assertRaises(ValueError):rl.validate_visits(a+second,13,bad)
+            for mutate in (lambda m:m['sentinels'].reverse(),
+                           lambda m:m['sentinels'].pop(),
+                           lambda m:m['sentinels'][0].update(collector=H),
+                           lambda m:m['sentinels'][0]['reference'].update(dD_km=12.),
+                           lambda m:m['rows'][0]['reference'].update(G=.5),
+                           lambda m:m['rows'][0].pop('reference')):
+                bad=deepcopy(two)
+                mutate(bad['memory'])
+                with self.assertRaises(ValueError):rl.validate_visits(a+second,13,bad)
+                bad['summary']['memory']['sha256']=digest(bad['memory'])
+                with self.assertRaises(ValueError):rl.validate_visits(a+second,13,bad)
             with self.assertRaises(ValueError):rl.validate_visits(second,13,two)
             with self.assertRaises(ValueError):b.run(*args,bank=[],verify=True)
             path=Path(root)/'returns/r02/retest/m0.json.gz'
             path.write_bytes(path.read_bytes()[:-1])
             with self.assertRaises(ValueError):b.run(*args,bank=deepcopy(saved))
-            self.assertEqual(160,sim.call_count)
+            self.assertEqual(168,sim.call_count)
+
+    def test_sentinels_follow_available_fresh_hits_only(self):
+        fit=mock_fit(n=25)
+        current={p['case']['case_id']:p for p in fit}
+        for n in (0,1,len(fit)):
+            for i,p in enumerate(fit):
+                p['student']['row'].update(hit=i<n,G=1. if i<n else -.5,
+                    failure_category='COMPLETED_HIT' if i<n else 'COMPLETED_MISS')
+            selected=b.select(fit,H,1)
+            cases=[s['case'] for s in selected if s['student_hit']][:2]
+            self.assertEqual(len(cases),min(n,2))
+            points=[dict(case=case,collector=H,
+                         reference=b._outcome(dict(data=current[case['case_id']]['student'])))
+                    for case in cases]
+            for p in points:
+                p['reference']['wall_s']=12.
+            memory=dict(rows=[],sentinels=points)
+            batch=dict(memory=memory,round=1,actor=H,examples=[],
+                       summary=dict(references=16,trainable=0,memory=dict(references=0,sha256=digest(memory))))
+            m.validate_sources({},batch,12,current=current)
+            del memory['sentinels']
+            batch['summary']['memory']['sha256']=digest(memory)
+            with self.assertRaises(ValueError):m.validate_sources({},batch,12,current=current)
+
+    def test_legacy_donor_reconstruction_requires_explicit_shared_cap(self):
+        bank=[dict(origin=1,case=p['case'],index=0,group='both_miss',
+                   actions=[[.5]*6],last=0,visits=0) for p in mock_fit()[:4]]
+        fresh,jobs=b.design(mock_fit(2,25),H,2)
+        before=deepcopy(fresh)
+        self.assertEqual(len(m.schedule(bank,2,fresh,jobs,80)),4)
+        self.assertEqual(len(jobs),76)
+        donors=[s for s in fresh if any(t['skipped']=='reserved_for_retest' for t in s['trials'])]
+        self.assertEqual(len(donors),8)
+        self.assertTrue(all(s['group']=='both_miss' and s['actual_period']!='late' for s in donors))
+        fresh,jobs=b.design(mock_fit(2,25),H,2)
+        self.assertEqual(len(m.schedule(bank,2,fresh,jobs,b.MAX_EXTRA)),4)
+        self.assertEqual(len(jobs),84)
+        self.assertEqual(fresh,before)
 
     def test_skip_and_project_on_current_state(self):
         base=[.6]*3+[.5]*3
@@ -108,4 +166,12 @@ class Memory(TestCase):
             before=digest([]),after=digest([]),sha256=digest('test'))
         self.assertEqual(open_report._check_returns(rec,2),80)
         s['memory'].update(references=1,statuses={'unreached':1})
+        with self.assertRaises(ValueError):open_report._check_returns(rec,2)
+        rec['flights']=81
+        self.assertEqual(open_report._check_returns(rec,2),81)
+        s['memory'].update(references=4,branches=4,zero=4,statuses={'zero':4})
+        rec['flights']=88
+        self.assertEqual(open_report._check_returns(rec,2),88)
+        s['memory'].update(references=5,statuses={'zero':4,'unreached':1})
+        rec['flights']=89
         with self.assertRaises(ValueError):open_report._check_returns(rec,2)
