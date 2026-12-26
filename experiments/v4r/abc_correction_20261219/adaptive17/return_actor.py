@@ -52,6 +52,7 @@ def _measured(head, examples):
     Comparisons use the clipped retained output, so two raw deltas clipped to
     the same plan cannot produce a fictitious learning signal.
     """
+    from .arm import FIXED
     lo, hi = pc.bounds(c.CFG)
     eps = SPEC["tolerance"]
     rows, states = {}, {}
@@ -72,6 +73,8 @@ def _measured(head, examples):
               "observation and plan memory disagree")
         b, a = _array(e["base"], (6,)), _array(e["action"], (6,))
         plans = np.stack([prev, b, a])
+        if FIXED:
+            check(np.all(plans[:, 3:] == 0.), "illegal morph decision on locked aircraft")
         check((plans >= lo-eps).all() and (plans <= hi+eps).all() and
               (not i or (np.abs(plans[1:]-prev) <= pc.DELTA+eps).all()),
               "unexecutable plan pair")
@@ -82,6 +85,8 @@ def _measured(head, examples):
         origin, scale = (prev-pc.DELTA, 2*pc.DELTA) if i else (lo, hi-lo)
         lower = np.maximum(0., (lo-origin)/scale)
         upper = np.minimum(1., (hi-origin)/scale)
+        if FIXED:
+            lower[3:] = upper[3:] = (0.-origin[3:])/scale[3:]
         base, action = np.clip((plans[1:]-origin)/scale, lower, upper)
         rows[token] = (key, obs, base, action, lower, upper, float(adv))
     return sorted(rows.items())

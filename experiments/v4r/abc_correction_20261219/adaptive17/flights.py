@@ -11,6 +11,8 @@ import traceback
 from .contract import BASE, ROOT, c, ca, pc, prior, check, digest, save, file_sha256, SPEC, np
 from ars17 import verify_pairs as evidence
 from . import trajectory
+from .arm import FIXED, MORPH, PAIRED
+from .learn import check_arm
 
 def init():
     ca.runtime()
@@ -18,6 +20,7 @@ def init():
 def publish_model(p):
     if p is None:return None
     pc.verify_policy(p,cfg=c.CFG)
+    if PAIRED:check_arm(p)
     h=p['sha256']
     save(ROOT/'models'/(h+'.json'),p)
     return h
@@ -27,10 +30,11 @@ def model(h):
     if h is None:return None
     p=pc.verify_policy(c.read(ROOT/'models'/(h+'.json')),cfg=c.CFG)
     check(p['sha256']==h and p['seed']==17 and p['drag_model']==c.teacher_model(),'model identity')
+    if PAIRED:check_arm(p)
     return p
 
 def check_flight(d,case,h,mode,*,policies=None,legacy_center=False):
-    r=ca.validate_record(d,case,mode,h,True)
+    r=ca.validate_record(d,case,mode,h,MORPH)
     c.validate_outcome(r,cfg=c.CFG)
     check(r['level']=='L2' and r['seed']==case['scenario']['seed'] and r['scenario_id']==case['scenario_id'],
           'wrong L2 field')
@@ -39,7 +43,11 @@ def check_flight(d,case,h,mode,*,policies=None,legacy_center=False):
     if h:
         policy = model(h) if policies is None else policies[h]
         check(policy['sha256']==h, 'archive policy mismatch')
-        evidence.requests(d,policy,c.CFG['actions'])
+        if PAIRED:check_arm(policy)
+        # ARS's request verifier assumes exactly six w levels. The paired
+        # actor validates the fixed schema and trajectory.validate checks
+        # the one-level action table independently, also on teacher flights.
+        if MORPH:evidence.requests(d,policy,c.CFG['actions'])
     evidence.outcome(d,case['target'])
     trajectory.validate(d,case,policy,legacy_center=legacy_center)
     return r
@@ -51,9 +59,16 @@ def simulate(case,h,mode):
     c.clear()
     sim=ca.runtime()
     db=sim.db
+    check(sim.start==1262 and 'generate' not in vars(db),'unexpected selector override')
+    if FIXED:
+        # The paired controller locks the underlying database to sim.start.
+        # A zero morphing request without this lock can still change geometry.
+        try:
+            return ca.fly(case,mode,model(h),False)
+        finally:
+            c.clear()
     normal=db.generate
     original=ca.Flight
-    check(sim.start==1262 and 'generate' not in vars(db),'unexpected selector override')
     active=[None]
     class Flight(original):
         def _chain_step(self,level):

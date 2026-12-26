@@ -114,6 +114,10 @@ def effect(head, before, after, mu, sd, history, generation):
         return counts
     obs=np.asarray(probes,float)
     lo,hi=pc.bounds(c.CFG)
+    from .arm import FIXED
+    if FIXED:
+        hi=hi.copy()
+        hi[3:]=0.
     levels=c.CFG['actions']['morph_levels']
     def retained(weights):
         z=pc.forward([np.asarray(w,float) for w in weights],(obs-mu)/sd)[0]

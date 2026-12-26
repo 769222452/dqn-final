@@ -2,6 +2,8 @@
 import math
 
 from .contract import c, ca, pc, np, check, prior
+from .arm import FIXED
+from .learn import check_arm
 from ars17 import verify_pairs as audit
 from ars17.engine import equivalent
 from certified_flight.transition import Transition
@@ -10,8 +12,8 @@ from certified_flight.transition import Transition
 def _inputs(case, p, rule):
     pc.verify_policy(p, cfg=c.CFG)
     fit = p["fit_identity"]
-    check(p["seed"] == fit["fit_seed"] == c.SEED and fit["arm"] == "morph"
-          and "geometry_lock" not in fit and p["certifier_q_margin"] == c.Q
+    check_arm(p)
+    check(p["seed"] == fit["fit_seed"] == c.SEED and p["certifier_q_margin"] == c.Q
           and p["drag_model"] == c.teacher_model(), "wrong student identity")
     seed = case["scenario"]["seed"]
     check(type(seed) is int and case["scenario"] == c.asdict(c.scenario("L2", seed, c.CFG))
@@ -19,6 +21,7 @@ def _inputs(case, p, rule):
           and case["target"]["name"] == case["target_id"] == case["case_id"], "wrong L2 case")
     if rule == {"mode": "base"}:
         return
+    check(not FIXED, "geometry selector unavailable for a fixed actor")
     if rule.get("mode") == "forced":
         check(set(rule) == {"mode", "name"} and rule["name"] in prior.ACTIONS, "unknown schedule")
         return
@@ -36,6 +39,7 @@ def _inputs(case, p, rule):
 
 def simulate(case, p, rule):
     """Use the original relay and process-local hook without touching its pinned case table."""
+    check(not FIXED, "refinement relay is morph-only")
     _inputs(case, p, rule)
     c.clear()
     with prior.isolated(rule) as log:
@@ -122,6 +126,7 @@ def _selector(d, active):
 
 def validate(d, case, p, rule):
     """Check the certification receipts, student replay and the realized intervention."""
+    check(not FIXED, "refinement relay is morph-only")
     _inputs(case, p, rule)
     r = ca.validate_record(d, case, c.NET, p["sha256"], True)
     c.validate_outcome(r, cfg=c.CFG)

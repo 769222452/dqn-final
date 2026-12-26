@@ -8,6 +8,7 @@ from copy import deepcopy
 
 import center17 as c
 from app import center_actors as ca
+from .arm import FIXED, MORPH, PAIRED
 
 pc, np, check = c.pc, c.np, c.check
 HEADS = ("plan", "correction")
@@ -26,6 +27,22 @@ SPEC = dict(
     optimizer=dict(batch=256, eval_every=200, patience=8, min_delta=1e-7,
                    beta1=.9, beta2=.999, eps=1e-8, l2=1e-5),
 )
+if FIXED:
+    SPEC.update(active_outputs=3, geometry_lock=ca.LOCK,
+                fixed_output="mask inactive columns during fit, validation and replay; project w to zero")
+
+
+def check_arm(policy):
+    """Check training permission even on a cached or replayed checkpoint."""
+    fit = policy["fit_identity"]
+    allowed = (fit["arm"] == "fixed" and fit.get("geometry_lock") == ca.LOCK if FIXED
+               else fit["arm"] == "morph" and "geometry_lock" not in fit)
+    check(allowed, "policy geometry permission changed")
+    if FIXED:
+        for key in HEADS:
+            kernel, bias = policy[key + "_head"][-2:]
+            check(not np.any(np.asarray(kernel)[:, 3:]) and not np.any(np.asarray(bias)[3:]),
+                  "inactive fixed output changed")
 
 
 def _check_flight(d, case, actor):
@@ -38,10 +55,16 @@ def _check_flight(d, case, actor):
           and r["case_id"] == case["case_id"] and r["target"] == target["name"]
           and r["target_range_km"] == target["range_km"]
           and r["target_speed_mps"] == target["speed_mps"], "training task identity")
-    check(a["morph"] is True and a["geometry"] is None and a["certifier_q_margin"] == c.Q
+    check(a["morph"] is MORPH and a["geometry"] == (ca.LOCK if FIXED else None) and a["certifier_q_margin"] == c.Q
           and a["teacher_sha256"] == c.teacher_model()["sha256"] and a.get("policy_sha256") == actor
           and st["oracle_attempts"] == st["oracle_accepted"] == 0
           and not any(st["oracle_solver_calls"].values()), "training actor or certification changed")
+    if FIXED:
+        check(r["n_switches"] == 0 and all(not np.any(u[3:]) for _, u in d["plans"]),
+              "fixed collector switched or requested morphing")
+        for x, raw, target, *_ in d["labels"]:
+            check(x[15] == x[22] == 0. and not np.any(x[-3:]) and
+                  not np.any(raw[3:]) and not np.any(target[3:]), "nonzero fixed teacher visit")
     check(0 < len(d["labels"]) == a["teacher_cycles"] == a["cycles"] == len(d["plans"])
           == (st["attempted_steps"] + 15) // 16 <= 25, "missing relabel visits")
     return r["hit"]
@@ -65,6 +88,8 @@ def _qualified(d, case):
         plans = np.asarray([flown, raw, target], float)
         check(plans.shape == (3, 6) and (plans >= lo-1e-12).all()
               and (plans <= hi+1e-12).all(), "plan outside executable bounds")
+        if FIXED:
+            check(not np.any(plans[:, 3:]) and obs[15] == obs[22] == 0., "fixed label drift")
         delta = plans[2] - prev
         if i:
             check((np.abs(delta) <= pc.DELTA+1e-12).all(), "unexecutable correction")
@@ -211,6 +236,11 @@ def _optimize(train, hold, parent, head, generation, cfg):
     rng = np.random.default_rng([seed, generation])
     params = ([np.array(z, float) for z in parent[head+"_head"]] if parent
               else pc.init(rng, sizes))
+    if FIXED:
+        # Keep the six-channel on-disk shape. The fixed Student projects w to
+        # zero in physical units after squashing the three active outputs.
+        params[-2][:, 3:] = 0.
+        params[-1][3:] = 0.
     initial = c.digest([z.tolist() for z in params])
     m = [np.zeros_like(z) for z in params]
     v = [np.zeros_like(z) for z in params]
@@ -224,7 +254,13 @@ def _optimize(train, hold, parent, head, generation, cfg):
                 idx = np.searchsorted(cdf, rng.random(min(cfg["batch"], len(x))), side="right")
                 z, acts = pc.forward(params, x[idx])
                 s = pc.squash(z, 0., 1.)
-                grad = pc.backward(params, acts, 2*(s-y[idx])*s*(1.-s)/s.size)
+                dloss = 2*(s-y[idx])*s*(1.-s)/s.size
+                if FIXED:
+                    # Average over three active outputs and block gradients from
+                    # inactive logits into the two shared hidden layers.
+                    dloss[:, 3:] = 0.
+                    dloss[:, :3] *= 2.
+                grad = pc.backward(params, acts, dloss)
                 for j, (p, a) in enumerate(zip(params, grad)):
                     a += cfg["l2"]*p
                     m[j] = b1*m[j] + (1-b1)*a
@@ -232,6 +268,8 @@ def _optimize(train, hold, parent, head, generation, cfg):
                     p -= cfg["lr"]*(m[j]/(1.-b1**step))/(np.sqrt(v[j]/(1.-b2**step))+cfg["eps"])
             if step % cfg["eval_every"] == 0:
                 diff = pc.squash(pc.forward(params, vx)[0], 0., 1.) - vy
+                if FIXED:
+                    diff = diff[:, :3]
                 score = float(vw @ np.mean(diff**2, axis=1))
                 check(np.isfinite(score), "nonfinite validation error")
                 hist.append([step, score])
@@ -244,6 +282,8 @@ def _optimize(train, hold, parent, head, generation, cfg):
                         break
     def rmse(a, b, weights):
         err = pc.squash(pc.forward(best_params, a)[0], 0., 1.) - b
+        if FIXED:
+            err = err[:, :3]
         return np.sqrt(weights @ (err**2)).tolist()
     return [z.tolist() for z in best_params], dict(
         sizes=sizes, seed=[seed, generation], initialized_from=initial, steps=step,
@@ -278,11 +318,12 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
     teacher = c.teacher_model()
     if parent is not None:
         pc.verify_policy(parent, cfg=c.CFG)
+        check_arm(parent)
         old = parent["fit_identity"]
         check(old["experiment"] == lineage and old["generation"] < generation
               and not old.get("pooled_diagnostic")
-              and old["arm"] == "morph" and old["fit_seed"] == parent["seed"] == SPEC["seed"]
-              and old["learn_sha256"] == c.digest(SPEC) and "geometry_lock" not in old
+              and old["fit_seed"] == parent["seed"] == SPEC["seed"]
+              and old["learn_sha256"] == c.digest(SPEC)
               and parent["drag_model"] == teacher and parent["certifier_q_margin"] == c.Q
               and parent["schema"] == pc.STATUS_SCHEMA, "incompatible parent")
     sampling = c.digest(region_area) if region_area is not None else None
@@ -311,12 +352,14 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
     lo, hi = pc.bounds(c.CFG)
     cfg = dict(SPEC["optimizer"], **SPEC["dagger" if generation else "bc"])
     identity = dict(experiment=experiment, fit_seed=SPEC["seed"], generation=generation,
-                    parent=parent["sha256"] if parent else None, variant="adaptive17", arm="morph",
+                    parent=parent["sha256"] if parent else None, variant="adaptive17", arm="fixed" if FIXED else "morph",
                     teacher=teacher["sha256"], learn_sha256=c.digest(SPEC), plan_data=hashes,
                     repeated_scenarios=True, holdout_sha256=c.digest(held),
                     scaler_sha256=c.digest([mu.tolist(), sd.tolist()]),
                     label_contract=dict(schema=pc.LABEL_CONTRACT,
                                         fit_mode="use_validated_executable_training_targets"))
+    if FIXED:
+        identity["geometry_lock"] = ca.LOCK
     if import_first is not None or import_center is not None:
         identity["imported_experiment"] = lineage
     if sampling is not None:
@@ -388,4 +431,6 @@ def fit(history, parent, generation, experiment, *, import_first=None, balanced=
     policy = ca.json_value(out)
     policy["sha256"] = c.digest(policy)
     pc.verify_policy(policy, cfg=c.CFG)
+    if PAIRED:
+        check_arm(policy)
     return policy, ca.json_value(dict(diag, policy=policy["sha256"]))

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import random
 import tarfile
+from .arm import FIXED, MORPH
 
 
 # center17's outer candidate, low-speed and short-range teacher witnesses,
@@ -390,7 +391,11 @@ def _outcome(flight, case, actor):
     _require(r["case_id"] == case["case_id"] and r["scenario_id"] == case["scenario_id"]
              and r["seed"] == case["scenario"]["seed"] and r["level"] == "L2"
              and (r["target_range_km"], r["target_speed_mps"]) == _xy(case["target"])
-             and controller.get("policy_sha256") == actor and controller["morph"] is True, "unpaired outcome")
+             and controller.get("policy_sha256") == actor and controller["morph"] is MORPH, "unpaired outcome")
+    if FIXED:
+        from .contract import ca
+        _require(controller["geometry"] == ca.LOCK and r["n_switches"] == 0,
+                 "fixed outcome changed geometry")
     _require(r["hit"] == (r["failure_category"] == "COMPLETED_HIT")
              and not (r["hit"] and (r["failed"] or r["physical_violation"])), "inconsistent hit")
     return dict(hit=r["hit"], failed=r["failed"], physical=r["physical_violation"],

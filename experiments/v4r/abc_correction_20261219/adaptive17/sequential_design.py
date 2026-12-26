@@ -126,7 +126,8 @@ def archive(root,tag,key,points,roles,collect):
     from .curriculum_source import SEQ_ID
     # A center import can run inside an Open process. Resolve the initial CL
     # from the sealed experiment, and the policy from the verified source.
-    legacy_center = key in (SOURCE, SEQ_ID)
+    from .arm import PAIRED
+    legacy_center = not PAIRED and key in (SOURCE, SEQ_ID)
     policies = {m["sha256"]:pc.verify_policy(m,cfg=c.CFG) for m in roles.values() if m is not None}
     check(all(m["seed"] == c.SEED and m["drag_model"] == c.teacher_model() for m in policies.values()),
           "archive policy identity")

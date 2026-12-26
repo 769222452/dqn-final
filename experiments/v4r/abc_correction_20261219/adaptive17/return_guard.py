@@ -2,6 +2,7 @@
 import re
 from collections import Counter
 from .contract import c, np, pc, check, digest
+from .arm import FIXED
 
 SPEC = dict(schema="adaptive17/return-retention/1", rank_limit=32, max_normalized_drift=.002,
             tolerance=1.e-12, order="retested successes then current fit successes, by digest",
@@ -64,6 +65,8 @@ def _replay(heads, scale, x):
         mu, sd = scale[h]
         z = pc.forward(heads[h], (obs-mu)/sd)[0]
         u = np.clip(u+pc.squash(z, -pc.DELTA, pc.DELTA), lo, hi) if j else pc.squash(z, lo, hi)
+        if FIXED:
+            u[:,3:] = 0.
         out.append((u-lo)/(hi-lo))
     return np.stack(out, axis=1)
 
@@ -155,6 +158,9 @@ class Guard:
         s = pc.squash(self.tz, 0., 1.)
         self.loss = self.mse(s)
         grad = self.tf.T @ (self.w[:, None]*(s-self.y)*s*(1.-s))/3.
+        if FIXED:
+            grad[:,3:] = 0.
+            grad[:,:3] *= 2.
         self.grad = self.P @ grad
         self.norm = float(np.linalg.norm(self.grad))
         self.head, self.joint = head, joint
@@ -169,7 +175,8 @@ class Guard:
                            **proof)
 
     def mse(self, pred):
-        return float(self.w @ np.mean((pred-self.y)**2, axis=1))
+        n = 3 if FIXED else 6
+        return float(self.w @ np.mean((pred[:,:n]-self.y[:,:n])**2, axis=1))
 
     def restrict(self, step):
         step = self.P @ step

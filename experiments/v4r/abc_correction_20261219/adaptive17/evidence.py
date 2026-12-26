@@ -6,6 +6,7 @@ import re
 
 from . import space
 from .contract import HIST, c, cases, check
+from .arm import FIXED, MORPH
 from target_rl.v4r import paired_evidence as audit
 from target_rl.v4r.validation import InvalidScientificOutcome
 
@@ -31,8 +32,9 @@ def _controller(row, method, frozen):
     n = row["evidence_stats"]["attempted_steps"]
     check(1 <= n <= 400 and type(ctrl["cycles"]) is int and ctrl["cycles"] == (n + 15) // 16,
           "inconsistent controller clock")
-    check(row["method"] == ctrl["kind"] == kind and ctrl["geometry"] is None
-          and ctrl["morph"] is True and ctrl["certifier_q_margin"] == c.Q,
+    check(row["method"] == ctrl["kind"] == kind and ctrl["geometry"] == (c.LOCK if FIXED else None)
+          and ctrl["morph"] is MORPH and ctrl["certifier_q_margin"] == c.Q
+          and (not FIXED or row["n_switches"] == 0),
           "wrong controller for " + method)
     if teacher:
         check(ctrl["teacher_sha256"] == frozen["teacher_sha"] and "policy_sha256" not in ctrl

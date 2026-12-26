@@ -11,6 +11,7 @@ from . import contract as t, learn, flights, curriculum_design as plan
 from . import coverage_design as coverage, coverage_report
 from . import return_batch, return_learning, return_lineage
 from . import curriculum_source as source, curriculum_report as report
+from .arm import PAIRED, ARM
 from .contract import ROOT, c, ca, check, digest, file_sha256
 from .run import hashes
 from .sequential import publish, outcome, update
@@ -54,6 +55,12 @@ def seal(mode,*,expanded=False,hybrid=False):
         check(hybrid and expanded,'open training requires paired returns')
         body.update(schema=coverage.SPEC['schema'],initial=ca.json_value(open_initial.SPEC),
                     nominal_reference=ca.json_value(open_initial.nominal_reference()))
+    if PAIRED:
+        from . import paired_center
+        body['paired']=paired_center.metadata()
+        check(body['paired']['arm']==ARM and body['paired']['source']==body['source']
+              and body['paired']['start']==body['start']
+              and body['paired']['source_complete']==body['source_complete'], 'paired center drift')
     info=dict(body,id=digest(body))
     publish('identity.json',info,mode!='check')
     publish('panels.json',panel,mode!='check')
@@ -87,7 +94,7 @@ class Curriculum:
         self.collectors={str(i):next(p['student']['row']['controller']['policy_sha256']
                          for p in self.trajectory if p['generation']==i) for i in range(1,12)}
         check(self.start['sha256']==info['start']==source.MODEL and len(self.trajectory)==2304
-              and len(self.registry)==11712 and digest(panel)==info['panel_sha'],'missing prior study')
+              and len(self.registry)==(9216 if PAIRED else 11712) and digest(panel)==info['panel_sha'],'missing prior study')
         t.claim(panel,self.registry)
         if self.expanded:
             coverage_report.check_source(self.trajectory)
@@ -352,8 +359,15 @@ def main(mode,original,seqroot,profile='curriculum'):
         check(ROOT.name.endswith('_'+profile), 'need a dedicated coverage or hybrid directory')
     check(mode in ('check','run','verify') and all(p!=ROOT and not p.is_relative_to(ROOT)
           and not ROOT.is_relative_to(p) for p in (original,seqroot)), 'invalid paths')
+    if PAIRED:
+        from . import paired_center
+        check(OPEN and original==seqroot==Path(os.environ['PAIRED_CENTER_ROOT']).resolve(strict=True),
+              'wrong paired training root')
+        center=paired_center.metadata()
+        check(center['arm']==ARM, 'center arm mismatch')
+        source.SEQ_ID,source.MODEL,source.COMPLETE = (center[k] for k in ('source','start','source_complete'))
     if mode=='check':
-        model=source.preflight(original,seqroot)
+        model={'sha256':source.MODEL} if PAIRED else source.preflight(original,seqroot)
         info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
         cap=return_learning.SPEC['max_flights'] if hybrid else (coverage if expanded else plan).MAX_FLIGHTS
         print('CURRICULUM_READY',info['id'],model['sha256'],len(panel),cap,flush=True)
@@ -369,7 +383,13 @@ def main(mode,original,seqroot,profile='curriculum'):
         check(not (ROOT/'complete.json').exists() and not (ROOT/'STOP').exists(),'done or stopped')
         job=os.environ['SLURM_JOB_ID']
         t.save(ROOT/'jobs'/f'{job}.json',dict(job=job,experiment=info['id'],affinity=sorted(os.sched_getaffinity(0))))
-    study=Curriculum(info,panel,source.load(original,seqroot),verify=mode=='verify',
+    inputs=paired_center.load() if PAIRED else source.load(original,seqroot)
+    if PAIRED:
+        if mode=='verify':
+            check(flights.model(source.MODEL)==inputs[0], 'center copy drift')
+        else:
+            check(flights.publish_model(inputs[0])==source.MODEL, 'center publication mismatch')
+    study=Curriculum(info,panel,inputs,verify=mode=='verify',
                      expanded=expanded,hybrid=hybrid)
     print('CENTER_LOADED',study.start['sha256'],len(study.trajectory),flush=True)
     if mode=='verify':

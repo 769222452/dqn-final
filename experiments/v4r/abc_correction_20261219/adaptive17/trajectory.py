@@ -4,6 +4,7 @@ import math
 from .contract import c, ca, check, np, pc
 from .open_initial import initial_cl
 from .refine_actor import _transitions
+from .arm import FIXED
 from ars17.verify_pairs import nearest
 from certified_flight.diagnostics import MARGIN_NAMES
 from target_rl.chain import _initial_cl as center_initial_cl
@@ -108,7 +109,31 @@ def _labels(d, target, policy, states, density, pressure, lift):
             z = pc.forward(heads[int(i > 0)], ((np.asarray(obs)-mean)/std)[None, :])[0][0]
             plan = (np.clip(prev + pc.squash(z, -pc.DELTA, pc.DELTA), lo, hi)
                     if i else pc.squash(z, lo, hi))
+            if FIXED:
+                plan[3:] = 0.
             check(np.allclose(retained, plan, atol=1e-12, rtol=0.), "labelled student plan drift")
+
+
+def _fixed_commands(d, policy, deltas):
+    """Audit fixed action IDs and the geometry lock on every recorded step."""
+    lo, hi = pc.bounds(c.CFG)
+    if policy is not None:
+        check(policy["fit_identity"].get("geometry_lock") == ca.LOCK, "missing fixed lock")
+    for i, (t, u) in enumerate(d["plans"]):
+        check(t == 48*i and np.all(lo <= u) and np.all(u <= hi) and not np.any(u[3:]),
+              "invalid fixed plan")
+        if policy is not None and i:
+            check(np.all(np.abs(np.asarray(u)-d["plans"][i-1][1]) <= pc.DELTA+1e-12),
+                  "fixed correction exceeds bounds")
+    for j, req in enumerate(d["requests"]):
+        idx = req["action"]
+        check(req["morph"] is False and req["continuous_w"] == req["requested_w"] == 0.
+              and type(idx) is int and 0 <= idx < len(deltas) and req["delta_cl"] == deltas[idx]
+              and req["retained"] == d["plans"][j//4][1] and not np.any(req["capped"][3:]),
+              "fixed command or action ID drift")
+    check(d["start_index"] == 1262 and d["row"]["n_switches"] == 0 and
+          all(e["source"] == e["target"] == 1262 and e["requested_w"] == e["switches"] == 0
+              for e in d["execution"]), "fixed geometry changed during execution")
 
 
 def validate(d, case, policy, *, legacy_center=False):
@@ -127,7 +152,9 @@ def validate(d, case, policy, *, legacy_center=False):
     target = Target(**case["target"])
     lift = center_initial_cl(target) if legacy_center else initial_cl(target)
     a = cfg["actions"]
-    deltas, levels = a["cl_levels"], a["morph_levels"]
+    deltas, levels = a["cl_levels"], [0.] if FIXED else a["morph_levels"]
+    if FIXED:
+        _fixed_commands(d, policy, deltas)
     qmax, prot = cfg["mission"]["limits"]["dynamic_pressure_pa_max"], cfg["protection"]
     pressure = []
     cl = lift

@@ -10,6 +10,7 @@ import math
 import re
 
 from . import flights, refine_actor
+from .arm import FIXED
 from .contract import c, ca, check, digest, np, pc
 from ars17.verify_pairs import nearest
 from .open_initial import initial_cl as _initial_cl
@@ -28,6 +29,10 @@ def _vector(values, n=6):
 def bounds(prev):
     """Absolute feasible retained-plan box. No increment constraint at t=0."""
     lo, hi = pc.bounds(c.CFG)
+    if FIXED:
+        # Project before de-duplication. Preserve the network's finite scale.
+        lo, hi = lo.copy(), hi.copy()
+        lo[3:] = hi[3:] = 0.
     if prev is None:
         return lo, hi
     x = _vector(list(prev) if not isinstance(prev, np.ndarray) else prev.tolist())

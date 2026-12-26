@@ -5,6 +5,7 @@ import math
 from collections import Counter
 from copy import deepcopy
 from . import space
+from .arm import ARM, PAIRED, FIXED
 import center17 as c
 from center17 import ca, pc, check, digest, file_sha256, np
 
@@ -89,6 +90,11 @@ def identity(final_sha, *, workers=WORKERS):
                   old_models={m:p['sha256'] for m,p in models.items()}, runtime=old,
                   teacher_sha=c.teacher_model()['sha256'], independent_manifest=final_sha,
                   new_history_sha=file_sha256(BASE/'inputs/core_history.json'))
+    if PAIRED:
+        check(space.CENTER_ONLY and os.environ.get('ADAPTIVE17_OPEN')=='1',
+              'paired maps require the OPEN execution profile')
+        contract.update(arm=ARM, geometry_lock=ca.LOCK if FIXED else None,
+                        paired_schema='open100/paired-maps/1')
     return dict(**contract, id=digest(contract))
 
 def cases(draws, generation, split):
