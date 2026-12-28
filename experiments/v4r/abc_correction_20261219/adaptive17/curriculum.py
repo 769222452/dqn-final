@@ -23,8 +23,11 @@ if OPEN:
     from . import return_checkpoint, return_panel, return_rescue
 
 
-def init_worker():
+def init_worker(aero=None):
     flights.init()
+    if PAIRED:
+        from . import fast_aero
+        fast_aero.install(ca.runtime(), morph=flights.MORPH, expected=aero or fast_aero.identity())
     if OPEN:
         open_initial.install()
 
@@ -351,13 +354,22 @@ class Curriculum:
 
 
 def main(mode,original,seqroot,profile='curriculum'):
+    if PAIRED and mode=='verify':
+        from .parallel_verify import verification
+        with verification():
+            return _main(mode,original,seqroot,profile)
+    return _main(mode,original,seqroot,profile)
+
+
+def _main(mode,original,seqroot,profile='curriculum'):
     check(profile in ('curriculum','coverage','hybrid','open') and OPEN==(profile=='open'),
           'invalid or inconsistent study profile')
     expanded=profile!='curriculum'
     hybrid=profile in ('hybrid','open')
     if expanded:
         check(ROOT.name.endswith('_'+profile), 'need a dedicated coverage or hybrid directory')
-    check(mode in ('check','run','verify') and all(p!=ROOT and not p.is_relative_to(ROOT)
+    inventory = PAIRED and OPEN and mode=='inventory'
+    check((mode in ('check','run','verify') or inventory) and all(p!=ROOT and not p.is_relative_to(ROOT)
           and not ROOT.is_relative_to(p) for p in (original,seqroot)), 'invalid paths')
     if PAIRED:
         from . import paired_center
@@ -374,9 +386,14 @@ def main(mode,original,seqroot,profile='curriculum'):
         return
     info,panel=seal(mode,expanded=expanded,hybrid=hybrid)
     workers=info['design']['workers']
-    if mode=='verify':
+    if mode=='verify' or inventory:
         receipt=c.read(ROOT/'complete.json')
         check(receipt['files']==hashes(ROOT) and receipt['experiment']==info['id'],'archive changed')
+        if inventory:
+            # Only the manifest has been verified. paired_map.training also checks the
+            # frozen model, parent, history, split identities and task hashes.
+            print('OPEN_REPLAY_PENDING',info['id'],receipt['flights'],flush=True)
+            return
     else:
         check(os.environ.get('SLURM_CPUS_PER_TASK')==str(workers)
               and len(os.sched_getaffinity(0))>=workers,'wrong allocation')
@@ -395,9 +412,13 @@ def main(mode,original,seqroot,profile='curriculum'):
     if mode=='verify':
         study.execute()
         check(study.total==receipt['flights'],'replay inventory changed')
+        if PAIRED:
+            from .parallel_verify import record_verified
+            record_verified(ROOT,ARM,study.key,study.total,receipt)
         print('CURRICULUM_VERIFIED',study.key,study.total,flush=True)
         return
-    with ProcessPoolExecutor(workers,mp_context=get_context('spawn'),initializer=init_worker) as pool:
+    with ProcessPoolExecutor(workers, mp_context=get_context('spawn'), initializer=init_worker,
+                             initargs=(info['environment'].get('paired_aero'),)) as pool:
         study.pool=pool
         study.execute()
     t.save(ROOT/'complete.json',dict(experiment=study.key,flights=study.total,job=job,files=hashes(ROOT)))

@@ -86,7 +86,7 @@ def identity(final_sha, *, workers=WORKERS):
     check(len(rev)==40 and old['driver']==rev and old['source']['commit']==c.PIN, 'unbound revision')
     check(SPEC['round_limit']==space.LIMIT and old['physics']['candidate_count']==2091, 'contract drift')
     sources = {p.relative_to(BASE).as_posix():file_sha256(p)
-               for p in sorted(SRC.iterdir()) if p.is_file() and p.suffix in ('.py','.sh','.sbatch','.md','.json')}
+               for p in sorted(SRC.iterdir()) if p.is_file() and p.suffix in ('.py','.sh','.sbatch','.md','.json','.c')}
     contract=dict(design=dict(SPEC,workers=workers), fit=learn.SPEC, initial_grid=digest(space.initialize()),
                   revision=rev, study_files=sources, manifest_sha=file_sha256(BASE/'adaptive.sha256'),
                   old_models={m:p['sha256'] for m,p in models.items()}, runtime=old,
@@ -95,7 +95,8 @@ def identity(final_sha, *, workers=WORKERS):
     if PAIRED:
         check(space.CENTER_ONLY and os.environ.get('ADAPTIVE17_OPEN')=='1',
               'paired maps require the OPEN execution profile')
-        contract.update(arm=ARM, geometry_lock=ca.LOCK if FIXED else None,
+        from . import fast_aero
+        contract.update(arm=ARM, paired_aero=fast_aero.identity(), geometry_lock=ca.LOCK if FIXED else None,
                         paired_schema='open100/paired-maps/1')
     return dict(**contract, id=digest(contract))
 

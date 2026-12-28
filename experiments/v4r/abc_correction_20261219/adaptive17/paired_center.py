@@ -18,6 +18,7 @@ from . import contract as t, flights, learn, open_initial, sequential_design as 
 from .arm import ARM, FIXED, MORPH, PAIRED
 from .contract import ROOT, c, ca, check, digest, file_sha256, pc
 from .return_checkpoint import carry
+from .parallel_verify import verification
 from .run import hashes
 from .sequential import paired, update
 
@@ -92,8 +93,10 @@ def _seal(root, *, create=False):
     return info, panels, registry
 
 
-def _worker():
+def _worker(aero):
+    from . import fast_aero
     flights.init()
+    fast_aero.install(ca.runtime(), morph=MORPH, expected=aero)
     open_initial.install()
 
 
@@ -258,7 +261,8 @@ def load():
     root = _root()
     info, panels, registry = _seal(root)
     meta = _completion(root, info, verify_files=True)
-    result = _study(root, info, panels, registry)
+    with verification():
+        result = _study(root, info, panels, registry)
     check(result[0]["sha256"] == meta["start"], "changed incoming weights")
     return result
 
@@ -280,10 +284,12 @@ def main(mode):
     job = os.environ["SLURM_JOB_ID"]
     t.save(root / "jobs" / (job + ".json"), dict(job=job, experiment=info["id"], arm=ARM,
                                                  affinity=sorted(os.sched_getaffinity(0))))
-    with ProcessPoolExecutor(n, mp_context=get_context("spawn"), initializer=_worker) as pool:
+    with ProcessPoolExecutor(n, mp_context=get_context("spawn"), initializer=_worker,
+                             initargs=(info["environment"]["paired_aero"],)) as pool:
         model, _, _ = _study(root, info, panels, registry, pool=pool)
     # Do not publish a success marker until replay has checked every raw flight and decision.
-    verified, _, _ = _study(root, info, panels, registry)
+    with verification():
+        verified, _, _ = _study(root, info, panels, registry)
     check(verified == model, "center replay mismatch")
     t.save(root/"complete.json", dict(experiment=info["id"], job=job, arm=ARM,
                                       flights=BUDGET, start=model["sha256"], files=hashes(root)))

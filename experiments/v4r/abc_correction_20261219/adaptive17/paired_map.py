@@ -176,7 +176,8 @@ def bind(args):
     else:
         parent, model, seen = training()
     tasks = inventory(spec, seen)
-    body = dict(arm=ARM, design=spec, parent=parent, policy=model["sha256"],
+    from . import fast_aero
+    body = dict(arm=ARM, paired_aero=fast_aero.identity(), design=spec, parent=parent, policy=model["sha256"],
                 teacher=c.teacher_model()["sha256"], panel_sha=digest(tasks),
                 initial=ca.json_value(open_initial.SPEC), nominal=digest(open_initial.nominal_reference()),
                 cfg=digest(c.CFG), driver=file_sha256(Path(__file__)), manifests=tasks,
@@ -401,7 +402,7 @@ def main(args):
     t.save(ROOT/"jobs"/f"{job}.json", dict(job=job, id=info["id"], arm=ARM, workers=args.workers))
     check(flights.publish_model(model) == info["policy"], "frozen policy changed")
     with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn"),
-                             initializer=curriculum.init_worker) as pool:
+                             initializer=curriculum.init_worker, initargs=(info["paired_aero"],)) as pool:
         summary = execute(info, pool, args.workers)
     t.save(done, dict(id=info["id"], job=job, summary=summary, files=hashes(ROOT)))
     print("PAIRED_MAP_COMPLETE", ARM, summary, flush=True)

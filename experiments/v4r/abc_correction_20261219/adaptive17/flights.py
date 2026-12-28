@@ -83,7 +83,11 @@ def simulate(case,h,mode):
     try:
         ca.Flight=Flight
         db.generate=select
-        return ca.fly(case,mode,model(h),True)
+        body=ca.fly(case,mode,model(h),True)
+        engine=getattr(db,"_paired_aero",None)
+        if engine is not None:
+            engine.assert_clean()
+        return body
     finally:
         ca.Flight=original
         del db.generate

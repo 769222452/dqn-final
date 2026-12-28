@@ -142,10 +142,8 @@ def archive(root,tag,key,points,roles,collect):
           for m,h in actors.items() for j,p in enumerate(points)}
     check(receipt['key']==pk and receipt['n']==len(jobs) and
           receipt['blocks']==flights.manifest(folder),"changed sealed batch")
-    result={}
-    for block in receipt['blocks']:
-        flights.unpack((folder/block).read_bytes(),pk,jobs,result,collect,attested=True,
-                       policies=policies,legacy_center=legacy_center)
+    from . import parallel_verify
+    result=parallel_verify.read(folder,receipt['blocks'],pk,jobs,collect,policies,legacy_center)
     check(set(result)==set(jobs),"incomplete archive")
     rows={m:[result[f'{m}.{i}.json.gz'] for i in range(len(points))]for m in roles}
     check(digest({m:[d['row'] for d in arr]for m,arr in rows.items()})==receipt['rows'],
