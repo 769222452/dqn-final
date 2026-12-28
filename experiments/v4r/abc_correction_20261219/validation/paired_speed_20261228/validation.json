@@ -1,0 +1,551 @@
+{
+  "archive_replay": {
+    "batch": "222650d79ee98eb8275f08cdb6ffe169d1eb8527c5478b6be9ae877bd0d23127",
+    "blocks": 7,
+    "policy": "c54db8aa629eace10a40637da753dfc0687baa138e47a5f5eeabf7648e014712",
+    "runs": [
+      {
+        "mode": "serial",
+        "records": 320,
+        "seconds": 31.062525299999834,
+        "sha256": "4925b4ca650cf2c630f5016d245ab985284bba5c183a405572f97b449ce654d5"
+      },
+      {
+        "mode": "spawn3",
+        "records": 320,
+        "seconds": 43.7067933999997,
+        "sha256": "4925b4ca650cf2c630f5016d245ab985284bba5c183a405572f97b449ce654d5"
+      },
+      {
+        "mode": "warm3",
+        "records": 320,
+        "seconds": 13.141193399999793,
+        "sha256": "4925b4ca650cf2c630f5016d245ab985284bba5c183a405572f97b449ce654d5"
+      }
+    ],
+    "tag": "r05_retained"
+  },
+  "center_mode_mismatch": "Rejected reference applied to a native center identity, before flight",
+  "center_preflight": [
+    {
+      "arm": "fixed",
+      "file_sha": "030e5ab26366db17e4eea361b8c5a801fee7f1a6b30453274619427a2021b525",
+      "id": "ef3b8478b751400cf03a171ac7ca47588ea28ae14e841acf0ab2d882168466f4",
+      "panel_sha": "030e5ab26366db17e4eea361b8c5a801fee7f1a6b30453274619427a2021b525"
+    },
+    {
+      "arm": "morph",
+      "file_sha": "030e5ab26366db17e4eea361b8c5a801fee7f1a6b30453274619427a2021b525",
+      "id": "93eb5ce4c2f3282fece2d44302534ba72f5c2860b2811156ac2a1cfb554f7240",
+      "panel_sha": "030e5ab26366db17e4eea361b8c5a801fee7f1a6b30453274619427a2021b525"
+    }
+  ],
+  "flight_probes": {
+    "labels_morph": {
+      "arm": "morph",
+      "identical": true,
+      "manifest_sha256": "30e5061cc025502a420f679b0ed044e17fa91bf42d2d9c7c2730a595fc48c68c",
+      "model": "c54db8aa629eace10a40637da753dfc0687baa138e47a5f5eeabf7648e014712",
+      "n": 1,
+      "role": "relabel",
+      "runs": {
+        "checked": {
+          "full_boxes": 2292,
+          "inverse_calls": 400,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "37780ee97966cd8874115adc7158639e19844cd6fba09ea419db54073044eeb7",
+                "labels": "7755429e3a1d2a5607c289d7794c0055d77a54d1a2628ac847fbfa869da8d361",
+                "plans": "7ae6c66c0bc2b1d7a0e61c12b3f78aa302d424a3f3436ef89bc9892a208bb57c",
+                "requests": "894f437ba22de80b051f015d72316dc9a548b057e9906d7f77dabc655823a28d",
+                "row": "4a4b14d0376b88c457d2f9d3d82fc58561949f4cf0361ae1ea529c90857c1994",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "ab93b02c22cdab992477c328142dc8bcdaa3f6a0a5136ebbadc9ba7f7fe39238"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 25,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 69.38761950000026,
+              "seed": 58102001,
+              "sha256": "0fbd7d1ca14f6e440847ff0cfed9a6835f4d9adca56200c45a22043dbf6cabfd",
+              "switches": 9
+            }
+          ]
+        },
+        "native": {
+          "full_boxes": 2292,
+          "inverse_calls": 400,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "37780ee97966cd8874115adc7158639e19844cd6fba09ea419db54073044eeb7",
+                "labels": "7755429e3a1d2a5607c289d7794c0055d77a54d1a2628ac847fbfa869da8d361",
+                "plans": "7ae6c66c0bc2b1d7a0e61c12b3f78aa302d424a3f3436ef89bc9892a208bb57c",
+                "requests": "894f437ba22de80b051f015d72316dc9a548b057e9906d7f77dabc655823a28d",
+                "row": "4a4b14d0376b88c457d2f9d3d82fc58561949f4cf0361ae1ea529c90857c1994",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "ab93b02c22cdab992477c328142dc8bcdaa3f6a0a5136ebbadc9ba7f7fe39238"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 25,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 38.45063900000059,
+              "seed": 58102001,
+              "sha256": "0fbd7d1ca14f6e440847ff0cfed9a6835f4d9adca56200c45a22043dbf6cabfd",
+              "switches": 9
+            }
+          ]
+        },
+        "reference": {
+          "full_boxes": 0,
+          "inverse_calls": 0,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "37780ee97966cd8874115adc7158639e19844cd6fba09ea419db54073044eeb7",
+                "labels": "7755429e3a1d2a5607c289d7794c0055d77a54d1a2628ac847fbfa869da8d361",
+                "plans": "7ae6c66c0bc2b1d7a0e61c12b3f78aa302d424a3f3436ef89bc9892a208bb57c",
+                "requests": "894f437ba22de80b051f015d72316dc9a548b057e9906d7f77dabc655823a28d",
+                "row": "4a4b14d0376b88c457d2f9d3d82fc58561949f4cf0361ae1ea529c90857c1994",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "ab93b02c22cdab992477c328142dc8bcdaa3f6a0a5136ebbadc9ba7f7fe39238"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 25,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 56.40962380000019,
+              "seed": 58102001,
+              "sha256": "0fbd7d1ca14f6e440847ff0cfed9a6835f4d9adca56200c45a22043dbf6cabfd",
+              "switches": 9
+            }
+          ]
+        }
+      }
+    },
+    "worker_fixed": {
+      "arm": "fixed",
+      "identical": true,
+      "manifest_sha256": "30e5061cc025502a420f679b0ed044e17fa91bf42d2d9c7c2730a595fc48c68c",
+      "model": "68fa912041cbf7a53db4b981fc5a99b176a1657196412b693e038c6dde99f15d",
+      "n": 1,
+      "role": "student",
+      "runs": {
+        "checked": {
+          "full_boxes": 0,
+          "inverse_calls": 0,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "94194eb118599ede3c3b8771b22d6e2b1524be21ef1618d5b820b2ce7e347b09",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "b460d646e21a1326ac6caf32c197a14bb4bcb17927b63927ccafd89f7dc1976c",
+                "requests": "6d00cf059d1ee008ec4c8a9defc5e16e20f3141a4f0a62269495d8b05cbbae5f",
+                "row": "e79678b4501d626beb4cc7ad30c0b4d94c1d2c2be448a81591c0cb968fef4a90",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "6dbc598b3f848ab00b0b4c0b1091752169a0631db2f8d24dc60dc1632dc41a5e"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 0,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 24.68580419999944,
+              "seed": 58102001,
+              "sha256": "e765bfce4f48df45a98372550e041700c329c1706e80486b37a4387c76a71774",
+              "switches": 0
+            }
+          ]
+        },
+        "native": {
+          "full_boxes": 0,
+          "inverse_calls": 0,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "94194eb118599ede3c3b8771b22d6e2b1524be21ef1618d5b820b2ce7e347b09",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "b460d646e21a1326ac6caf32c197a14bb4bcb17927b63927ccafd89f7dc1976c",
+                "requests": "6d00cf059d1ee008ec4c8a9defc5e16e20f3141a4f0a62269495d8b05cbbae5f",
+                "row": "e79678b4501d626beb4cc7ad30c0b4d94c1d2c2be448a81591c0cb968fef4a90",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "6dbc598b3f848ab00b0b4c0b1091752169a0631db2f8d24dc60dc1632dc41a5e"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 0,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 24.10018930000024,
+              "seed": 58102001,
+              "sha256": "e765bfce4f48df45a98372550e041700c329c1706e80486b37a4387c76a71774",
+              "switches": 0
+            }
+          ]
+        },
+        "reference": {
+          "full_boxes": 0,
+          "inverse_calls": 0,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "94194eb118599ede3c3b8771b22d6e2b1524be21ef1618d5b820b2ce7e347b09",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "b460d646e21a1326ac6caf32c197a14bb4bcb17927b63927ccafd89f7dc1976c",
+                "requests": "6d00cf059d1ee008ec4c8a9defc5e16e20f3141a4f0a62269495d8b05cbbae5f",
+                "row": "e79678b4501d626beb4cc7ad30c0b4d94c1d2c2be448a81591c0cb968fef4a90",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "6dbc598b3f848ab00b0b4c0b1091752169a0631db2f8d24dc60dc1632dc41a5e"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 0,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 23.277670300000864,
+              "seed": 58102001,
+              "sha256": "e765bfce4f48df45a98372550e041700c329c1706e80486b37a4387c76a71774",
+              "switches": 0
+            }
+          ]
+        }
+      }
+    },
+    "worker_morph": {
+      "arm": "morph",
+      "identical": true,
+      "manifest_sha256": "30e5061cc025502a420f679b0ed044e17fa91bf42d2d9c7c2730a595fc48c68c",
+      "model": "c54db8aa629eace10a40637da753dfc0687baa138e47a5f5eeabf7648e014712",
+      "n": 2,
+      "role": "student",
+      "runs": {
+        "checked": {
+          "full_boxes": 2562,
+          "inverse_calls": 473,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "37780ee97966cd8874115adc7158639e19844cd6fba09ea419db54073044eeb7",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "7ae6c66c0bc2b1d7a0e61c12b3f78aa302d424a3f3436ef89bc9892a208bb57c",
+                "requests": "894f437ba22de80b051f015d72316dc9a548b057e9906d7f77dabc655823a28d",
+                "row": "3e2b519455899e60bee5a904c7a5982682f00d54e17266e68ae043582af8b756",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "ab93b02c22cdab992477c328142dc8bcdaa3f6a0a5136ebbadc9ba7f7fe39238"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 0,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 46.401787499999955,
+              "seed": 58102001,
+              "sha256": "afac57b7f8e6d8f263920f20db3a0ba4ad2f44001af3a38a349671cb06204152",
+              "switches": 9
+            },
+            {
+              "case": "b7ccb06a15f8b1ba1bd79d7150efc6e14a72b741c04c602ce56426cdd7ba5d0f",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "b69e1e8fc269af71a845f9c66c365bc4ec238202af1ff362be9d2c9a143388dd",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "ae92a44998aab392e3384b21c3ce9b18d19de5dd34806bb17ff316f8642442c8",
+                "requests": "3e9d3712e236bef8f7106a7303f06cd199169c0892578ce72e225049f03034b7",
+                "row": "d7c5bb3a2bf3487d7947851147594d016793a10c6f64eef200bb9469b2314c26",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "b9177adbe920b441afba19262680e20d20ed37672ac0c6d18d7ffe1a747617c4"
+              },
+              "hit": false,
+              "index": 4,
+              "nlabels": 0,
+              "nsteps": 73,
+              "outcome": "PHYSICAL_CONSTRAINT_VIOLATION",
+              "seconds": 9.034424999999828,
+              "seed": 58128280,
+              "sha256": "30f0422ba09081e16760cb3c721620fd6bd4cca57e0277e4aaa251aec5a43a67",
+              "switches": 14
+            }
+          ]
+        },
+        "native": {
+          "full_boxes": 2562,
+          "inverse_calls": 473,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "37780ee97966cd8874115adc7158639e19844cd6fba09ea419db54073044eeb7",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "7ae6c66c0bc2b1d7a0e61c12b3f78aa302d424a3f3436ef89bc9892a208bb57c",
+                "requests": "894f437ba22de80b051f015d72316dc9a548b057e9906d7f77dabc655823a28d",
+                "row": "3e2b519455899e60bee5a904c7a5982682f00d54e17266e68ae043582af8b756",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "ab93b02c22cdab992477c328142dc8bcdaa3f6a0a5136ebbadc9ba7f7fe39238"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 0,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 22.431581499999993,
+              "seed": 58102001,
+              "sha256": "afac57b7f8e6d8f263920f20db3a0ba4ad2f44001af3a38a349671cb06204152",
+              "switches": 9
+            },
+            {
+              "case": "b7ccb06a15f8b1ba1bd79d7150efc6e14a72b741c04c602ce56426cdd7ba5d0f",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "b69e1e8fc269af71a845f9c66c365bc4ec238202af1ff362be9d2c9a143388dd",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "ae92a44998aab392e3384b21c3ce9b18d19de5dd34806bb17ff316f8642442c8",
+                "requests": "3e9d3712e236bef8f7106a7303f06cd199169c0892578ce72e225049f03034b7",
+                "row": "d7c5bb3a2bf3487d7947851147594d016793a10c6f64eef200bb9469b2314c26",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "b9177adbe920b441afba19262680e20d20ed37672ac0c6d18d7ffe1a747617c4"
+              },
+              "hit": false,
+              "index": 4,
+              "nlabels": 0,
+              "nsteps": 73,
+              "outcome": "PHYSICAL_CONSTRAINT_VIOLATION",
+              "seconds": 5.3580988000003344,
+              "seed": 58128280,
+              "sha256": "30f0422ba09081e16760cb3c721620fd6bd4cca57e0277e4aaa251aec5a43a67",
+              "switches": 14
+            }
+          ]
+        },
+        "reference": {
+          "full_boxes": 0,
+          "inverse_calls": 0,
+          "results": [
+            {
+              "case": "1a0b547bb901941e229cc0f235617ea56d5590f79c93910250315c5acca82f65",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "37780ee97966cd8874115adc7158639e19844cd6fba09ea419db54073044eeb7",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "7ae6c66c0bc2b1d7a0e61c12b3f78aa302d424a3f3436ef89bc9892a208bb57c",
+                "requests": "894f437ba22de80b051f015d72316dc9a548b057e9906d7f77dabc655823a28d",
+                "row": "3e2b519455899e60bee5a904c7a5982682f00d54e17266e68ae043582af8b756",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "ab93b02c22cdab992477c328142dc8bcdaa3f6a0a5136ebbadc9ba7f7fe39238"
+              },
+              "hit": true,
+              "index": 1,
+              "nlabels": 0,
+              "nsteps": 400,
+              "outcome": "COMPLETED_HIT",
+              "seconds": 46.56359820000034,
+              "seed": 58102001,
+              "sha256": "afac57b7f8e6d8f263920f20db3a0ba4ad2f44001af3a38a349671cb06204152",
+              "switches": 9
+            },
+            {
+              "case": "b7ccb06a15f8b1ba1bd79d7150efc6e14a72b741c04c602ce56426cdd7ba5d0f",
+              "digests": {
+                "certified_cl_values": "b584ee286ee0b91b5bbf24de922cc2977ae7733614f0e78a051875d80e92d8f0",
+                "execution": "b69e1e8fc269af71a845f9c66c365bc4ec238202af1ff362be9d2c9a143388dd",
+                "labels": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "plans": "ae92a44998aab392e3384b21c3ce9b18d19de5dd34806bb17ff316f8642442c8",
+                "requests": "3e9d3712e236bef8f7106a7303f06cd199169c0892578ce72e225049f03034b7",
+                "row": "d7c5bb3a2bf3487d7947851147594d016793a10c6f64eef200bb9469b2314c26",
+                "start_index": "16e18ac98844452e0eba34f615bdeaad8ba8a53a7e59e232de17502a17cd57d3",
+                "steps": "b9177adbe920b441afba19262680e20d20ed37672ac0c6d18d7ffe1a747617c4"
+              },
+              "hit": false,
+              "index": 4,
+              "nlabels": 0,
+              "nsteps": 73,
+              "outcome": "PHYSICAL_CONSTRAINT_VIOLATION",
+              "seconds": 8.947438299999703,
+              "seed": 58128280,
+              "sha256": "30f0422ba09081e16760cb3c721620fd6bd4cca57e0277e4aaa251aec5a43a67",
+              "switches": 14
+            }
+          ]
+        }
+      }
+    }
+  },
+  "method": "full L2 fit records, canonical JSON excluding timing fields; overlapping probes",
+  "native_build": {
+    "abi": "paired_aero/1",
+    "compiler": "gcc.EXE (x86_64-posix-seh-rev0, Built by MinGW-W64 project) 8.1.0",
+    "flags": [
+      "-O3",
+      "-std=c11",
+      "-Wall",
+      "-Wextra",
+      "-fno-fast-math",
+      "-ffp-contract=off",
+      "-fexcess-precision=standard",
+      "-shared",
+      "-mfpmath=sse",
+      "-msse2",
+      "-static-libgcc"
+    ],
+    "library": "paired_aero.dll",
+    "machine": "AMD64",
+    "numpy": "1.26.4",
+    "scipy": "1.17.1",
+    "sha256": "9ef788177d0bc53141a17a32434d47315757a8ee7de19e2bc254ada3a48f55ce",
+    "source_sha256": "19b10d49bcd0bd5953c36d7854e48dfb38caf791810668db58203b84c31316ba",
+    "system": "Windows"
+  },
+  "package": {
+    "files": 160,
+    "sha256": "4e654b7f3de1b217f634a8c92c39420a0e76d9f0706d1af7505cb28a1265a72a"
+  },
+  "packaged_map_smoke": {
+    "matched": "same model, point, retained row, plans and start; omitted timers, experiment key and the time-bearing full-trajectory digest",
+    "modes": [
+      {
+        "case": "daa1853202330f7e61f42b36e33e78e4dc1a1ed5336ed94289a7bad1b7615c3e",
+        "hit": true,
+        "min_margin": 0.14385631683808664,
+        "mode": "reference",
+        "outcome": "COMPLETED_HIT",
+        "panel_sha": "5b3a097fd6014ef5d789ca21c33acdf376ddc92626ee5800caf37e81ad995f06",
+        "plans": 25,
+        "policy": "c54db8aa629eace10a40637da753dfc0687baa138e47a5f5eeabf7648e014712",
+        "raw_sha256_with_timers": "a797f553816a1c104e5fd72d48e273e6bb77d712304b7cf7a2d90cd833bb0298",
+        "retained_fields_sha256": "64a95792176e6adc968a0487c67bccec4d52cdf4e96a71c14ae2ac262e2d7804",
+        "switches": 19.0,
+        "timing_s": 47.53116499999942
+      },
+      {
+        "case": "daa1853202330f7e61f42b36e33e78e4dc1a1ed5336ed94289a7bad1b7615c3e",
+        "hit": true,
+        "min_margin": 0.14385631683808664,
+        "mode": "native",
+        "outcome": "COMPLETED_HIT",
+        "panel_sha": "5b3a097fd6014ef5d789ca21c33acdf376ddc92626ee5800caf37e81ad995f06",
+        "plans": 25,
+        "policy": "c54db8aa629eace10a40637da753dfc0687baa138e47a5f5eeabf7648e014712",
+        "raw_sha256_with_timers": "35e12c1b477cdbfde975ceda343f9e7f9f678eda5e7f33357e38a0ebf407400d",
+        "retained_fields_sha256": "64a95792176e6adc968a0487c67bccec4d52cdf4e96a71c14ae2ac262e2d7804",
+        "switches": 19.0,
+        "timing_s": 26.367902800000593
+      }
+    ],
+    "purpose": "separate smoke panel only; not counted in either formal survey"
+  },
+  "paired_parent": "77a8899a139498f72ec82a7352cecb1c0e5f93ac",
+  "physics_parent": "8a226cd23fa53c60ba52d5da9e06aae24ee915c4",
+  "platform": "Windows",
+  "prototype_groups": {
+    "all": {
+      "base_cpu": 409.328125,
+      "base_s": 423.25779929999953,
+      "fast_cpu": 227.03125,
+      "fast_s": 236.24409760000162,
+      "labels": 50,
+      "n": 11,
+      "saving_pct": 44.1843486426685,
+      "speedup": 1.7916121655519262,
+      "steps": 3427,
+      "switches": 126
+    },
+    "net": {
+      "base_cpu": 298.578125,
+      "base_s": 310.2559033999996,
+      "fast_cpu": 158.078125,
+      "fast_s": 164.99451320000207,
+      "labels": 0,
+      "n": 9,
+      "saving_pct": 46.81986341214538,
+      "speedup": 1.8804013380973188,
+      "steps": 2627,
+      "switches": 109
+    },
+    "net_full": {
+      "base_cpu": 135.984375,
+      "base_s": 141.54586329999984,
+      "fast_cpu": 68.078125,
+      "fast_s": 71.40698480000083,
+      "labels": 0,
+      "n": 3,
+      "saving_pct": 49.55205109127275,
+      "speedup": 1.9822411448466342,
+      "steps": 1200,
+      "switches": 20
+    },
+    "net_violation": {
+      "base_cpu": 162.59375,
+      "base_s": 168.7100400999998,
+      "fast_cpu": 90.0,
+      "fast_s": 93.58752840000125,
+      "labels": 0,
+      "n": 6,
+      "saving_pct": 44.52758807683944,
+      "speedup": 1.802697891314304,
+      "steps": 1427,
+      "switches": 89
+    },
+    "student": {
+      "base_cpu": 55.984375,
+      "base_s": 56.461941900000056,
+      "fast_cpu": 34.640625,
+      "fast_s": 35.57848169999943,
+      "labels": 25,
+      "n": 1,
+      "saving_pct": 36.98679056591323,
+      "speedup": 1.5869688418997645,
+      "steps": 400,
+      "switches": 9
+    },
+    "teacher": {
+      "base_cpu": 54.765625,
+      "base_s": 56.53995399999985,
+      "fast_cpu": 34.3125,
+      "fast_s": 35.67110270000012,
+      "labels": 25,
+      "n": 1,
+      "saving_pct": 36.909919134351945,
+      "speedup": 1.585035216755429,
+      "steps": 400,
+      "switches": 8
+    }
+  },
+  "prototype_note": "Original local engineering measurements before integration. The net and all groups are aggregates. Do not add them a second time.",
+  "python": "3.11.5",
+  "schema": "paired-speed-regression/1",
+  "tests": {
+    "paired_fixed_native": 26,
+    "paired_morph_checked": 21,
+    "test_certificate_commit": 26
+  },
+  "tests_note": "The paired suites overlap. The flight timing probes preceded the final sticky error guard. Packaged smoke checks use the specified code commit.",
+  "time_basis": "Windows single-worker wall seconds; concurrent local tests, no 48-worker benchmark",
+  "timings_excluded": [
+    "wall_s",
+    "recording_wall_s",
+    "inference_wall_s",
+    "optimization_wall_s",
+    "teacher_s"
+  ],
+  "version": "7b029e93245ec25a95950ee01067848566330923"
+}
