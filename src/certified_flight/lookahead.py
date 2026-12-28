@@ -55,7 +55,8 @@ class LoadRecoveryBaseline(PhysicalBaseline):
             else:
                 hi = a
         return (self.features.project(np.full(6, (lo+hi)/2), c['alpha_prev']),
-                dict(supported=True, target_load=target, kind='PHYSICAL_RECOVERY_SEED'))
+                dict(supported=True, empirical_support=False, source='PHYSICAL_RECOVERY_SEED',
+                     target_load=target, kind='PHYSICAL_RECOVERY_SEED'))
 
 
 class LookaheadGuard:
@@ -262,7 +263,7 @@ class LookaheadGuard:
                 old_budget = self.corrector.budget
                 self.corrector.budget = min(old_budget, max(1e-9, deadline-time.perf_counter()))
                 try:
-                    corrected = self.corrector.correct(context, proposal)
+                    corrected = self.corrector.correct(context, proposal, input_source='LOOKAHEAD_OFFSET')
                 finally:
                     self.corrector.budget = old_budget
                 correction = corrected.diagnostics

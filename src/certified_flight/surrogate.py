@@ -118,7 +118,8 @@ class PhysicalBaseline:
         pred = self.features.baseline(c, head)
         if not np.isfinite(pred).all():
             raise OracleRequired('NONFINITE_BASELINE_OUTPUT', c, head)
-        return pred, {'supported': True, 'raw_output': pred.tolist(),
+        return pred, {'supported': True, 'empirical_support': False, 'source': 'PHYSICS_BASELINE',
+                      'raw_output': pred.tolist(),
                       'support_basis': 'No learned coverage model; physical domain and dense execution audit only.'}
 
 
@@ -181,7 +182,8 @@ class SurrogateController:
             output = raw
         else:
             output = self.features.project(raw, c['alpha_prev'])
-        return output, dict(coverage, raw_output=raw.tolist(), projection_max_rad=float(np.max(abs(output-raw))))
+        return output, dict(coverage, empirical_support=True, source='NETWORK',
+                            raw_output=raw.tolist(), projection_max_rad=float(np.max(abs(output-raw))))
 
     @classmethod
     def load(cls, path, db, mission, config, coupled_files):
@@ -260,5 +262,6 @@ class PhysicsOnRefusal:
             refusal = dict(reason=exc.reason, diagnostics=exc.diagnostics)
         output, diag = self.baseline.predict(c, head)
         self.used.append(dict(head=head, t=c['t'], reason=refusal['reason']))
-        return output, dict(diag, supported=True, support_basis='PHYSICS_BASELINE_ON_SURROGATE_OOD',
+        return output, dict(diag, supported=True, source='PHYSICS_BASELINE_ON_OOD',
+                            support_basis='PHYSICS_BASELINE_ON_SURROGATE_OOD',
                             empirical_support=False, surrogate_refusal=refusal['reason'])

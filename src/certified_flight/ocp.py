@@ -336,5 +336,6 @@ class OracleController:
             if not np.allclose(plan.times[:7], np.arange(7)*.5, rtol=0, atol=1e-12):
                 raise OracleRequired('TRUE_OCP_EXECUTION_GRID_MISMATCH', c, head, summary)
             output = plan.alpha[:6].copy()
-        return output, dict(supported=True, support_basis='TRUE_OCP_DUAL_GRID_AUDIT',
+        return output, dict(supported=True, empirical_support=False, source='TRUE_OCP',
+                            support_basis='TRUE_OCP_DUAL_GRID_AUDIT',
                             solver_status=plan.status, solve_wall_s=wall, raw_output=output.tolist())
