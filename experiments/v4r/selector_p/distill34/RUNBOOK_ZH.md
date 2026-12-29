@@ -70,3 +70,9 @@ python improve38.py G
 - train 内的按格留出只表示选择器层面的诊断。辅助模型已经接触过首批拟合数据。readlive37.py 逐步重放冻结选择器选择到的实际后缀，可用于重算历史记录中的拟合任务。不应将这类结果作为新场景的部署成功率。
 - 预先冻结的筛选条件见 SELECTION_ZH.md。development、focus_dev 的 I 与 T 用 population.py 运行，J 用 evaluate34.py 模型名 组名 运行。每个提交筛选的候选都要模拟两组。account39.py 组名 模型名列表 核对原始记录并作描述性拆分。confirm36.py 模型名列表 只给出规则分数，附加 --freeze 将唯一研究候选锁入 freeze/confirm.json，禁止覆盖。任何新的拟合设想不能继承既有确认分区的结论。
 - 确认分区只允许此单一候选。先生成 I 与 T 再执行 evaluate34.py confirm 组名，复查命令为 account39.py 组名 confirm。lineage39.py 在 archive 及两组既有配对后缀审计均完成后汇总 463 例与 530 例历史任务。主检验和描述性比较的分工见 protocol.md 和 ENDPOINTS_ZH.md。
+
+## 对历史独赢任务的进一步复飞
+
+优先使用 reflight39.py 对拟合分区中原教师独赢的全部 166 个任务另从 0 秒复飞，同一冻结策略不得访问已知结局。完成后核对决策、请求、认证和实际轨迹能否与相应的训练分支逐条吻合。待 archive 完成后用 lineage39.py --direct 生成 reports/win_sets39_full 的完整历史对照。此时整个 463 和 530 的并集均有独立启动的飞行记录，涉及训练的 166 例仍然标注为拟合内案例。
+
+bridge39.py 将剩余速度裕量、提前保留制动余量和末段双变量调节放到同一个可观测的规则中。rule 为直接使用，increment、veto、screened、evidence 对同一规则作回报驱动的修订。所有方法共用相同的离线响应估计。选择器的回报证据和强规则的命中数需要分别报告。

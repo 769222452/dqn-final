@@ -96,15 +96,24 @@ def measure(z):
           ==ans['current_T']+ans['T_gain']-ans['T_loss']==ans['n']-ans['historical_uncovered'],'balance')
     return ans
 
-def main():
+def main(direct=False):
     b=ev.artifact('confirm')
     check(b['description']['selection_version']==sha(Path(confirm36.__file__).read_bytes()) and
           b['description']['winner']==confirm36.best(b['description']['audit_candidates']),'wrong final decision')
     z=[];inputs={}
+    if direct:
+        import reflight39 as live
+        rec=live.audit()
+        p=D/'reports'/live.RUN/'pairs.csv'
+        joint={r['seed']:r for r in readt(p)}
+        check(len(joint)==len(rec)==166 and {r['seed']for r in rec}==set(joint),'reflight set')
+        inputs[live.RUN]=sha(p.read_bytes())
     for g,old in registered().items():
-        mode,q,inputs[g]=load_rows(g,'confirm')
+        if direct and g!='archive':
+            mode,q='fitted_full',joint
+        else:mode,q,inputs[g]=load_rows(g,'confirm')
         z.extend(transform(x,q[s],g,mode)for s,x in sorted(old.items()))
-    out=D/'reports/win_sets39'
+    out=D/'reports'/('win_sets39_full' if direct else 'win_sets39')
     table(out/'reconciled.csv',z)
     uncovered=[r for r in z if not r['current_J']]
     if uncovered:table(out/'uncovered.csv',uncovered)
@@ -118,6 +127,9 @@ def main():
         for k,x in cmp.by(z,'original').items()for s,p in cmp.by(x,'status').items()for d,v in cmp.by(p,'direction').items()])
     save(out/'identity.json',dict(inputs=inputs,source=population.SOURCE,entry=sha(Path(__file__).read_bytes()),
         candidate=digest(b),policy=b['policy_sha'],total=measure(z),
-        scope='Legacy selected rows, including fitted continuations. Not an independent deployment rate.'))
+        scope='Legacy selected rows including fitted tasks. Not an independent deployment rate.',full_flights=direct))
     for r in grp:print(r['original'],r['status'],'I/T/J/n',*(r[k]for k in ('current_I','current_T','current_J','n')))
-if __name__=='__main__':main()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--direct',action='store_true')
+    main(parser.parse_args().direct)
