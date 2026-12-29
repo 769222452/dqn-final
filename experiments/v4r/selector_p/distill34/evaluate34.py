@@ -7,8 +7,8 @@ import importlib
 import argparse
 
 def codebook(modules):
-    check(all(x.isidentifier() and x.endswith('34') for x in modules),'program modules')
-    return {x:sha((D/(x+'.py')).read_bytes())for x in sorted(set(modules)|{'student34','evaluate34','compare34'})}
+    check(modules and all(isinstance(x,str) and x.isidentifier() and x.endswith(('34','35','36','37','38','39')) or x=='population' for x in modules),'program modules')
+    return {x:sha((D/(x+'.py')).read_bytes())for x in sorted(set(modules)|{'student34','evaluate34','compare34','population'})}
 
 def freeze(name,policy,entry,modules,training,extra=None):
     check(name.isidentifier() and entry in modules,'model id')
