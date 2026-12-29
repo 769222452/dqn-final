@@ -1,26 +1,30 @@
 """Causally indexed menu and training data for finite-horizon return fitting."""
 from bench import *
-import mix36, energy35, improve36, improve37, coast37, population, student34
+import mix36, energy35, improve36, improve37, improve38, coast37, population, student34
 import value35 as val, sweep35
 from learn34 import at
 from response34 import variables,level
 
-SOURCES=mix36.SOURCES+('coast37','improve37','bank37')
+SOURCES=mix36.SOURCES+('coast37','improve37','improve38','bank37')
 
 def clock(spec):
     r=val.choice_clock(spec['base'])
     if spec['ramp']:r.update({k:improve37.clock(k)for k in improve37.ARMS})
+    if spec.get('memory'):r.update({k:improve38.clock(k) for k in improve38.ARMS})
     return r
 
 def enabled(k,p):
     if k in improve36.ARMS:return improve36.eligible(p)
     if k in improve37.ARMS:return improve37.eligible(p)
+    if k in improve38.ARMS:return improve38.eligible(p)
     return True
 
 def program_table(spec):
     programs=mix36.act_table(spec['base'])
     if spec['ramp']:
         programs.update({k:improve37.program(k,spec['ramp'])for k in improve37.ARMS})
+    if spec.get('memory'):
+        programs.update({k:improve38.program(k,spec['memory'])for k in improve38.ARMS})
     check(set(programs)==set(clock(spec)),'menu mismatch')
     return programs
 
@@ -54,12 +58,12 @@ def features(p,prior,coef):
     check(value.shape==(53,) and np.isfinite(value).all(),'feature shape')
     return value
 
-def verify_extra(x,z,key,r,aux):
+def verify_extra(x,z,key,r,aux,program):
     uid,rs=aux
     seed=x['seed'];b=rs[key];u=unpack(uid,key,b['sha'])
     student34.identical(z,u)
-    check(set(b['trials'])==set(improve37.ARMS),'partial panel')
-    for a in improve37.ARMS:
+    check(set(b['trials'])==set(program.ARMS),'partial panel')
+    for a in program.ARMS:
         t=b['trials'][a]
         v=u['trials'][a]
         check(v is not None and t['status'] in ('MEASURED','UNCHANGED'),'missing early trial')
@@ -69,32 +73,36 @@ def verify_extra(x,z,key,r,aux):
               (t['status']=='UNCHANGED')==(t['adv'] is None),'trial discrepancy')
         r['trials'][a]=t
 
-def build(groups,ramp=True):
+def build(groups,ramp=True,memory=False):
     base,rows=mix36.inputs(groups)
     aux=improve37.material()
     seeds={r['seed']:r for r in rows}
-    spec=dict(base=base,ramp=aux if ramp else None,coast=aux['coast'])
+    spec=dict(base=base,ramp=aux if ramp else None,coast=aux['coast'],memory=improve38.material() if memory else None)
     ids=mix36.sources(groups,base)
     ids['early_historical']=verified('early_historical')[0]
     clocks=clock(spec)
     beta=np.asarray(spec['coast']['coef'])
     for g in groups:
         uid,r=verified(g,True)
-        if ramp:
-            side='ramp_'+g
+        subgroups=[]
+        for mode,program in [('ramp',improve37),('memory',improve38)]:
+            if not spec[mode]:continue
+            side=mode+'_'+g
             panel=read(D/'runs'/side/'plan.json')
             extra=verified(side,True)
             ids[side]=extra[0]
-            check(panel['group']==g and panel['module']=='improve37' and panel['reference']==uid and
-                  panel['binding']==buildid() and panel['files']==sweep35.signature('improve37') and panel['aux']==aux,
+            check(panel['group']==g and panel['module']==program.__name__ and panel['reference']==uid and
+                  panel['binding']==buildid() and panel['files']==sweep35.signature(program.__name__) and panel['aux']==spec[mode],
                   'wrong conditional panel')
-            check(panel['tasks']==improve37.coverage(g) and
+            check(panel['tasks']==program.coverage(g) and
                   set(extra[1])=={q['seed']+'_B'for q in panel['tasks']},'missing task')
+            subgroups.append((extra,program))
         for x in population.cases(g):
             s=x['seed'];k=s+'_I'
             u=unpack(uid,k,r[k]['sha']);z=seeds[s]
             seq=u['decisions']
-            if ramp and s+'_B' in extra[1]:verify_extra(x,u,s+'_B',z,extra)
+            for extra,program in subgroups:
+                if s+'_B' in extra[1]:verify_extra(x,u,s+'_B',z,extra,program)
             z['inputs']={}
             z['menu']={}
             for j in sorted(set(clocks.values())):
@@ -115,6 +123,7 @@ def build(groups,ramp=True):
     return spec,rows,ids
 
 def where(key,g):
+    if key in improve38.ARMS:return 'memory_'+g
     if key in improve37.ARMS:return 'ramp_'+g
     if key in improve36.ARMS:return 'early_'+g
     return 'energy_'+g

@@ -7,12 +7,12 @@ import bank37, compare34, evaluate34, population, replay35, student34, value35
 import argparse
 
 def sources(b,group):
-    check(group in population.LEARN and b['entry'] in ('value35','mix36','return37'),'training replay only')
+    check(group in population.LEARN and b['entry'] in ('value35','mix36','return37','rule37'),'training replay only')
     if b['entry']=='value35' and b['policy']['spec']['family']=='34':
         check(group=='historical','pilot did not cover this training cohort')
         main='pilot'
     else:main='energy_'+group
-    names=[name for name in (main,'early_'+group,'ramp_'+group) if name in b['training']]
+    names=[name for name in (main,'early_'+group,'ramp_'+group,'memory_'+group) if name in b['training']]
     check(main in names,'not trained here')
     options={}
     for name in names:

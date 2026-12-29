@@ -28,8 +28,8 @@ def ceiling(rows,spec):
                 helpful=' '.join(wins) if not b['hit'] else '',harmful=' '.join(harms)))
     return z
 
-def cv(name,groups,ramp):
-    spec,rows,ids=bank.build(groups,ramp)
+def cv(name,groups,ramp,memory=False):
+    spec,rows,ids=bank.build(groups,ramp,memory)
     settings=r.settings()
     out=D/'reports'/name
     best=ceiling(rows,spec)
@@ -54,16 +54,16 @@ def cv(name,groups,ramp):
     for q in allstats:
         print(*(q[k]for k in ('method','I','T','J','gain','loss','Tgain','both_miss_gain','lostS','short_gain','unsafe','early')))
 
-def freeze(name,groups,ramp,key):
+def freeze(name,groups,ramp,key,memory=False):
     check(name!='confirm','one-shot confirmation separately')
-    spec,rows,ids=bank.build(groups,ramp)
+    spec,rows,ids=bank.build(groups,ramp,memory)
     s=r.settings()[key]
     log=[]
     heads,later=r.fit(rows,spec,{key:s},record=log,export=True)
     table(D/'freeze'/(name+'_wait.csv'),log)
     p=dict(spec=spec,setting=s,heads=r.encode_heads(heads[key]))
     b=evaluate34.freeze(name,p,'return37',r.SOURCES,ids,
-       dict(method=key,groups=groups,ramp=ramp,n=len(rows),screen=sha(Path(__file__).read_bytes())))
+       dict(method=key,groups=groups,ramp=ramp,memory=memory,n=len(rows),screen=sha(Path(__file__).read_bytes())))
     print('frozen research candidate',name,b['policy_sha'])
 
 if __name__=='__main__':
@@ -71,7 +71,8 @@ if __name__=='__main__':
     arg.add_argument('name')
     arg.add_argument('groups',nargs='+',choices=population.LEARN)
     arg.add_argument('--no-ramp',action='store_true')
+    arg.add_argument('--memory',action='store_true')
     arg.add_argument('--freeze',choices=tuple(r.settings()))
     a=arg.parse_args()
-    if a.freeze:freeze(a.name,a.groups,not a.no_ramp,a.freeze)
-    else:cv(a.name,a.groups,not a.no_ramp)
+    if a.freeze:freeze(a.name,a.groups,not a.no_ramp,a.freeze,a.memory)
+    else:cv(a.name,a.groups,not a.no_ramp,a.memory)
