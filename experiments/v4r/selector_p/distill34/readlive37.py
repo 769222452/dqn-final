@@ -7,7 +7,7 @@ import bank37, compare34, evaluate34, population, replay35, student34, value35
 import argparse
 
 def sources(b,group):
-    check(group in population.LEARN and b['entry'] in ('value35','mix36','return37','rule37'),'training replay only')
+    check(group in population.LEARN and b['entry'] in ('value35','mix36','return37','rule37','contrast39'),'training replay only')
     if b['entry']=='value35' and b['policy']['spec']['family']=='34':
         check(group=='historical','pilot did not cover this training cohort')
         main='pilot'
