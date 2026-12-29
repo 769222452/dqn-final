@@ -19,7 +19,7 @@ def folds(rows):
 def prepare(runs,arms):
     rows=[]
     for k in runs:
-        z=l.rows_of(k)
+        z=l.rows_of(k,arms)
         rows.extend(z)
     check(len(rows)==len({r['seed']for r in rows}),'repeat case')
     check(all(set(arms)<=set(r['trials']) for r in rows),'all considered options must have trials')

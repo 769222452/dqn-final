@@ -36,7 +36,8 @@ def features(p,previous):
     check(len(x)==26 and np.isfinite(x).all(),'invalid input')
     return x
 
-def rows_of(run):
+def rows_of(run,allowed=options34.DEFAULT):
+    check(allowed and set(allowed)<=set(options34.DEFAULT),'exclude diagnostic-only programs')
     uid,rr=verified(run,True)
     plan=read(D/'runs'/run/'plan.json')
     from population import LEARN
@@ -47,7 +48,8 @@ def rows_of(run):
         u=unpack(uid,b['key'],b['sha'])
         decisions=u['decisions']
         a={}
-        for k,r in b['trials'].items():
+        trials={k:b['trials'][k]for k in allowed}
+        for k,r in trials.items():
             j=options34.PROGRAMS[k][0]
             if len(decisions)<=j:
                 check(r['status']=='NOT_REACHED','missing status')
@@ -56,7 +58,7 @@ def rows_of(run):
             check(r['status'] in ('MEASURED','UNCHANGED'),'missing branch')
             check((r['status']=='MEASURED' and r['adv']==r['G']-b['G']) or
                 (r['status']=='UNCHANGED' and r['adv'] is None and r['G']==b['G']),'invalid advantage')
-        rows.append(dict(seed=x['seed'],tile=x['tile'],run=run,obs=a,base={k:v for k,v in b.items()if k!='trials'},trials=b['trials']))
+        rows.append(dict(seed=x['seed'],tile=x['tile'],run=run,obs=a,base={k:v for k,v in b.items()if k!='trials'},trials=trials))
     return rows
 def kernel(X,Y):
     d=np.maximum(0.,np.sum(X*X,axis=1)[:,None]+np.sum(Y*Y,axis=1)-2*X@Y.T)
