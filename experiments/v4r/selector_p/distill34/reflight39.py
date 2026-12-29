@@ -5,7 +5,7 @@ checked only after the autonomous run. A policy cannot see that branch at runtim
 """
 from bench import *
 import argparse, population,bank37, student34, confirm36, evaluate34 as ev, compare34 as cmp
-import advance39
+import advance39,clock39
 
 RUN='refly_confirm_fit_wins'
 FIT=('historical','rescue_fit')
@@ -38,7 +38,7 @@ def freeze():
     bases={g:cmp.source(g,False)[0] for g in FIT}
     check(all(b['training'].get(g)==u for g,u in bases.items()),'group not used in training')
     return dict(selected=b['policy_sha'],candidate=digest(b),tasks=jobs,groups=index,baseline=bases,source=population.SOURCE,
-        scope='complete new overlap flights, still in sample',code=ev.codebook(('reflight39','bank37','confirm36','student34','advance39')))
+        scope='complete new overlap flights, still in sample',code=ev.codebook(('reflight39','bank37','confirm36','student34','advance39','clock39')))
 
 def verify_same(src,u,chosen):
     a=[e['method']for e in u['events34']]
@@ -56,7 +56,7 @@ def audit():
     pairs={}
     sources={}
     for g in FIT:
-        for name in (g,'energy_'+g,'early_'+g,'ramp_'+g,'memory_'+g,'advance_'+g):
+        for name in (g,'energy_'+g,'early_'+g,'ramp_'+g,'memory_'+g,'advance_'+g,'clock_'+g):
             if name in b['training']:
                 sources[name]=verified(name,True)
                 check(sources[name][0]==b['training'][name],'physical references changed')
@@ -69,7 +69,7 @@ def audit():
         check(u['frozen_id']==p['candidate'] and q['method']=='J' and q['tile']==x['tile'] and
               q['seed']==s and all(q[k]==v for k,v in row(u).items()),'candidate evidence')
         action=u['events34'][0]['method'] if u['events34']else None
-        source=('advance_'+g if action in advance39.ARMS else bank37.where(action,g)) if action else g
+        source=source_for(action,g)
         check(source in sources,'program was not trained here')
         tag=s+('_B' if action else '_I')
         rid,rr=sources[source]
@@ -90,6 +90,12 @@ def audit():
     print('Past teacher-only fit tasks all re-flown from 0 s. Exact branch reproductions',len(out),
       'I T J',*(totals['stats'][k+'_hit']for k in 'ITJ'))
     return ordered
+
+def source_for(action,g):
+    if not action:return g
+    if action in advance39.ARMS:return 'advance_'+g
+    if action in clock39.ARMS:return 'clock_'+g
+    return bank37.where(action,g)
 
 def main():
     p=argparse.ArgumentParser()
