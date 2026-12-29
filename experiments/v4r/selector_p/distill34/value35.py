@@ -17,6 +17,10 @@ def library(spec):
     return options34 if spec['family']=='34' else energy35
 def choice_clock(spec):
     if spec['family']=='34':return options34.clocks(spec['arms'])
+    if spec['family']=='36':
+        import improve36
+        return {k:(improve36.clock(k) if k in improve36.ARMS else energy35.clock(k)) for k in spec['arms']}
+    check(spec['family']=='35','unsupported family')
     return {k:energy35.clock(k)for k in spec['arms']}
 
 def representation(p,prior):
@@ -109,7 +113,8 @@ def fit_heads(rows,spec,wait=None):
         block={}
         K=gram(x,x)
         for a in arms:
-            idx=[i for i,r in enumerate(subset) if r['trials'][a]['status']=='MEASURED']
+            exposed=[i for i,r in enumerate(subset) if a not in r.get('disabled',())]
+            idx=[i for i in exposed if subset[i]['trials'][a]['status']=='MEASURED']
             if len(idx)<10:continue
             Y=np.array([score_outcomes(subset[i],a,wait.get((subset[i]['seed'],j))if wait else None) for i in idx])
             mat=K[idx][:,idx]+.25*np.eye(len(idx))
@@ -158,7 +163,15 @@ def settings():
         ('strict',(.30,.38,2,.78,.065,.7,.50,2.,.40,.35))]}
 
 def infer(rows,heads):
-    return {r['seed']:{j:evaluate_head(heads[str(j)],v) for j,v in sorted(r['x'].items()) if str(j) in heads} for r in rows}
+    out={}
+    for r in rows:
+        choices={}
+        for j,v in sorted(r['x'].items()):
+            if str(j) in heads:
+                p=evaluate_head(heads[str(j)],v)
+                choices[j]={a:y for a,y in p.items() if a not in r.get('disabled',())}
+        out[r['seed']]=choices
+    return out
 
 def wait_map(rows,values,setting):
     waits={}
@@ -187,6 +200,7 @@ def first(vals,setting):
 
 def actor(model):
     spec=model['spec']
+    check(spec['family'] in ('34','35'),'use the proper deployment module')
     clock=choice_clock(spec)
     policies={a:(options34.fixed(a,spec['aux']) if spec['family']=='34'
                else energy35.program(a,spec['aux'])) for a in clock}

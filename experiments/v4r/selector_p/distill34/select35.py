@@ -48,7 +48,7 @@ def cv(spec,rows):
         preds=val.infer(te,base)
         for r in te:
             for a in spec['arms']:
-                opt=a if clock[a] in r['x'] else None
+                opt=a if clock[a] in r['x'] and a not in r.get('disabled',()) else None
                 stats.append(score(r,'constant_'+a,opt,i))
         for label,setting in val.settings().items():
             second,_=val.improve(tr,spec,setting)
