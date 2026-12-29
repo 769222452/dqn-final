@@ -43,7 +43,7 @@ def collect(group):
     folder=D/'reports'/root
     table(folder/'pair576.csv',records)
     if flow:table(folder/'changes576.csv',flow)
-    save(folder/'check576.json',dict(src=parent,run=data,reader=sha(Path(__file__).read_bytes()),
+    save(folder/'check576b.json',dict(src=parent,run=data,reader=sha(Path(__file__).read_bytes()),
         counts=dict(Counter(x['status']for x in records)),n=len(rr)))
     return records
 
@@ -82,6 +82,6 @@ def draw(z):
     total=[sum(r[h]for r in z)for h in ('I','T','J')]
     f.text(.035,.197,'原学生     教师      576 秒干预',fontsize=11,color=GREY)
     f.text(.036,.124,f'{total[0]}        {total[1]}          {total[2]}',fontsize=14,weight='bold')
-    f.text(.018,.025,'预测值来自不再主动制动的延续模型，仅用于解释。此组不含学生独赢任务，不能据此判断独赢保持率或全域提升。',fontsize=10,color=GREY)
-    emit(f,'intervention_576')
+    f.text(.018,.025,'坐标为保持零制动请求时的预测误差，颜色取自完整闭环仿真。此组不含学生独赢任务，不能据此判断独赢保持率或全域提升。',fontsize=10,color=GREY)
+    emit(f,'paired_576')
 if __name__=='__main__':draw(collect('rescue_fit'))
