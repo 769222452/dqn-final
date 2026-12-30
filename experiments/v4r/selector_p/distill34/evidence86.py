@@ -62,6 +62,16 @@ def recovered():
            middle_late_F=f,early_K=k,opposite_replay_L=l,flown=int(r['flown']),first=r['early'],
            down=dual[s]['arm']if s in dual else ''))
     data=[dict(I=i,T=t,J=j,F=f,K=k,L=l,count=n)for (i,t,j,f,k,l),n in sorted(groups.items())]
+    # Set membership is fixed by I and T alone. In particular, the two cases
+    # where both succeeded and J failed remain in the I/T intersection.
+    by_original=[]
+    for i,t in ((1,1),(1,0),(0,1),(0,0)):
+        rows=[r for r in data if (r['I'],r['T'])==(i,t)]
+        by_original.append(dict(I=i,T=t,n=sum(r['count'] for r in rows),
+             **{m+'_hit':sum(r['count']*r[m] for r in rows) for m in 'JFKL'}))
+    check([(r['n'],r['J_hit']) for r in by_original]==[(776,774),(36,36),(55,49),(221,38)],'original strata')
+    check(sum(r['n']for r in by_original)==len(archive)and sum(r['n']for r in by_original if r['I']or r['T'])==867,'strata denominator')
+    table(PLACE/'retention_by_original.csv',by_original)
     check([sum(row[m]*row['count']for row in data)for m in 'ITJFKL']==[812,831,897,905,908,910],'old result check')
     check(sum(row['count']for row in data if (row['I'] or row['T']) and not row['K'])==0,'old losses')
     table(PLACE/'historical_joint.csv',data);table(PLACE/'historical_cases.csv',transitions)
