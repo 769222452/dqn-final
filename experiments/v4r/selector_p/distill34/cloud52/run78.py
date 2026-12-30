@@ -32,6 +32,9 @@ def choose(arm):
     if rec['version']==80:
         import first80
         return first80.actor(j,m,rec['config'])
+    if rec['version']==81:
+        import select81
+        return select81.actor(j,m,rec['config'])
     raise ValueError('unknown frozen version')
 
 r.actor76=choose
