@@ -7,6 +7,8 @@ different snapshot or change the source repository.
 from pathlib import Path, PurePosixPath
 import argparse
 import hashlib
+import io
+import os
 import shutil
 import subprocess
 import zipfile
@@ -18,7 +20,8 @@ SCOPE='experiments/v4r/selector_p'
 
 
 def git(*args):
-    return subprocess.check_output(['git','-C',str(ROOT),*args])
+    env=dict(os.environ,GIT_NO_LAZY_FETCH='1',GIT_TERMINAL_PROMPT='0')
+    return subprocess.check_output(['git','-C',str(ROOT),*args],env=env)
 
 
 def file_digest(path):
@@ -91,6 +94,23 @@ def vault_inventory(done):
                 bytes=sum(r['bytes']for r in proofs.values()))
 
 
+def local_zip(root,commit,ids):
+    """Pack only checked-out files that match Git, avoiding partial-clone network reads."""
+    raw=io.BytesIO()
+    root=Path(root).resolve()
+    with zipfile.ZipFile(raw,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+        z.comment=commit.encode('ascii')
+        for name,expected in sorted(ids.items()):
+            p=root/name
+            check(p.resolve().is_relative_to(root) and not p.is_symlink()and p.is_file()
+                  and not PurePosixPath(name).is_absolute() and '..' not in PurePosixPath(name).parts and
+                  '\\' not in name,'invalid archive path')
+            content=p.read_bytes()
+            check(oid(content)==expected,'worktree byte mismatch '+name)
+            z.writestr(name,content)
+    return raw.getvalue()
+
+
 def snapshot():
     commit=git('rev-parse','HEAD').decode().strip()
     check(not git('status','--porcelain=v1','--',SCOPE).strip(),'dirty tree')
@@ -102,9 +122,10 @@ def snapshot():
     stem='P34_'+commit[:12]
     path=VAULT/(stem+'.zip')
     if not path.exists():
+        content=local_zip(ROOT,commit,m)
         with path.open('xb') as f:
-            subprocess.run(['git','-C',str(ROOT),'archive','--format=zip',commit,'--',SCOPE],
-                           stdout=f,check=True)
+            f.write(content)
+        del content
     evidence=inspect(path,m,commit)
     ref=VAULT/(stem+'.manifest.json')
     save(ref,dict(commit=commit,scope=SCOPE,archive=path.name,zip=evidence,vault=status))
