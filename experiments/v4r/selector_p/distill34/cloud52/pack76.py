@@ -22,6 +22,10 @@ def pack(tag,work,cache,more=()):
     sb=base['run52.sbatch'].replace(b'run52.sbatch',b'run76.sbatch').replace(b'p52_audit',b'p76_'+tag.encode())
     sb=sb.replace(b'04:00:00',b'01:00:00' if len(z['tasks'])*len(z['arms'])<4000 else b'03:00:00')
     check(b'run76.py'in inside and b'--cpus-per-task=48' in sb and b'run76.sbatch'in sb,'T6 entrypoint')
+    check(('recipes' in z)==('cloud52/run78.py' in more),'incorrect experiment runner')
+    if 'recipes' in z:
+        inside=inside.replace(b'cloud52/run76.py',b'cloud52/run78.py')
+        check(b'cloud52/run78.py'in inside,'deployment entrypoint')
     files={'inside.sh':inside,'run76.sbatch':sb,'study76.json':enc(z)}
     for name in ['pulse76.py','cloud52/run76.py','safety63.py',*more]:
         check(re.fullmatch(r'[\w/-]+\.(py|json|npz|gz)',name) and not name.startswith('/') and
