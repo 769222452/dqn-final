@@ -1,5 +1,9 @@
 # Certified rollout policy iteration for a morphing waverider
 
+**V4R integrated control branch · 2026-12-30** · [中文运行说明与验证范围](README_V4R_CONTROL_ZH.md) · [Replay CLI](run_v4r_control.py) · [Paired acceleration](README_V4R_PAIRED_PERF_ZH.md)
+
+This branch combines the complete paired simulator with the retained P selector, frozen opening distillation, return-based student and experimental corrections. Use `python -B run_v4r_control.py verify` to check the frozen inputs. Research policies require explicit selection. Existing training and deployment defaults are unchanged.
+
 **Current learned-drag experiment (2026-12-08).** The frozen NN planner supplies labels for a two-head supervised student. DAgger-style aggregation produces three generations, followed by selection on development scenarios. The final comparison is the selected student system against the historical strong PC. [Implementation, reported results, and evidence limits (中文)](experiments/v4r/mbrl_policy_20261208/IMPLEMENTATION_AUDIT_ZH.md) · [Original protocol](experiments/v4r/mbrl_policy_20261208/PROTOCOL.md)
 
 ## Repository map (reorganised 2026-11-04)

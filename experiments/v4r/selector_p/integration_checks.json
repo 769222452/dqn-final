@@ -1,0 +1,313 @@
+{
+  "backend": {
+    "build": {
+      "abi": "paired_aero/1",
+      "compiler": "gcc.exe (x86_64-posix-seh-rev0, Built by MinGW-W64 project) 8.1.0",
+      "flags": [
+        "-O3",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-fno-fast-math",
+        "-ffp-contract=off",
+        "-fexcess-precision=standard",
+        "-shared",
+        "-mfpmath=sse",
+        "-msse2",
+        "-static-libgcc"
+      ],
+      "library": "paired_aero.dll",
+      "machine": "AMD64",
+      "numpy": "1.26.4",
+      "scipy": "1.17.1",
+      "sha256": "4354bc0564808be07a1d2aa5204bfdcd5f0f0fcadfcbab31c1d749ac212c4605",
+      "source_sha256": "19b10d49bcd0bd5953c36d7854e48dfb38caf791810668db58203b84c31316ba",
+      "system": "Windows"
+    },
+    "mode": "native",
+    "schema": "adaptive17/paired-aero/1"
+  },
+  "base_merge": "50ca4755c3debc697892e35374a0e428d436d5e6",
+  "casadi": "3.7.2",
+  "entry_point_sha256": "444a9983bee5162aa72fffebf80e549ba0a62b7d5615e1a6a0e0df2d5f51ce69",
+  "flights": [
+    {
+      "archive": null,
+      "arm": "I",
+      "case": {
+        "seed": "764780130",
+        "split": "fit",
+        "target_range_km": 2235.8483431,
+        "target_speed_mps": 1569.02877331,
+        "task": "cv17_fit_764780130_0",
+        "tile": "x3y9"
+      },
+      "panel": "dev",
+      "result": {
+        "G": -0.52693251129054,
+        "certificates": 400,
+        "d": -6.053036542410609,
+        "final_signal": "END",
+        "hit": 0,
+        "intervention": null,
+        "margin": 0.09259395000169224,
+        "passed": 400,
+        "q_margin": 0.09259395000169224,
+        "q_peak_kpa": 72.59248399986463,
+        "reason": "COMPLETED_MISS",
+        "sequence": "511b9740f13bdf28710c1db3e360753c68e33157adaa1234a506141db5ffcbed",
+        "switch": 5,
+        "time": 1200.0,
+        "trigger": null,
+        "truth_violating_steps": 0,
+        "v": -42.16452852615748,
+        "violation": 0,
+        "violations": ""
+      }
+    },
+    {
+      "archive": null,
+      "arm": "T",
+      "case": {
+        "seed": "764780130",
+        "split": "fit",
+        "target_range_km": 2235.8483431,
+        "target_speed_mps": 1569.02877331,
+        "task": "cv17_fit_764780130_0",
+        "tile": "x3y9"
+      },
+      "panel": "dev",
+      "result": {
+        "G": -0.38004431456097976,
+        "certificates": 400,
+        "d": -3.4136107644267213,
+        "final_signal": "END",
+        "hit": 0,
+        "intervention": null,
+        "margin": 0.12463010787643958,
+        "passed": 400,
+        "q_margin": 0.12463010787643958,
+        "q_peak_kpa": 70.02959136988483,
+        "reason": "COMPLETED_MISS",
+        "sequence": "27d40441b20a9c472acbca36f1786baec8e9a6940daeaa9ce70ecb65b589b5f2",
+        "switch": 9,
+        "time": 1200.0,
+        "trigger": null,
+        "truth_violating_steps": 0,
+        "v": -38.747204322371545,
+        "violation": 0,
+        "violations": ""
+      }
+    },
+    {
+      "archive": {
+        "absolute_difference": {
+          "G": 1.4338530363033897e-13,
+          "d": 9.094947017729282e-13,
+          "q_peak_kpa": 1.0999201549566351e-11,
+          "time": 0.0,
+          "v": 1.8189894035458565e-11
+        },
+        "different_fields": [],
+        "sequence_exact": false
+      },
+      "arm": "J",
+      "case": {
+        "seed": "764830202",
+        "split": "fit",
+        "target_range_km": 2182.94549407,
+        "target_speed_mps": 1508.63449405,
+        "task": "cv17_fit_764830202_0",
+        "tile": "x-1y7"
+      },
+      "panel": "refine",
+      "result": {
+        "G": -0.3727475387465222,
+        "certificates": 400,
+        "d": 6.383145261431764,
+        "final_signal": "END",
+        "hit": 0,
+        "intervention": "catch",
+        "margin": 0.11040751623529976,
+        "passed": 400,
+        "q_margin": 0.11040751623529976,
+        "q_peak_kpa": 71.16739870117601,
+        "reason": "COMPLETED_MISS",
+        "sequence": "64a7d68924cb680842a7adc0eb8b170963405cc5a903e0c25061f92c773e121a",
+        "switch": 7,
+        "time": 1200.0,
+        "trigger": 576,
+        "truth_violating_steps": 0,
+        "v": -27.16887559851648,
+        "violation": 0,
+        "violations": ""
+      }
+    },
+    {
+      "archive": {
+        "absolute_difference": {
+          "G": 1.4338530363033897e-13,
+          "d": 9.094947017729282e-13,
+          "q_peak_kpa": 1.0999201549566351e-11,
+          "time": 0.0,
+          "v": 1.8189894035458565e-11
+        },
+        "different_fields": [],
+        "sequence_exact": false
+      },
+      "arm": "F",
+      "case": {
+        "seed": "764830202",
+        "split": "fit",
+        "target_range_km": 2182.94549407,
+        "target_speed_mps": 1508.63449405,
+        "task": "cv17_fit_764830202_0",
+        "tile": "x-1y7"
+      },
+      "panel": "refine",
+      "result": {
+        "G": -0.3727475387465222,
+        "certificates": 400,
+        "d": 6.383145261431764,
+        "final_signal": "END",
+        "hit": 0,
+        "intervention": "catch",
+        "margin": 0.11040751623529976,
+        "passed": 400,
+        "q_margin": 0.11040751623529976,
+        "q_peak_kpa": 71.16739870117601,
+        "reason": "COMPLETED_MISS",
+        "sequence": "64a7d68924cb680842a7adc0eb8b170963405cc5a903e0c25061f92c773e121a",
+        "switch": 7,
+        "time": 1200.0,
+        "trigger": 576,
+        "truth_violating_steps": 0,
+        "v": -27.16887559851648,
+        "violation": 0,
+        "violations": ""
+      }
+    },
+    {
+      "archive": {
+        "absolute_difference": {
+          "G": 0.0,
+          "d": 4.547473508864641e-13,
+          "q_peak_kpa": 1.0530243343964685e-11,
+          "time": 0.0,
+          "v": 6.59383658785373e-12
+        },
+        "different_fields": [],
+        "sequence_exact": false
+      },
+      "arm": "K",
+      "case": {
+        "seed": "764780130",
+        "split": "fit",
+        "target_range_km": 2235.8483431,
+        "target_speed_mps": 1569.02877331,
+        "task": "cv17_fit_764780130_0",
+        "tile": "x3y9"
+      },
+      "panel": "dev",
+      "result": {
+        "G": 1.0,
+        "certificates": 400,
+        "d": 4.863873278803567,
+        "final_signal": "END",
+        "hit": 1,
+        "intervention": "catch",
+        "margin": 0.08860527884881608,
+        "passed": 400,
+        "q_margin": 0.08860527884881608,
+        "q_peak_kpa": 72.91157769209471,
+        "reason": "COMPLETED_HIT",
+        "sequence": "389076aca4085052f35b0cb14b9c6c2c488e531a103adf4883d06b0e8ef2a167",
+        "switch": 5,
+        "time": 1200.0,
+        "trigger": 576,
+        "truth_violating_steps": 0,
+        "v": -23.621132513778775,
+        "violation": 0,
+        "violations": ""
+      }
+    },
+    {
+      "archive": {
+        "absolute_difference": {
+          "G": 0.0,
+          "d": 1.3642420526593924e-12,
+          "q_peak_kpa": 1.5205614545266144e-12,
+          "time": 0.0,
+          "v": 1.0686562745831907e-11
+        },
+        "different_fields": [],
+        "sequence_exact": false
+      },
+      "arm": "L",
+      "case": {
+        "seed": "764830202",
+        "split": "fit",
+        "target_range_km": 2182.94549407,
+        "target_speed_mps": 1508.63449405,
+        "task": "cv17_fit_764830202_0",
+        "tile": "x-1y7"
+      },
+      "panel": "refine",
+      "result": {
+        "G": 1.0,
+        "certificates": 400,
+        "d": 4.298631501307682,
+        "final_signal": "END",
+        "hit": 1,
+        "intervention": "p76/p3_down",
+        "margin": 0.11044257061115992,
+        "passed": 400,
+        "q_margin": 0.11044257061115992,
+        "q_peak_kpa": 71.16459435110721,
+        "reason": "COMPLETED_HIT",
+        "sequence": "e73f78210b10f000624e537e9c2b5fbbe7b2c309f4b61e2a4b10a2afc9441c8d",
+        "switch": 5,
+        "time": 1200.0,
+        "trigger": 144,
+        "truth_violating_steps": 0,
+        "v": -22.32671158296216,
+        "violation": 0,
+        "violations": ""
+      }
+    }
+  ],
+  "integration": "6e3c12168fa94803dc5c58d8878666606ab00e172ab13a9b67c794424f7502dd",
+  "python": "3.11.5",
+  "scope": "Local Windows integration checks only. No training or final evaluation. The research suite uses external archive inputs.",
+  "smoke": {
+    "arm": "P",
+    "exact_local_replay": true,
+    "hit": true,
+    "id": "9cffaace27744b81cc59e9cf2b8e07512a610ae04b94460b84f502cfec7b8d90",
+    "seed": "58142206",
+    "steps": 400,
+    "switches": 8
+  },
+  "tests": [
+    {
+      "command": "python -B -m unittest discover -s . -p \"test*.py\"",
+      "cwd": "experiments/v4r/selector_p/distill34",
+      "passed": 332
+    },
+    {
+      "command": "python -B -m unittest discover -s experiments/v4r/selector_p -p test_retained.py",
+      "passed": 3
+    },
+    {
+      "command": "python -B -m pytest -q tests/test_certificate_commit.py --disable-warnings -p no:cacheprovider",
+      "env": {
+        "PYTHONPATH": "src"
+      },
+      "passed": 26
+    },
+    {
+      "command": "python -B -m unittest discover -s tests -p test_v4r_control_sync.py",
+      "passed": 5
+    }
+  ]
+}
