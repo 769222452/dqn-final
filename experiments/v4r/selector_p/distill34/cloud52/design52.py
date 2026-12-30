@@ -45,7 +45,7 @@ def check_spec(s):
         check(s['actor']=='physical' and list(panels)==['bridge52'] and len(panels['bridge52'])==16 and
               s['bridge'] is None,'bridge design')
         valid={x['seed']:x for x in population.cases('development')}
-        check(all(valid[x['seed']]==x for x in panels['bridge52']),'not a dev case')
+        check(all(valid.get(x['seed'])==x for x in panels['bridge52']),'not a dev case')
     else:
         check(s['actor']=='confirm' and s['bridge']['ok'] and s['bridge']['n']==48,'audit freeze')
         check(panels=={k:population.cases(k) for k in ('confirm','archive','focus_confirm')},'panels')
