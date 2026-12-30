@@ -16,6 +16,15 @@ def stats(rows):
           mean_s=statistics.mean(times),max_s=max(times),sum_s=math.fsum(times))
 
 
+def group_key(record,seals):
+    group=record.get('group')
+    if not group:
+        check(set(seals)=={'extension54'},'missing group outside single-panel pilot')
+        group='extension54'
+    check(group in seals,'unknown group')
+    return group,record['key']
+
+
 def run(root,rec):
     key=rec['package']
     job=rec['job']
@@ -36,7 +45,9 @@ def run(root,rec):
     cores=int(a[3])
     check(cores==48==machine['workers']==len(set(machine['cpus'])) and sec*cores==int(a[4]),'allocation')
     data=[json.loads(line) for line in raw.splitlines()]
-    check(len(data)==done['total']==len({(z['group'],z['key'])for z in data}),'worklog duplicate')
+    keys={group_key(z,done['seals']) for z in data}
+    check(len(data)==done['total']==len(keys),'worklog duplicate')
+    check(Counter(k for k,_ in keys)=={k:v['n']for k,v in done['seals'].items()},'panel totals')
     check(all(z['n']==i for i,z in enumerate(data,1)),'missing worklog rows')
     use=Counter(str(z['worker'])for z in data)
     check(use==done['workers'] and len(use)==48,'worker log')
