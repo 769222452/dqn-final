@@ -17,9 +17,23 @@ def scripts(cache,stage):
     return {'inside.sh':inside.encode(),'run52.sbatch':slurm.encode()}
 
 def pack(stage,cache,fast):
-    spec=manifest(stage)
-    b=check_spec(spec)
     files=scripts(cache,stage)
+    if stage=='pilot':
+        import panel54,pilot54
+        spec=panel54.registry()
+        check(spec==read(panel54.HOME/'design.json'),'panel not registered')
+        gate=panel54.conditions()
+        check(gate['ok'] and gate==read(panel54.HOME/'permission.json'),'did not qualify')
+        group=list(pilot54.read_models(spec).values())
+        b=group[0]
+        total=len(spec['roles'])*len(spec['tasks'])
+        files['inside.sh']=files['inside.sh'].replace(b'cloud52/run52.py',b'cloud52/pilot54.py')
+        files['run52.sbatch']=files['run52.sbatch'].replace(b'04:00:00',b'02:00:00')
+    else:
+        spec=manifest(stage)
+        b=check_spec(spec)
+        group=[b]
+        total=sum(3*len(t) for t in spec['panels'].values())
     files['spec52.json']=enc(spec)
     for name in list(lock.verify_profile()['files'])+['retained.py','retained.json']:
         files[name]=(B/name).read_bytes()
@@ -36,10 +50,16 @@ def pack(stage,cache,fast):
                              [t.module] if isinstance(t,ast.ImportFrom) and t.module else []):
                     alt=D/(name.split('.')[0]+'.py')
                     if alt.exists():include(alt)
-    for mod in b['modules']:include(D/(mod+'.py'))
+    for model in group:
+        for mod in model['modules']:include(D/(mod+'.py'))
+        include(D/'freeze'/(model['name']+'.json'))
     for name in ('run52.py','design52.py'):include(C/name)
     for name in ['protocol.md','cohorts/index.json','freeze/'+b['name']+'.json']:include(D/name)
-    for g in spec['panels']:include(D/'cohorts'/(('development' if g=='bridge52'else g)+'.json'))
+    if stage=='pilot':
+        include(C/'pilot54.py')
+        for name in ('PILOT54_ZH.md','supplement54/design.json','supplement54/permission.json'):include(D/name)
+    else:
+        for g in spec['panels']:include(D/'cohorts'/(('development' if g=='bridge52'else g)+'.json'))
     for name,content in files.items():
         check(not any(x in content for x in (b'PRIVATE KEY',b'BSCC_SSH',b'paracloud.com')) and not
              any(x in name for x in ('..',' ',':','\\')) and not name.startswith('/'),'unexpected payload '+name)
@@ -56,7 +76,7 @@ def pack(stage,cache,fast):
     payload=gzip.compress(buf.getvalue(),mtime=0)
     atom(cache/(key+'.tgz'),payload)
     u=dict(key=key,bundle=bundle,tar=sha(payload),files=len(files),size=len(payload),stage=stage,
-           total=sum(3*len(t)for t in spec['panels'].values()),model=digest(b))
+           total=total,model=digest(b)if stage!='pilot'else digest(spec['models']))
     save(cache/(key+'.json'),u)
     print(json.dumps(u))
 if __name__=='__main__':pack(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]))
