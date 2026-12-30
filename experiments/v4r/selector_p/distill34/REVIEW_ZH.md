@@ -33,6 +33,7 @@ $python = 'D:/v6-mission-morph-clean/.venv/Scripts/python.exe'
 & $python -B -X utf8 -m unittest discover -s . -p 'test*.py'
 & $python -B -X utf8 bundle73.py audit
 & $python -B -X utf8 crosscheck71.py confirm
+& $python -B -X utf8 crosscheck71.py attribution56
 & $python -B -X utf8 phase70.py
 & $python -B -X utf8 opportunity72.py
 & $python -B -X utf8 precheck74.py
@@ -40,7 +41,9 @@ $python = 'D:/v6-mission-morph-clean/.venv/Scripts/python.exe'
 & $python -B -X utf8 early75.py
 ```
 
-最后两条命令在训练集上重新拟合小型比较模型并按原折分组复算，不训练正式网络。`reports/verification75.txt` 记录了本目录代码的完整测试命令和对应提交。
+最后两条命令在训练集上重新拟合小型比较模型并按原折分组复算，不训练正式网络。`reports/verification_final75.txt` 记录了本目录代码的完整测试命令和对应提交。原始证据中有 57 批已封存记录、15,365 个压缩对象。补充试验 56 的 544 个对象各保留三套完整飞行轨迹。
+
+打包时按 Git 提交列出的文件逐一核对本机内容，避免部分克隆额外抓取不相关的远端文件。归档内每个文件回读后再核对 Git 对象 ID 和 SHA-256，校验清单单独存放。
 
 `bundle73.py audit` 对已封存的原始文件重新计算 SHA-256，核对 Git 目录和原始索引。主比较由 `crosscheck71.py` 从压缩证据中的最终状态、约束记录和任务目标复算。配对检验用二项分布的组合数精确计算，重采样顺序按目标格排序，保留格内任务的三方配对。独立实现与原统计程序有相同的研究设计和原始输入，不能算新的重复实验。已存在的输出若与复算字节不一致会报错。不同环境下应先保存核对差异，避免覆盖原件。
 
