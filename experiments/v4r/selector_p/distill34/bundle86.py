@@ -29,7 +29,6 @@ def make(tags,testfile,final=True):
             check(re.fullmatch('[a-zA-Z0-9_./-]+',name),'path')
             if name.startswith('reports/'):
                 if not name.startswith('reports/stage76/'):continue
-                if not final and name=='reports/stage76/refine.json':continue
             elif not name.endswith(('.py','.md','.json.gz')):raise ValueError(name)
             add(name,(D/name).read_bytes())
         for name in ('recount86.py','bundle86.py','freeze/confirm.json'):

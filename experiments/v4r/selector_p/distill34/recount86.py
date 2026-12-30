@@ -5,7 +5,7 @@ Run python recount86.py PATH_TO_EVIDENCE_ZIP. No simulator is started.
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
-import gzip,io,json,math,sys,tarfile,zipfile
+import gzip,io,json,math,sys,tarfile,zipfile,lzma
 
 def integrity(ok,label):
     if not ok:raise ValueError(label)
@@ -63,6 +63,20 @@ def stage(z,name):
             k=x['seed']+'_'+a
             r=validate(rows[k],k,x,a)
             hits[a]+=r['hit']
+    for loc in z.namelist():
+        if not loc.startswith(root+name+'_') or not loc.endswith('.tar') or loc.endswith('_receipts.tar'):continue
+        with tarfile.open(fileobj=io.BytesIO(z.read(loc))) as source:
+            items=source.getmembers()
+            integrity(len(items)>0 and len({q.name for q in items})==len(items),'duplicate raw')
+            for item in items:
+                key=Path(item.name).stem
+                integrity(item.isfile() and item.name=='raw/'+done['uid'][:20]+'/'+key+'.xz','wrong raw path')
+                content=source.extractfile(item).read()
+                integrity(sha(content)==rows[key]['sha'] and len(content)==rows[key]['size'],'unbound raw')
+                u=js(lzma.decompress(content))
+                integrity(u['stamp']['uid']==done['uid'] and u['stamp']['key']==key,'raw identity')
+                data=u['body']['data']
+                integrity(digest([data[k]for k in ('plans','requests','execution','steps')])==rows[key]['sequence'],'flight sequence')
     return spec,rows,hits,done
 
 def pair(rows,seeds,a,b):
